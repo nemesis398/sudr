@@ -1,0 +1,11 @@
+{
+  "listen": "127.0.0.1:8090",
+  "public_url": "http://127.0.0.1:8090",
+  "state_dir": "~/.local/state/sudr",
+  "instances": ["http://127.0.0.1:18081", "http://127.0.0.1:18082"],
+  "oidc": {
+    "issuer": "http://127.0.0.1:18400",
+    "client_id": "dev",
+    "client_secret_file": "oidc-secret"
+  }
+}

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="sudr-token" content="{{.Token}}">
+<title>súðr</title>
+<link rel="stylesheet" href="/static/sudr.css">
+</head>
+<body data-page="{{.Page}}">
+<div class="app">
+  <nav class="bar">
+    <div class="brand">súðr</div>
+    {{range .Tabs}}<a class="tab{{if eq .Key $.Page}} on{{end}}" href="{{.Href}}">{{.Label}}</a>{{end}}
+    <form class="space" method="get" action="/">
+      <select id="space" name="space">
+        {{if .Person}}<option value="own"{{if eq .Space "own"}} selected{{end}}>{{.Person}}</option>{{end}}
+        <option value="household"{{if eq .Space "household"}} selected{{end}}>{{.House}}</option>
+      </select>
+    </form>
+    <form class="search" method="get" action="/transcripts">
+      <input type="search" name="q" placeholder="{{.Search}}">
+    </form>
+    <div class="spacer"></div>
+    <div id="need" class="need"></div>
+    <time id="clock" class="clock"></time>
+  </nav>
+
+  <main id="main"></main>
+
+  <footer><span id="foot"></span></footer>
+</div>
+<script type="module" src="/static/sudr.mjs"></script>
+</body>
+</html>

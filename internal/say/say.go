@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Package say holds every sentence the interface shows (spec §4.9).
+// Change wording here and nowhere else.
+package say
+
+const (
+	TabOverview, TabTranscripts, TabVocabulary, TabSettings = "Overview", "Transcripts", "Vocabulary", "Settings"
+	SpaceHousehold                                          = "the household"
+	SearchPlaceholder                                       = "search transcripts"
+
+	SecDrop        = "drop a file to transcribe"
+	SecDropHint    = "or press u to choose one"
+	SecQueue       = "queue · %d jobs"
+	SecRecent      = "last transcripts"
+	SecTranscripts = "transcripts · %d"
+	SecVocabulary  = "vocabulary · %d words"
+	SecArchive     = "your archive"
+	Counter        = "%d queued · %d running"
+	OthersWaiting  = "%s · %d waiting"
+
+	FootEngineOK   = "the engine answers · %d of %d workers busy"
+	FootEngineDown = "the engine at %s does not answer: %s · trying again at %s"
+	FootLost       = "lost the connection to súðr · reconnecting"
+	FootUploading  = "uploading %s · %d %%"
+	FootVocabSaved = "saved the vocabulary · %d words"
+	FootLeftOut    = "left %d words out of the prompt · the budget is %d tokens"
+
+	ErrTooLarge        = "that file is %s · the limit is 4 GB"
+	ErrTooLong         = "that recording is %s long · the limit is 3 hours"
+	ErrNotMedia        = "that is not an audio or a video file"
+	ErrNoSound         = "that file has no sound"
+	ErrQueueFull       = "you have %d recordings waiting · the limit is %d"
+	ErrDiskFull        = "the server is nearly full · try again when the queue is shorter"
+	ErrCutShort        = "the upload was cut short · try again"
+	ErrExtract         = "the sound could not be extracted: %s"
+	ErrEngine          = "the engine refused the file: %s"
+	ErrEngineStopped   = "the engine stopped %d times on this recording · it may be damaged"
+	ErrNoSuch          = "there is no recording with that number"
+	ErrCancelFirst     = "that recording is being transcribed · cancel it first"
+	ErrQueueChanged    = "the queue changed · here it is again"
+	ErrVocab           = "the vocabulary could not be read: %s"
+	ErrArchiveRefused  = "the archive refused it: %s · the recording stays on the server"
+	ErrArchiveNoAnswer = "the archive does not answer: %s · nothing was saved"
+	ArchiveSaved       = "the archive answers · saved"
+	ErrSession         = "your session ended · sign in again"
+	ErrSignIn          = "the sign-in could not be finished · try again"
+	SignedOut          = "you are signed out · sign in again"
+	NoSpeech           = "no speech found in this recording"
+	Unsure             = "the model was unsure"
+	AppPassword        = "Nextcloud app password, not the account password"
+
+	ConfirmDelete    = "delete this recording?"
+	ConfirmDeleteWhy = "its transcript goes with it."
+	ConfirmCancel    = "cancel the transcription?"
+	ConfirmCancelWhy = "the engine stops and the recording is deleted."
+	ConfirmRemove    = "remove your archive?"
+	ConfirmRemoveWhy = "%d recordings wait for it · they will be deleted."
+	KeepIt           = "keep it"
+)

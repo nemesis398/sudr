@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"crypto/subtle"
+	"net/http"
+	"strings"
+)
+
+// contentSecurityPolicy lets a page load its own scripts, styles and images
+// and nothing else: no plugin, no base URL, no form target, and no framing.
+const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+
+// Guard protects next from other web pages and from DNS rebinding.
+//
+// Every request must carry the Host of the site, which stops a hostile name
+// that resolves to the service from reading the page. One path is exempt:
+// GET /healthz answers ok to any host, because it carries no data and the
+// health checker sends the address of the container. A HEAD is exempt with
+// it, because the route answers that too.
+//
+// Every request that is not a GET or a HEAD must be a POST, and it must carry
+// the token in the header X-Sudr-Token and an Origin that is absent or equal
+// to the site's own origin; an empty token lets no write through, since an
+// empty header would match it.
+//
+// A request that the browser marks as coming from another site
+// (Sec-Fetch-Site of cross-site or same-site) is refused unless it is a
+// navigation to one of the pages, so another site can link to a tab but
+// cannot read the transcript, the settings or the event stream.
+//
+// Every answer, the refusals included, carries the security headers.
+func Guard(next http.Handler, publicHost, publicOrigin, token string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && r.URL.Path == "/healthz" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.Host != publicHost {
+			http.Error(w, "forbidden: unexpected host", http.StatusForbidden)
+			return
+		}
+		if crossSite(r) && !pageNavigation(r) {
+			http.Error(w, "forbidden: another site may link to súðr's pages but not read from it", http.StatusForbidden)
+			return
+		}
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+		case http.MethodPost:
+			if o := r.Header.Get("Origin"); o != "" && o != publicOrigin {
+				http.Error(w, "forbidden: unexpected origin", http.StatusForbidden)
+				return
+			}
+			got := r.Header.Get("X-Sudr-Token")
+			if token == "" || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+				http.Error(w, "forbidden: missing or wrong token", http.StatusForbidden)
+				return
+			}
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// crossSite reports whether the browser says the request comes from another
+// site.
+func crossSite(r *http.Request) bool {
+	site := r.Header.Get("Sec-Fetch-Site")
+	return site == "cross-site" || site == "same-site"
+}
+
+// pages are the paths another site may navigate to: a link to a tab is
+// allowed, a fetch of its data is not.
+var pages = map[string]bool{
+	"/":              true,
+	"/transcripts":   true,
+	"/vocabulary":    true,
+	"/settings":      true,
+	"/login":         true,
+	"/auth/callback": true,
+}
+
+// pageNavigation reports whether r opens one of the pages as a document of
+// its own: a link followed, not a fetch.
+func pageNavigation(r *http.Request) bool {
+	return r.Method == http.MethodGet &&
+		r.Header.Get("Sec-Fetch-Mode") == "navigate" &&
+		pagePath(r.URL.Path)
+}
+
+// pagePath tells whether a path is one of the pages. The transcript page is a
+// page with its number, but not with a path below it.
+func pagePath(path string) bool {
+	if pages[path] {
+		return true
+	}
+	rest, ok := strings.CutPrefix(path, "/transcript/")
+	if !ok {
+		return false
+	}
+	// The rest has to be a number, the only thing a recording number may be.
+	return rest != "" && strings.Trim(rest, "0123456789") == ""
+}

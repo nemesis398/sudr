@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/nemesis398/sudr/internal/config"
+	"github.com/nemesis398/sudr/internal/say"
+)
+
+const (
+	testHost   = "transcribe.example.com"
+	testOrigin = "https://transcribe.example.com"
+	testToken  = "t0k"
+)
+
+// guarded is the guard around a handler that answers 200 ok.
+func guarded(token string) http.Handler {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok"))
+	})
+	return Guard(ok, testHost, testOrigin, token)
+}
+
+// do sends a request to h and gives the answer back.
+func do(h http.Handler, method, path, host string, hdr map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, nil)
+	req.Host = host
+	for name, value := range hdr {
+		req.Header.Set(name, value)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+// testServer is a server with the site's configuration.
+func testServer() *Server {
+	return New(config.Config{
+		Listen:    "192.0.2.10:8090",
+		PublicURL: "https://transcribe.example.com",
+		StateDir:  "/var/lib/sudr",
+		Instances: []string{"http://127.0.0.1:8081"},
+	}, Deps{})
+}
+
+// The guard lets the site's own pages through and refuses the rest.
+func TestGuard(t *testing.T) {
+	tok := map[string]string{"X-Sudr-Token": testToken}
+	for _, tc := range []struct {
+		name, method, path, host string
+		hdr                      map[string]string
+		want                     int
+	}{
+		{"a page from the site", "GET", "/", testHost, nil, 200},
+		{"a page from another name", "GET", "/", "evil.example", nil, 403},
+		{"the health check from the container", "GET", "/healthz", "192.0.2.10:8090", nil, 200},
+		{"the health check with a HEAD from the container", "HEAD", "/healthz", "192.0.2.10:8090", nil, 200},
+		{"a write without the token", "POST", "/x", testHost, nil, 403},
+		{"a write with a wrong token", "POST", "/x", testHost, map[string]string{"X-Sudr-Token": "nope"}, 403},
+		{"a write from another origin", "POST", "/x", testHost, map[string]string{"X-Sudr-Token": testToken, "Origin": "https://evil.example"}, 403},
+		{"a write without an origin", "POST", "/x", testHost, tok, 200},
+		{"a write from the site's origin", "POST", "/x", testHost, map[string]string{"X-Sudr-Token": testToken, "Origin": testOrigin}, 200},
+		{"a method that is not a write", "PUT", "/x", testHost, tok, 405},
+		{"a transcript read from another site", "GET", "/transcript/1/data", testHost, map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
+		{"a link to the transcripts from another site", "GET", "/transcripts", testHost, map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}, 200},
+		{"the sign-in's redirect from another site", "GET", "/auth/callback?code=x", testHost, map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate"}, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := do(guarded(testToken), tc.method, tc.path, tc.host, tc.hdr)
+			if rec.Code != tc.want {
+				t.Errorf("status %d, want %d", rec.Code, tc.want)
+			}
+		})
+	}
+}
+
+// The health check answers ok to any host: it carries no data, and the
+// checker sends the address of the container.
+func TestGuardHealthCheckAnswersAnyHost(t *testing.T) {
+	rec := do(guarded(testToken), "GET", "/healthz", "192.0.2.10:8090", nil)
+	if rec.Code != 200 {
+		t.Fatalf("status %d, want 200", rec.Code)
+	}
+	if got := rec.Body.String(); got != "ok" {
+		t.Errorf("body %q, want ok", got)
+	}
+}
+
+// The health check is answered with a HEAD as well, because the route is
+// answered with one too and a checker may send it.
+func TestGuardHealthCheckAnswersAHead(t *testing.T) {
+	rec := do(guarded(testToken), "HEAD", "/healthz", "192.0.2.10:8090", nil)
+	if rec.Code != 200 {
+		t.Errorf("status %d, want 200", rec.Code)
+	}
+}
+
+// Every answer carries the security headers, the refusals included.
+func TestGuardSetsTheSecurityHeaders(t *testing.T) {
+	const wantCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+	for _, tc := range []struct {
+		name, method, host string
+		hdr                map[string]string
+	}{
+		{"a page", "GET", testHost, nil},
+		{"a refusal for the host", "GET", "evil.example", nil},
+		{"a refusal for the token", "POST", testHost, nil},
+		{"a refusal for another site", "GET", testHost, map[string]string{"Sec-Fetch-Site": "cross-site"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := do(guarded(testToken), tc.method, "/x", tc.host, tc.hdr)
+			for name, want := range map[string]string{
+				"Content-Security-Policy": wantCSP,
+				"X-Frame-Options":         "DENY",
+				"X-Content-Type-Options":  "nosniff",
+				"Referrer-Policy":         "same-origin",
+			} {
+				if got := rec.Header().Get(name); got != want {
+					t.Errorf("%s %q, want %q", name, got, want)
+				}
+			}
+		})
+	}
+}
+
+// Without a token to compare with, the guard lets no write through: an empty
+// header must not match an empty token.
+func TestGuardWithoutATokenRefusesEveryWrite(t *testing.T) {
+	h := guarded("")
+	for _, hdr := range []map[string]string{nil, {"X-Sudr-Token": ""}} {
+		if rec := do(h, "POST", "/x", testHost, hdr); rec.Code != 403 {
+			t.Errorf("POST with %v: status %d, want 403", hdr, rec.Code)
+		}
+	}
+	if rec := do(h, "GET", "/x", testHost, nil); rec.Code != 200 {
+		t.Errorf("GET: status %d, want 200", rec.Code)
+	}
+}
+
+// The token is a secret, so the comparison takes the same time whatever it
+// compares. The check is in the source, so the test reads the source: the
+// block that reads the token and refuses the write, not the whole file.
+func TestGuardComparesTheTokenInConstantTime(t *testing.T) {
+	source, err := os.ReadFile("guard.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(source)
+	start := strings.Index(text, `r.Header.Get("X-Sudr-Token")`)
+	end := strings.Index(text, "forbidden: missing or wrong token")
+	if start < 0 || end < start {
+		t.Fatal("the guard does not read the token and refuse a wrong one")
+	}
+	if !strings.Contains(text[start:end], "subtle.ConstantTimeCompare") {
+		t.Error("the token check does not compare with subtle.ConstantTimeCompare")
+	}
+}
+
+// The pages are the ones the guard lets another site link to, and the ones
+// the bar offers.
+func TestServerServesThePages(t *testing.T) {
+	h := testServer().Handler()
+	for _, path := range []string{"/", "/transcripts", "/transcript/1", "/vocabulary", "/settings", "/login", "/auth/callback"} {
+		t.Run(path, func(t *testing.T) {
+			rec := do(h, "GET", path, testHost, nil)
+			if rec.Code != 200 {
+				t.Fatalf("status %d, want 200", rec.Code)
+			}
+			body := rec.Body.String()
+			for _, want := range []string{
+				"<!doctype html>", "súðr",
+				say.TabOverview, say.TabTranscripts, say.TabVocabulary, say.TabSettings,
+				`name="sudr-token"`, `id="need"`, `id="clock"`, `id="foot"`,
+				`action="/transcripts"`, `name="q"`, say.SearchPlaceholder,
+				"/static/sudr.css", "/static/sudr.mjs",
+			} {
+				if !strings.Contains(body, want) {
+					t.Errorf("the page lacks %q", want)
+				}
+			}
+		})
+	}
+}
+
+// The health check of the server answers ok.
+func TestServerHealthCheck(t *testing.T) {
+	rec := do(testServer().Handler(), "GET", "/healthz", "192.0.2.10:8090", nil)
+	if rec.Code != 200 || rec.Body.String() != "ok" {
+		t.Errorf("status %d, body %q", rec.Code, rec.Body.String())
+	}
+}

@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The Mocha palette of the family, Mauve as the only accent, square, no
+   motion (spec §4.1 to §4.3). Every length is in rem, so the whole interface
+   scales with the window. */
+:root {
+  --crust:#11111b; --mantle:#181825; --base:#1e1e2e;
+  --surface0:#313244; --surface1:#45475a; --surface2:#585b70;
+  --overlay0:#6c7086; --overlay1:#7f849c;
+  --subtext0:#a6adc8; --subtext1:#bac2de; --text:#cdd6f4;
+  --mauve:#cba6f7; --peach:#fab387; --red:#f38ba8;
+}
+* { box-sizing:border-box; margin:0; padding:0; border-radius:0; }
+html { background:var(--base);
+  /* one size for the whole page: 13 px in a small window, growing with a wide one */
+  font-size:clamp(13px, calc(7px + 0.45vw), 18px); }
+body { color:var(--text); font-family:"JetBrainsMono Nerd Font","JetBrains Mono",monospace;
+  font-size:1rem; font-variant-numeric:tabular-nums; min-height:100vh; }
+button, input, select { font:inherit; color:inherit; }
+button { background:none; border:0; cursor:pointer; }
+a { color:inherit; }
+:focus-visible { outline:1px solid var(--mauve); outline-offset:1px; }
+[hidden] { display:none !important; }
+
+/* the bar: the brand, the tabs, the space, the search and the clock */
+.bar { display:flex; align-items:stretch; height:2.462rem; background:var(--mantle); font-size:1.077rem; }
+.bar .brand { display:flex; align-items:center; padding:0 1.077rem; color:var(--mauve); font-weight:700;
+  border-left:2px solid var(--mauve); }
+.bar .tab { display:flex; align-items:center; padding:0 1.077rem; color:var(--subtext0); text-decoration:none; }
+.bar .tab.on { background:var(--mauve); color:var(--crust); font-weight:700; }
+.bar .spacer { flex:1; }
+.bar .space { display:flex; align-items:center; padding:0 0.615rem; }
+.bar .space select { background:var(--surface0); border:0; padding:0.231rem 0.462rem; }
+.bar .search { display:flex; align-items:center; padding:0 1.077rem; }
+.bar .search input { min-width:14rem; background:var(--surface0); border:0; padding:0.231rem 0.462rem; }
+.bar .search input::placeholder { color:var(--overlay1); }
+.bar .need { display:flex; align-items:center; padding:0 0.615rem; color:var(--peach); }
+.bar .clock { display:flex; align-items:center; justify-content:flex-end; width:6.462rem; padding-right:1.077rem;
+  color:var(--mauve); font-weight:700; }
+
+/* the tiles: one grid with a gap of 2 px, so the page shows through as a
+   hairline and the tiles read as one block */
+.tiles { display:grid; gap:2px; margin:0.462rem 1.231rem 0; }
+.tile { background:var(--mantle); padding:0.769rem 0.923rem; display:flex; justify-content:space-between;
+  gap:0.923rem; align-items:baseline; }
+.tile .name { font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tile .facts { color:var(--subtext0); font-size:0.923rem; }
+
+/* the tables of the transcripts and the queue */
+table { width:calc(100% - 2.462rem); margin:0.308rem 1.231rem 0; border-collapse:collapse; table-layout:fixed; }
+th { text-align:left; font-weight:400; color:var(--overlay1); font-size:0.923rem; padding:2px 0.615rem; }
+td { padding:0.308rem 0.615rem; height:2.462rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+tbody tr:hover td { background:var(--surface0); }
+td.r { text-align:right; }
+
+/* the buttons */
+.btn { display:inline-flex; align-items:center; gap:0.615rem; padding:0.538rem 0.923rem; background:var(--surface0);
+  color:var(--text); text-decoration:none; }
+.btn:hover { background:var(--surface1); }
+.btn.sm { padding:0.231rem 0.615rem; font-size:0.923rem; }
+.btn:disabled { color:var(--overlay0); background:var(--mantle); cursor:default; }
+
+/* the dialog is the one framed thing, and it floats above the page */
+.dialog { position:fixed; left:50%; top:9.231rem; transform:translateX(-50%); width:30.769rem; max-width:calc(100% - 2.462rem);
+  background:var(--base); outline:1px solid var(--mauve); padding:1.077rem 1.231rem; z-index:2; }
+.dialog h4 { font-size:1.077rem; margin-bottom:0.615rem; overflow-wrap:anywhere; }
+.dialog p { color:var(--subtext0); line-height:1.5; margin-bottom:0.769rem; }
+.dialog .row { display:flex; gap:2px; justify-content:flex-end; }
+
+/* the states: unsure, away, bad and the ones that want a person */
+.unsure { color:var(--peach); text-decoration:underline dotted; }
+.away { color:var(--overlay0); }
+.bad { color:var(--red); }
+.need { color:var(--peach); }
+
+/* the footer */
+footer { display:flex; gap:1.231rem; padding:0.769rem 1.231rem; margin:0.923rem 0 0; background:var(--mantle);
+  color:var(--overlay1); font-size:0.923rem; }
+footer span { color:var(--subtext0); }
+
+/* one breakpoint: the queue becomes one column, the timestamp of a
+   transcript goes above its text, and the clock is gone */
+@media (max-width: 760px) {
+  .tiles { grid-template-columns:1fr; }
+  .bar .clock { display:none; }
+}
