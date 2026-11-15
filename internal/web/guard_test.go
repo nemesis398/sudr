@@ -8,7 +8,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/config"
 	"github.com/nemesis398/sudr/internal/say"
 )
@@ -28,15 +30,23 @@ func guarded(token string) http.Handler {
 }
 
 // do sends a request to h and gives the answer back.
-func do(h http.Handler, method, path, host string, hdr map[string]string) *httptest.ResponseRecorder {
+func do(h http.Handler, method, path, host string, hdr map[string]string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	req.Host = host
 	for name, value := range hdr {
 		req.Header.Set(name, value)
 	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	return rec
+}
+
+// testSessions are the sessions of the test server.
+func testSessions() auth.Sessions {
+	return auth.Sessions{Key: []byte("the key of the web tests, 32 bytes!"), Now: time.Now}
 }
 
 // testServer is a server with the site's configuration.
@@ -46,7 +56,30 @@ func testServer() *Server {
 		PublicURL: "https://transcribe.example.com",
 		StateDir:  "/var/lib/sudr",
 		Instances: []string{"http://127.0.0.1:8081"},
-	}, Deps{})
+	}, Deps{
+		Token: testToken,
+		OIDC: &auth.OIDC{
+			Issuer:       "http://127.0.0.1:18400",
+			ClientID:     "dev",
+			ClientSecret: "dev-secret",
+			Sessions:     testSessions(),
+		},
+	})
+}
+
+// sessionCookie signs a session for the test server, so that the pages behind
+// the session answer.
+func sessionCookie(t *testing.T) *http.Cookie {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	testSessions().Issue(rec, "alice")
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "sudr" {
+			return c
+		}
+	}
+	t.Fatal("the session was not signed")
+	return nil
 }
 
 // The guard lets the site's own pages through and refuses the rest.
@@ -166,9 +199,10 @@ func TestGuardComparesTheTokenInConstantTime(t *testing.T) {
 // the bar offers.
 func TestServerServesThePages(t *testing.T) {
 	h := testServer().Handler()
-	for _, path := range []string{"/", "/transcripts", "/transcript/1", "/vocabulary", "/settings", "/login", "/auth/callback"} {
+	session := sessionCookie(t)
+	for _, path := range []string{"/", "/transcripts", "/transcript/1", "/vocabulary", "/settings"} {
 		t.Run(path, func(t *testing.T) {
-			rec := do(h, "GET", path, testHost, nil)
+			rec := do(h, "GET", path, testHost, nil, session)
 			if rec.Code != 200 {
 				t.Fatalf("status %d, want 200", rec.Code)
 			}
@@ -179,6 +213,7 @@ func TestServerServesThePages(t *testing.T) {
 				`name="sudr-token"`, `id="need"`, `id="clock"`, `id="foot"`,
 				`action="/transcripts"`, `name="q"`, say.SearchPlaceholder,
 				"/static/sudr.css", "/static/sudr.mjs",
+				"alice",
 			} {
 				if !strings.Contains(body, want) {
 					t.Errorf("the page lacks %q", want)

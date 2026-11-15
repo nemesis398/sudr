@@ -46,6 +46,7 @@ const (
 	ErrSession         = "your session ended · sign in again"
 	ErrSignIn          = "the sign-in could not be finished · try again"
 	SignedOut          = "you are signed out · sign in again"
+	SignInAgain        = "sign in again"
 	NoSpeech           = "no speech found in this recording"
 	Unsure             = "the model was unsure"
 	AppPassword        = "Nextcloud app password, not the account password"
