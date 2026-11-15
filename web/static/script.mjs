@@ -1,1 +1,167 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+
+// The browser's part of a transcript: the script and the tape (spec §4.5 and
+// §4.6). The functions here are pure, so the tests call them without a DOM,
+// and the page puts the strings they return in with innerHTML.
+
+// THRESHOLD is the probability under which a word is marked as unsure
+// (spec §4.6). The number is a constant and not a setting.
+export const THRESHOLD = 0.6;
+
+// GAP is the silence under which two segments are drawn as one block on the
+// tape (spec §4.5). The engine cuts its segments at about 60 characters, and
+// those cuts are not pauses.
+export const GAP = 0.3;
+
+// escapeHTML makes a text safe to put in a page. The order matters: the
+// ampersand goes first, or the escapes of the other characters are escaped
+// again.
+export function escapeHTML(s) {
+  return String(s)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+// formatTime formats seconds the way the script of a transcript is timed:
+// mm:ss.dd under an hour, h:mm:ss.dd from an hour on. The seconds are
+// rounded to whole hundredths first, so the last two digits do not flicker
+// between two values. The Go side formats the same way, so both have to be
+// changed together.
+export function formatTime(seconds) {
+  const s = seconds < 0 ? 0 : seconds;
+  const cs = Math.round(s * 100);
+  if (cs < 360000) {
+    return `${pad(cs / 6000)}:${pad((cs / 100) % 60)}.${pad(cs % 100)}`;
+  }
+  return `${Math.floor(cs / 360000)}:${pad((cs / 6000) % 60)}:${pad((cs / 100) % 60)}.${pad(cs % 100)}`;
+}
+
+// joinWords joins the tokens of a segment into words. The words list of the
+// engine holds tokens, not words: a token that starts with a space begins a
+// word, the others continue the current one, and the word takes the lowest
+// probability of its pieces (spec §4.6).
+export function joinWords(segment) {
+  const words = [];
+  for (const token of segment.words ?? []) {
+    const text = token.word ?? '';
+    const p = token.probability ?? 1;
+    if (words.length === 0 || text.startsWith(' ')) {
+      words.push({ text, p });
+      continue;
+    }
+    const word = words[words.length - 1];
+    word.text += text;
+    if (p < word.p) word.p = p;
+  }
+  return words;
+}
+
+// tapeBlocks gives the stretches of speech on the tape. Segments that touch
+// or are less than 0.3 s apart are one block (spec §4.5).
+export function tapeBlocks(segments) {
+  const blocks = [];
+  for (const seg of segments ?? []) {
+    const last = blocks[blocks.length - 1];
+    if (last && seg.start - last.end < GAP) {
+      if (seg.end > last.end) last.end = seg.end;
+      continue;
+    }
+    blocks.push({ start: seg.start, end: seg.end });
+  }
+  return blocks;
+}
+
+// renderScript draws the transcript as a script: a row per segment, with the
+// time in the left column and the text in the right one. A word below the
+// threshold is marked, with the title the page passes in (spec §4.6).
+export function renderScript(answer, opts = {}) {
+  const threshold = opts.threshold ?? THRESHOLD;
+  const unsure = opts.unsure ?? '';
+  const parts = [];
+  for (const seg of answer.segments ?? []) {
+    parts.push(`<div class="line" id="t-${Math.round(seg.start * 100)}">`);
+    parts.push(`<span class="time">${formatTime(seg.start)}</span>`);
+    parts.push(`<span class="text">${lineText(seg, threshold, unsure)}</span>`);
+    parts.push('</div>');
+  }
+  return parts.join('');
+}
+
+// renderTape draws the tape: the silences in one background and the speech
+// in blocks over it, each as wide as the stretch is long relative to the
+// whole recording (spec §4.5).
+export function renderTape(answer) {
+  const blocks = tapeBlocks(answer.segments ?? []);
+  const end = blocks.length > 0 ? blocks[blocks.length - 1].end : 0;
+  const width = Math.max(answer.duration ?? 0, end);
+  const w = num(width);
+  const parts = [`<svg viewBox="0 0 ${w} 1" preserveAspectRatio="none">`];
+  parts.push(`<rect class="silence" x="0" y="0" width="${w}" height="1"></rect>`);
+  for (const block of blocks) {
+    parts.push(
+      `<rect class="speech" x="${num(block.start)}" y="0" width="${num(block.end - block.start)}" height="1"></rect>`,
+    );
+  }
+  parts.push('</svg>');
+  return parts.join('');
+}
+
+// plainText gives the transcript as text, one line per segment: the time in
+// brackets and the text, in the shape of the Markdown export. It is what the
+// copy button puts on the clipboard.
+export function plainText(answer) {
+  const lines = [];
+  for (const seg of answer.segments ?? []) {
+    const text = segmentWords(seg).map((w) => w.text).join('');
+    lines.push(`[${formatTime(seg.start)}] ${text.trim()}`);
+  }
+  return lines.join('\n');
+}
+
+// segmentWords gives the words of a segment with their probabilities. A
+// segment with tokens is drawn from them, so its unsure words can be marked;
+// a segment without tokens is drawn from its text, as one word that is not
+// unsure. The first word carries no space in front of it, so a row drawn
+// from tokens begins in the same column as a row drawn from a text, and the
+// copy button carries the same text as the row on the page.
+function segmentWords(seg) {
+  const words = joinWords(seg);
+  if (words.length === 0) {
+    return [{ text: (seg.text ?? '').trim(), p: 1 }];
+  }
+  const [first, ...rest] = words;
+  return [{ text: first.text.replace(/^\s+/, ''), p: first.p }, ...rest];
+}
+
+// lineText gives the text of one row, with the unsure words marked.
+function lineText(seg, threshold, unsure) {
+  const words = segmentWords(seg);
+  const title = unsure ? ` title="${escapeHTML(unsure)}"` : '';
+  let out = '';
+  for (const word of words) {
+    const space = word.text.startsWith(' ') ? ' ' : '';
+    const rest = space ? word.text.slice(1) : word.text;
+    out += space;
+    if (word.p < threshold) {
+      out += `<span class="unsure"${title}>${escapeHTML(rest)}</span>`;
+    } else {
+      out += escapeHTML(rest);
+    }
+  }
+  return out;
+}
+
+// pad gives a number two digits, so the minutes and the seconds of a time
+// line up in their column.
+function pad(n) {
+  return String(Math.floor(n)).padStart(2, '0');
+}
+
+// num gives a number for an attribute of the tape: three decimals are more
+// than a pixel of it holds, and the trailing zeros are noise.
+function num(n) {
+  return String(Math.round(n * 1000) / 1000);
+}
