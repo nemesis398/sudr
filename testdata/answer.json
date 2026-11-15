@@ -1,0 +1,15 @@
+{"task":"transcribe","language":"german","duration":3730.0,
+ "text":" Guten Tag, das ist ein Test für die Oberfläche.\n Wir prüfen die Selbstwirksamkeitserwartung.\n Und <b>das</b> ist alles.\n Nach einer Stunde.\n",
+ "segments":[
+  {"id":0,"text":" Guten Tag, das ist ein Test für die Oberfläche.","start":0.0,"end":4.0,"tokens":[1],"words":[],"temperature":0.0,"avg_logprob":-0.2,"no_speech_prob":0.01},
+  {"id":1,"text":" Wir prüfen die Selbstwirksamkeitserwartung.","start":5.0,"end":8.2,"tokens":[2,3,4,5,6,7,8],"words":[
+   {"word":" Wir","start":5.0,"end":5.2,"t_dtw":-1,"probability":0.98},
+   {"word":" prüfen","start":5.2,"end":5.6,"t_dtw":-1,"probability":0.95},
+   {"word":" die","start":5.6,"end":5.7,"t_dtw":-1,"probability":0.99},
+   {"word":" Selbst","start":5.7,"end":6.1,"t_dtw":-1,"probability":0.91},
+   {"word":"wirks","start":6.1,"end":6.5,"t_dtw":-1,"probability":0.42},
+   {"word":"amkeitserwartung","start":6.5,"end":7.9,"t_dtw":-1,"probability":0.88},
+   {"word":".","start":7.9,"end":8.2,"t_dtw":-1,"probability":0.99}],
+   "temperature":0.0,"avg_logprob":-0.3,"no_speech_prob":0.01},
+  {"id":2,"text":" Und <b>das</b> ist alles.","start":8.4,"end":11.0,"tokens":[9],"words":[],"temperature":0.0,"avg_logprob":-0.2,"no_speech_prob":0.01},
+  {"id":3,"text":" Nach einer Stunde.","start":3725.5,"end":3728.0,"tokens":[10],"words":[],"temperature":0.0,"avg_logprob":-0.2,"no_speech_prob":0.01}]}
