@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package store
+
+// schema is the first version of the database (spec §9): the recordings and
+// their order, the moment each person's last recording started, the
+// transcript of a recording and the search index over its segments.
+//
+// The tables and the columns are the ones the spec writes down, so that the
+// spec and the database can be read against each other.
+const schema = `
+CREATE TABLE job (
+    id             INTEGER PRIMARY KEY,
+    owner          TEXT    NOT NULL,
+    name           TEXT    NOT NULL,
+    state          TEXT    NOT NULL,
+    position       INTEGER NOT NULL,
+    bytes          INTEGER NOT NULL,
+    upload_path    TEXT    NOT NULL,
+    language       TEXT    NOT NULL DEFAULT 'auto',
+    vocabulary     TEXT    NOT NULL DEFAULT '',
+    audio_seconds  REAL    NOT NULL,
+    created_at     TEXT    NOT NULL,
+    started_at     TEXT,
+    finished_at    TEXT,
+    elapsed        REAL,
+    attempts       INTEGER NOT NULL DEFAULT 0,
+    error          TEXT    NOT NULL DEFAULT '',
+    audio_state    TEXT    NOT NULL DEFAULT 'kept',
+    archived_to    TEXT    NOT NULL DEFAULT '',
+    archive_error  TEXT    NOT NULL DEFAULT '',
+    shared         INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX job_owner_state ON job(owner, state, position);
+
+CREATE TABLE turn (
+    owner       TEXT PRIMARY KEY,
+    last_start  TEXT NOT NULL
+);
+
+CREATE TABLE transcript (
+    job_id    INTEGER PRIMARY KEY REFERENCES job(id) ON DELETE CASCADE,
+    language  TEXT    NOT NULL,
+    duration  REAL    NOT NULL,
+    words     INTEGER NOT NULL
+);
+
+CREATE VIRTUAL TABLE segment_fts USING fts5(
+    job_id UNINDEXED,
+    start  UNINDEXED,
+    text,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
+`

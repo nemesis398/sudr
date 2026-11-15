@@ -1,0 +1,575 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+)
+
+// inWaiting is the list of the states in which a recording still waits for
+// the engine: queued, paused or running (spec §5.2). The query puts it in
+// parentheses.
+const inWaiting = "'" + StateQueued + "','" + StatePaused + "','" + StateRunning + "'"
+
+// inLine is the list of the states in which a recording waits in the line of
+// its person: queued or paused. A running recording is at the engine and has
+// no place in the line any more. The query puts it in parentheses.
+const inLine = "'" + StateQueued + "','" + StatePaused + "'"
+
+// Job reads one recording by its number.
+func (s *Store) Job(ctx context.Context, id int64) (Job, error) {
+	row := s.r.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM job WHERE id = ?`, id)
+	j, err := scanJob(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Job{}, ErrNotFound
+	}
+	if err != nil {
+		return Job{}, fmt.Errorf("store: read the recording %d: %w", id, err)
+	}
+	return j, nil
+}
+
+// Own reads one recording of one person. A recording of somebody else is not
+// there, so that a number tells nobody anything (spec §5.4).
+func (s *Store) Own(ctx context.Context, owner string, id int64) (Job, error) {
+	j, err := s.Job(ctx, id)
+	if err != nil {
+		return Job{}, err
+	}
+	if j.Owner != owner {
+		return Job{}, ErrNotFound
+	}
+	return j, nil
+}
+
+// CreateJob puts a recording into the queue of its person. A recording that
+// goes to the front takes the place before the first waiting one, one that
+// goes to the end takes the place after the last. The eleventh recording of
+// a person is refused, because ten may wait (spec §5.2).
+func (s *Store) CreateJob(ctx context.Context, n NewJob) (Job, error) {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return Job{}, fmt.Errorf("store: begin: %w", err)
+	}
+	defer tx.Rollback()
+
+	var waiting int
+	err = tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM job WHERE owner = ? AND state IN (`+inWaiting+`)`, n.Owner).Scan(&waiting)
+	if err != nil {
+		return Job{}, fmt.Errorf("store: count the queue of %s: %w", n.Owner, err)
+	}
+	if waiting >= MaxWaiting {
+		return Job{}, ErrQueueFull
+	}
+
+	position, err := nextPosition(ctx, tx, n.Owner, n.Front)
+	if err != nil {
+		return Job{}, err
+	}
+	language := n.Language
+	if language == "" {
+		language = "auto"
+	}
+	// The columns the caller does not set keep the defaults of the schema.
+	res, err := tx.ExecContext(ctx, `INSERT INTO job (
+			owner, name, state, position, bytes, upload_path, language,
+			audio_seconds, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.Owner, n.Name, StateQueued, position, n.Bytes, n.UploadPath, language,
+		n.AudioSeconds, stamp(s.moment()))
+	if err != nil {
+		return Job{}, fmt.Errorf("store: create the recording: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return Job{}, fmt.Errorf("store: create the recording: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return Job{}, fmt.Errorf("store: create the recording: %w", err)
+	}
+	return s.Job(ctx, id)
+}
+
+// nextPosition is where a new recording of owner goes: before the first
+// waiting one, or after the last. The first recording of a person takes 0.
+func nextPosition(ctx context.Context, tx *sql.Tx, owner string, front bool) (int64, error) {
+	if front {
+		return frontPosition(ctx, tx, owner)
+	}
+	var last sql.NullInt64
+	err := tx.QueryRowContext(ctx,
+		`SELECT MAX(position) FROM job WHERE owner = ? AND state IN (`+inWaiting+`)`, owner).Scan(&last)
+	if err != nil {
+		return 0, fmt.Errorf("store: read the queue of %s: %w", owner, err)
+	}
+	if !last.Valid {
+		return 0, nil
+	}
+	return last.Int64 + 1, nil
+}
+
+// Queue is the waiting list of one person: the recording at the engine
+// first, then the ones in line, in their order (spec §5.2).
+func (s *Store) Queue(ctx context.Context, owner string) ([]Job, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT `+jobColumns+` FROM job WHERE owner = ? AND state IN (`+
+		inWaiting+`) ORDER BY CASE state WHEN 'running' THEN 0 ELSE 1 END, position`, owner)
+	if err != nil {
+		return nil, fmt.Errorf("store: the queue of %s: %w", owner, err)
+	}
+	defer rows.Close()
+	var out []Job
+	for rows.Next() {
+		j, err := scanJob(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: the queue of %s: %w", owner, err)
+		}
+		out = append(out, j)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: the queue of %s: %w", owner, err)
+	}
+	return out, nil
+}
+
+// WaitingByOwner counts the waiting recordings of every person, for the
+// household view of the queue (spec §5.2).
+func (s *Store) WaitingByOwner(ctx context.Context) (map[string]int, error) {
+	rows, err := s.r.QueryContext(ctx,
+		`SELECT owner, COUNT(*) FROM job WHERE state IN (`+inWaiting+`) GROUP BY owner`)
+	if err != nil {
+		return nil, fmt.Errorf("store: count the waiting recordings: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var (
+			owner string
+			n     int
+		)
+		if err := rows.Scan(&owner, &n); err != nil {
+			return nil, fmt.Errorf("store: count the waiting recordings: %w", err)
+		}
+		out[owner] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: count the waiting recordings: %w", err)
+	}
+	return out, nil
+}
+
+// SetPaused pauses a recording or lets it run again. A paused recording
+// keeps its place in the queue and the worker skips it (spec §5.2).
+func (s *Store) SetPaused(ctx context.Context, owner string, id int64, paused bool) error {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: begin: %w", err)
+	}
+	defer tx.Rollback()
+
+	var (
+		other string
+		state string
+	)
+	err = tx.QueryRowContext(ctx, `SELECT owner, state FROM job WHERE id = ?`, id).Scan(&other, &state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("store: read the recording %d: %w", id, err)
+	}
+	if other != owner {
+		return ErrNotFound
+	}
+
+	// A recording at the engine and a finished one are not pausable.
+	to := ""
+	switch {
+	case paused && state == StateQueued:
+		to = StatePaused
+	case paused && state == StatePaused:
+		// it is already paused
+	case !paused && state == StatePaused:
+		to = StateQueued
+	case !paused && state == StateQueued:
+		// it is already in the line
+	default:
+		return ErrState
+	}
+	if to != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE job SET state = ? WHERE id = ?`, to, id); err != nil {
+			return fmt.Errorf("store: pause the recording %d: %w", id, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: pause the recording %d: %w", id, err)
+	}
+	return nil
+}
+
+// Move moves a recording up or down in the queue of its person. A negative
+// delta moves it that many places up, a positive one that many places down.
+// At the end of the queue there is nothing to move to, and that is not an
+// error: the row stays where it is.
+func (s *Store) Move(ctx context.Context, owner string, id int64, delta int) error {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: begin: %w", err)
+	}
+	defer tx.Rollback()
+
+	var (
+		other    string
+		state    string
+		position int64
+	)
+	err = tx.QueryRowContext(ctx, `SELECT owner, state, position FROM job WHERE id = ?`, id).
+		Scan(&other, &state, &position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("store: read the recording %d: %w", id, err)
+	}
+	if other != owner {
+		return ErrNotFound
+	}
+	if state != StateQueued && state != StatePaused {
+		return ErrState
+	}
+	if delta == 0 {
+		return nil
+	}
+
+	// The neighbour is the recording just before or just after this one in
+	// the line of the person. The recording walks that many places, one
+	// neighbour at a time. The count is the magnitude of the delta, in
+	// unsigned arithmetic, so that the smallest int does not overflow.
+	steps := uint64(delta)
+	if delta < 0 {
+		steps = -uint64(delta)
+	}
+	for range steps {
+		var neighbour *sql.Row
+		if delta < 0 {
+			neighbour = tx.QueryRowContext(ctx, `SELECT id, position FROM job WHERE owner = ? AND state IN (`+
+				inLine+`) AND position < ? ORDER BY position DESC LIMIT 1`, owner, position)
+		} else {
+			neighbour = tx.QueryRowContext(ctx, `SELECT id, position FROM job WHERE owner = ? AND state IN (`+
+				inLine+`) AND position > ? ORDER BY position ASC LIMIT 1`, owner, position)
+		}
+		var (
+			neighbourID       int64
+			neighbourPosition int64
+		)
+		err = neighbour.Scan(&neighbourID, &neighbourPosition)
+		if errors.Is(err, sql.ErrNoRows) {
+			// There is nothing left in that direction.
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("store: read the queue of %s: %w", owner, err)
+		}
+		// The two change hands.
+		if _, err := tx.ExecContext(ctx, `UPDATE job SET position = ? WHERE id = ?`, neighbourPosition, id); err != nil {
+			return fmt.Errorf("store: move the recording %d: %w", id, err)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE job SET position = ? WHERE id = ?`, position, neighbourID); err != nil {
+			return fmt.Errorf("store: move the recording %d: %w", id, err)
+		}
+		position = neighbourPosition
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: move the recording %d: %w", id, err)
+	}
+	return nil
+}
+
+// Reorder puts the recordings of the queue of a person in a new order. The
+// list has to be exactly the recordings of that queue, the ones in line and
+// the one at the engine, because that is what the queue shows. A list that
+// leaves one out, brings one along that is not there, or names another
+// person's recording is refused, because the queue in the browser is not the
+// queue in the database any more (spec §5.2).
+func (s *Store) Reorder(ctx context.Context, owner string, ids []int64) error {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: begin: %w", err)
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.QueryContext(ctx,
+		`SELECT id, position FROM job WHERE owner = ? AND state IN (`+inWaiting+`)`, owner)
+	if err != nil {
+		return fmt.Errorf("store: read the queue of %s: %w", owner, err)
+	}
+	var (
+		places    = map[int64]bool{}
+		positions []int64
+	)
+	for rows.Next() {
+		var (
+			id       int64
+			position int64
+		)
+		if err := rows.Scan(&id, &position); err != nil {
+			rows.Close()
+			return fmt.Errorf("store: read the queue of %s: %w", owner, err)
+		}
+		places[id] = true
+		positions = append(positions, position)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("store: read the queue of %s: %w", owner, err)
+	}
+
+	if len(ids) != len(places) {
+		return ErrStale
+	}
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if !places[id] || seen[id] {
+			return ErrStale
+		}
+		seen[id] = true
+	}
+	// The recordings keep the places they have and only change hands: the
+	// place of a recording that is not in the queue is not touched.
+	slices.Sort(positions)
+	for i, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE job SET position = ? WHERE id = ?`, positions[i], id); err != nil {
+			return fmt.Errorf("store: reorder the queue of %s: %w", owner, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: reorder the queue of %s: %w", owner, err)
+	}
+	return nil
+}
+
+// Claim takes the next recording for a worker. Every person's first queued
+// recording is a candidate, and the one whose person's last recording
+// started longest ago wins; a person who never had one goes first. A tie
+// goes to the recording that was uploaded first (spec §5.2).
+func (s *Store) Claim(ctx context.Context) (Job, error) {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return Job{}, fmt.Errorf("store: begin: %w", err)
+	}
+	defer tx.Rollback()
+
+	var (
+		id    int64
+		owner string
+	)
+	err = tx.QueryRowContext(ctx, `
+		SELECT j.id, j.owner
+		FROM job j
+		LEFT JOIN turn t ON t.owner = j.owner
+		WHERE j.state = 'queued'
+		  AND j.position = (SELECT MIN(k.position) FROM job k WHERE k.owner = j.owner AND k.state = 'queued')
+		ORDER BY (t.owner IS NOT NULL), t.last_start, j.created_at, j.id
+		LIMIT 1`).Scan(&id, &owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Job{}, ErrEmpty
+	}
+	if err != nil {
+		return Job{}, fmt.Errorf("store: look for a recording: %w", err)
+	}
+
+	now := stamp(s.moment())
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE job SET state = 'running', started_at = ?, attempts = attempts + 1 WHERE id = ?`, now, id); err != nil {
+		return Job{}, fmt.Errorf("store: take the recording %d: %w", id, err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT OR REPLACE INTO turn (owner, last_start) VALUES (?, ?)`, owner, now); err != nil {
+		return Job{}, fmt.Errorf("store: take the recording %d: %w", id, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return Job{}, fmt.Errorf("store: take the recording %d: %w", id, err)
+	}
+	return s.Job(ctx, id)
+}
+
+// SetPrompt keeps the prompt that was sent with a recording, so that the
+// queue can say which words it carried (spec §9).
+func (s *Store) SetPrompt(ctx context.Context, id int64, prompt string) error {
+	res, err := s.w.ExecContext(ctx, `UPDATE job SET vocabulary = ? WHERE id = ?`, prompt, id)
+	if err != nil {
+		return fmt.Errorf("store: set the prompt of the recording %d: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: set the prompt of the recording %d: %w", id, err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Requeue puts a recording back into the queue where it was. The attempt
+// that Claim counted is taken back when countAttempt is false: an attempt
+// that never reached the engine is not a try (spec §5.2).
+func (s *Store) Requeue(ctx context.Context, id int64, countAttempt bool) error {
+	query := `UPDATE job SET state = 'queued', started_at = NULL WHERE id = ?`
+	if !countAttempt {
+		query = `UPDATE job SET state = 'queued', started_at = NULL, attempts = MAX(0, attempts - 1) WHERE id = ?`
+	}
+	res, err := s.w.ExecContext(ctx, query, id)
+	if err != nil {
+		return fmt.Errorf("store: requeue the recording %d: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: requeue the recording %d: %w", id, err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Fail marks a recording as failed with the reason. The recording stays on
+// the server, because a failed job has no transcript to stand in for it
+// (spec §5.5).
+func (s *Store) Fail(ctx context.Context, id int64, msg string) error {
+	return s.finish(ctx, id, StateFailed, msg)
+}
+
+// MarkCanceled marks a recording as canceled. Its recording is deleted with
+// it (spec §5.2).
+func (s *Store) MarkCanceled(ctx context.Context, id int64) error {
+	return s.finish(ctx, id, StateCanceled, "")
+}
+
+// finish ends a recording: the state, the reason and the moment it ended.
+func (s *Store) finish(ctx context.Context, id int64, state, msg string) error {
+	res, err := s.w.ExecContext(ctx,
+		`UPDATE job SET state = ?, error = ?, finished_at = ? WHERE id = ?`,
+		state, msg, stamp(s.moment()), id)
+	if err != nil {
+		return fmt.Errorf("store: finish the recording %d: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: finish the recording %d: %w", id, err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// Recover puts the recordings that were running when the service stopped
+// back into the queue of their person, at the front, and takes back the
+// attempt that was interrupted (spec §5.2).
+func (s *Store) Recover(ctx context.Context) ([]Job, error) {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("store: begin: %w", err)
+	}
+	defer tx.Rollback()
+
+	rows, err := tx.QueryContext(ctx, `SELECT id, owner FROM job WHERE state = 'running' ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("store: look for the running recordings: %w", err)
+	}
+	type running struct {
+		id    int64
+		owner string
+	}
+	var list []running
+	for rows.Next() {
+		var r running
+		if err := rows.Scan(&r.id, &r.owner); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("store: look for the running recordings: %w", err)
+		}
+		list = append(list, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: look for the running recordings: %w", err)
+	}
+	if len(list) == 0 {
+		return nil, nil
+	}
+
+	// The recordings of one person go to the front of that person's queue
+	// and keep their order among themselves, oldest first.
+	order := []string{}
+	group := map[string][]running{}
+	for _, r := range list {
+		if _, ok := group[r.owner]; !ok {
+			order = append(order, r.owner)
+		}
+		group[r.owner] = append(group[r.owner], r)
+	}
+	for _, owner := range order {
+		front, err := frontPosition(ctx, tx, owner)
+		if err != nil {
+			return nil, err
+		}
+		for i, r := range group[owner] {
+			place := front - int64(len(group[owner])-1-i)
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE job SET state = 'queued', started_at = NULL,
+					attempts = MAX(0, attempts - 1), position = ?
+				WHERE id = ?`, place, r.id); err != nil {
+				return nil, fmt.Errorf("store: recover the recording %d: %w", r.id, err)
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("store: recover: %w", err)
+	}
+
+	out := make([]Job, 0, len(list))
+	for _, r := range list {
+		j, err := s.Job(ctx, r.id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, nil
+}
+
+// frontPosition is the place in front of the first recording that waits in
+// the queue of owner.
+func frontPosition(ctx context.Context, tx *sql.Tx, owner string) (int64, error) {
+	var first sql.NullInt64
+	err := tx.QueryRowContext(ctx,
+		`SELECT MIN(position) FROM job WHERE owner = ? AND state IN (`+inWaiting+`)`, owner).Scan(&first)
+	if err != nil {
+		return 0, fmt.Errorf("store: read the queue of %s: %w", owner, err)
+	}
+	if !first.Valid {
+		return 0, nil
+	}
+	return first.Int64 - 1, nil
+}
+
+// Attention counts the recordings of a person that want something: the ones
+// that failed and the ones whose archive write failed. It gives the oldest
+// of them, which is the one the bar links to (spec §4.4).
+func (s *Store) Attention(ctx context.Context, owner string) (int, int64, error) {
+	var (
+		count int
+		first sql.NullInt64
+	)
+	err := s.r.QueryRowContext(ctx,
+		`SELECT COUNT(*), MIN(id) FROM job WHERE owner = ? AND (state = ? OR audio_state = ?)`,
+		owner, StateFailed, AudioPending).Scan(&count, &first)
+	if err != nil {
+		return 0, 0, fmt.Errorf("store: count the recordings that want attention: %w", err)
+	}
+	return count, first.Int64, nil
+}
