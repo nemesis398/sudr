@@ -76,11 +76,14 @@ func (s *Store) CreateJob(ctx context.Context, n NewJob) (Job, error) {
 		language = "auto"
 	}
 	// The columns the caller does not set keep the defaults of the schema.
+	// The name carries no marks of the search: they are private-use
+	// characters, and a name that holds one would show a <mark> in the page
+	// (spec §4.8).
 	res, err := tx.ExecContext(ctx, `INSERT INTO job (
 			owner, name, state, position, bytes, upload_path, language,
 			audio_seconds, created_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		n.Owner, n.Name, StateQueued, position, n.Bytes, n.UploadPath, language,
+		n.Owner, stripMarks(n.Name), StateQueued, position, n.Bytes, n.UploadPath, language,
 		n.AudioSeconds, stamp(s.moment()))
 	if err != nil {
 		return Job{}, fmt.Errorf("store: create the recording: %w", err)
