@@ -33,6 +33,35 @@ type Listed struct {
 	Transcript TranscriptRow
 }
 
+// Totals are the numbers of a person's own recordings: how many there are,
+// how many words their transcripts hold and how many minutes of audio they
+// have.
+type Totals struct {
+	Recordings int
+	Words      int
+	Minutes    int
+}
+
+// Totals gives the numbers of a person's own recordings.
+//
+// One query holds the three: the recordings are the jobs of the person, the
+// words are in the transcripts and the seconds are in the jobs. A recording
+// without a transcript is counted and has no words.
+func (s *Store) Totals(ctx context.Context, owner string) (Totals, error) {
+	var (
+		t       Totals
+		seconds float64
+	)
+	err := s.r.QueryRowContext(ctx, totalsSQL, owner).Scan(&t.Recordings, &t.Words, &seconds)
+	if err != nil {
+		return Totals{}, fmt.Errorf("store: read the totals of %s: %w", owner, err)
+	}
+	// The minutes are rounded to the nearest, so that a recording of half a
+	// minute does not vanish from the numbers.
+	t.Minutes = int(seconds/60 + 0.5)
+	return t, nil
+}
+
 // SaveTranscript saves the transcript of a recording: the recording is done,
 // it has a transcript, and every segment of its text has a row in the index.
 // All of it happens in one transaction, so that a search never finds a
@@ -256,6 +285,62 @@ func (s *Store) Delete(ctx context.Context, owner string, id int64) (Job, error)
 		return Job{}, fmt.Errorf("store: delete the recording %d: %w", id, err)
 	}
 	return j, nil
+}
+
+// DeleteAll takes every recording of a person away, with their transcripts
+// and their rows in the index, and gives the recordings back, so that the
+// caller can delete their files.
+//
+// The account, the vocabulary and the archive settings stay: they are the
+// person's settings and not a recording. What already went into the archive
+// stays there too, because the server does not hold it any more (spec §4).
+func (s *Store) DeleteAll(ctx context.Context, owner string) ([]Job, error) {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("store: begin: %w", err)
+	}
+	defer tx.Rollback()
+
+	jobs, err := jobsOf(ctx, tx, owner)
+	if err != nil {
+		return nil, err
+	}
+	// The index rows go first: an FTS5 table cannot carry a foreign key, so
+	// they do not go with the job (spec §4.8).
+	if _, err := tx.ExecContext(ctx, `DELETE FROM segment_fts WHERE job_id IN (SELECT id FROM job WHERE owner = ?)`, owner); err != nil {
+		return nil, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
+	}
+	// The transcript rows go with the job, which the schema says with
+	// ON DELETE CASCADE.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM job WHERE owner = ?`, owner); err != nil {
+		return nil, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
+	}
+	return jobs, nil
+}
+
+// jobsOf reads every recording of a person out of a transaction.
+func jobsOf(ctx context.Context, tx *sql.Tx, owner string) ([]Job, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.owner = ?`, owner)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the recordings of %s: %w", owner, err)
+	}
+	defer rows.Close()
+	reader := newJobReader()
+	out := []Job{}
+	for rows.Next() {
+		j, err := reader.scan(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: read the recordings of %s: %w", owner, err)
+		}
+		out = append(out, j)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: read the recordings of %s: %w", owner, err)
+	}
+	return out, nil
 }
 
 // SetShared shares a transcript with the household, or takes it back. Only

@@ -69,7 +69,7 @@ func TestArchiveSave(t *testing.T) {
 	w := newWorld(t, "alice")
 	dav, log := davServer(t, "alice", "s3cret")
 
-	rec := w.post(t, "/settings/archive", url.Values{
+	rec := w.post(t, "/profile/archive", url.Values{
 		"kind":     {"webdav"},
 		"address":  {dav.URL},
 		"user":     {"alice"},
@@ -102,7 +102,7 @@ func TestArchiveSave(t *testing.T) {
 
 	// The page shows the kind, the address and the user, and the password is
 	// never shown again.
-	body := w.get(t, "/settings").Body.String()
+	body := w.get(t, "/profile").Body.String()
 	for _, want := range []string{
 		`<option value="webdav" selected>webdav</option>`,
 		`<input id="archive-address" name="address" value="` + dav.URL + `"`,
@@ -122,7 +122,7 @@ func TestArchiveRefused(t *testing.T) {
 	w := newWorld(t, "alice")
 	dav, _ := davServer(t, "alice", "s3cret")
 
-	rec := w.post(t, "/settings/archive", url.Values{
+	rec := w.post(t, "/profile/archive", url.Values{
 		"kind":     {"webdav"},
 		"address":  {dav.URL},
 		"user":     {"alice"},
@@ -158,7 +158,7 @@ func TestArchiveKeepsPassword(t *testing.T) {
 		"user":     {"alice"},
 		"password": {"s3cret"},
 	}
-	if rec := w.post(t, "/settings/archive", withPassword.Encode()); rec.Code != http.StatusOK {
+	if rec := w.post(t, "/profile/archive", withPassword.Encode()); rec.Code != http.StatusOK {
 		t.Fatalf("the first save answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 
@@ -167,7 +167,7 @@ func TestArchiveKeepsPassword(t *testing.T) {
 		"address": {dav.URL},
 		"user":    {"alice"},
 	}
-	rec := w.post(t, "/settings/archive", withoutPassword.Encode())
+	rec := w.post(t, "/profile/archive", withoutPassword.Encode())
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the second save answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
@@ -197,7 +197,7 @@ func TestArchiveKeepsPasswordForTheSamePlaceOnly(t *testing.T) {
 		"user":     {"alice"},
 		"password": {"s3cret"},
 	}
-	if rec := w.post(t, "/settings/archive", withPassword.Encode()); rec.Code != http.StatusOK {
+	if rec := w.post(t, "/profile/archive", withPassword.Encode()); rec.Code != http.StatusOK {
 		t.Fatalf("the first save answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 
@@ -209,7 +209,7 @@ func TestArchiveKeepsPasswordForTheSamePlaceOnly(t *testing.T) {
 		"address": {other.URL},
 		"user":    {"alice"},
 	}
-	if rec := w.post(t, "/settings/archive", elsewhere.Encode()); rec.Code != http.StatusOK {
+	if rec := w.post(t, "/profile/archive", elsewhere.Encode()); rec.Code != http.StatusOK {
 		t.Fatalf("the second save answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	c, ok, err := archive.Load(w.state, "alice")
@@ -246,16 +246,16 @@ func TestArchiveRemove(t *testing.T) {
 		}
 	}
 
-	body := w.get(t, "/settings").Body.String()
+	body := w.get(t, "/profile").Body.String()
 	// The words are in the confirmation of the button that takes the
 	// archive away, not somewhere else on the page.
 	want := fmt.Sprintf(say.ConfirmRemoveWhy, 2)
-	button := regexp.MustCompile(`(?s)data-post="/settings/archive/remove".*?data-confirm="` + regexp.QuoteMeta(want) + `"`)
+	button := regexp.MustCompile(`(?s)data-post="/profile/archive/remove".*?data-confirm="` + regexp.QuoteMeta(want) + `"`)
 	if !button.MatchString(body) {
 		t.Errorf("the remove button does not carry %q in its data-confirm", want)
 	}
 
-	rec := w.post(t, "/settings/archive/remove", "")
+	rec := w.post(t, "/profile/archive/remove", "")
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("the removal answered %d, want 204: %s", rec.Code, rec.Body.String())
 	}
@@ -288,12 +288,12 @@ func TestArchivePageSaysWhy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	body := w.get(t, "/settings").Body.String()
+	body := w.get(t, "/profile").Body.String()
 	if want := strings.TrimSuffix(say.ErrArchive, "%s"); !strings.Contains(body, want) {
 		t.Errorf("the page does not say %q", want)
 	}
 	// The broken archive may be taken away.
-	if !strings.Contains(body, `data-post="/settings/archive/remove"`) {
+	if !strings.Contains(body, `data-post="/profile/archive/remove"`) {
 		t.Error("the page has no button that takes the broken archive away")
 	}
 }
@@ -314,7 +314,7 @@ func TestArchiveSaveRefusesWhenTheStoredOneCannotBeRead(t *testing.T) {
 
 	// The save carries no password, so the stored one would be used: it
 	// cannot be read, so the save is refused and the answer says why.
-	rec := w.post(t, "/settings/archive", url.Values{
+	rec := w.post(t, "/profile/archive", url.Values{
 		"kind":    {"webdav"},
 		"address": {dav.URL},
 		"user":    {"alice"},
@@ -347,7 +347,7 @@ func TestArchiveRemoveKeepsTheRecordingsWhenItFails(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rec := w.post(t, "/settings/archive/remove", "")
+	rec := w.post(t, "/profile/archive/remove", "")
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("the removal answered %d, want 500: %s", rec.Code, rec.Body.String())
 	}

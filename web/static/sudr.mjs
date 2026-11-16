@@ -422,6 +422,12 @@ const send = async (form) => {
     ownText = text.trim();
     paintFoot();
     if (!res.ok) return;
+    // The browser goes to another page: the sign-out ends the session,
+    // and the danger zone takes the numbers of the person with it.
+    if (form.dataset.go) {
+      location.href = form.dataset.go;
+      return;
+    }
     await draw(form.dataset.page, form.closest('section')?.id);
   } catch {
     ownText = lost;
@@ -435,9 +441,14 @@ const draw = async (page, id) => {
   if (!page || !id) return;
   const res = await fetch(page);
   const html = await res.text();
-  const fresh = parse(html).querySelector('#' + id);
+  const doc = parse(html);
+  const fresh = doc.querySelector('#' + id);
   const old = document.getElementById(id);
   if (fresh && old) old.replaceWith(fresh);
+  // The bar shows the name of the person, and a rename has to reach it.
+  const name = doc.querySelector('.bar .space');
+  const bar = document.querySelector('.bar .space');
+  if (name && bar) bar.textContent = name.textContent;
 };
 
 // The password of a WebDAV place is an app password. Both texts are in the

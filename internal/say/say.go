@@ -5,9 +5,9 @@
 package say
 
 const (
-	TabOverview, TabTranscripts, TabVocabulary, TabSettings = "Overview", "Transcripts", "Vocabulary", "Settings"
-	SpaceHousehold                                          = "the household"
-	SearchPlaceholder                                       = "search transcripts"
+	TabOverview, TabTranscripts, TabVocabulary = "Overview", "Transcripts", "Vocabulary"
+	SpaceHousehold                             = "the household"
+	SearchPlaceholder                          = "search transcripts"
 
 	SecDrop        = "drop a file to transcribe"
 	SecDropHint    = "or press u to choose one"
@@ -117,4 +117,33 @@ const (
 	ConfirmRemove    = "remove your archive?"
 	ConfirmRemoveWhy = "%d recordings wait for it · they will be deleted."
 	KeepIt           = "keep it"
+
+	// The profile page (spec §4).
+	SecProfile        = "profile"
+	ProfileName       = "name"
+	ProfileDisplay    = "display name"
+	ProfileUsername   = "username"
+	ProfileSave       = "save"
+	ProfileNumbers    = "numbers"
+	ProfileCount      = "%d recordings · %d words · %d minutes"
+	ProfilePassword   = "password"
+	ProfilePassword2  = "password again"
+	ProfileSet        = "set the password"
+	ProfileChange     = "change the password"
+	ProfileHas        = "your account has a password of its own"
+	ProfileHasNot     = "your account has no password of its own"
+	ProfileLink       = "the house's sign-in"
+	ProfileLinked     = "your account is linked to the house's sign-in"
+	ProfileNotLinked  = "your account is not linked to the house's sign-in"
+	ProfileLinkBtn    = "link the house's sign-in"
+	ProfileUnlinkBtn  = "take the link away"
+	ProfileDanger     = "your recordings"
+	ProfileDangerBtn  = "delete all my recordings"
+	ProfileDangerWhy  = "your recordings, their transcripts and their files go away · your account, your vocabulary and your archive stay"
+	ProfileSignOut    = "sign out"
+	ProfileSaved      = "saved"
+	ProfileDeleted    = "your recordings are gone"
+	ErrNameEmpty      = "the name may not be empty"
+	ErrPasswordEmpty  = "the password may not be empty"
+	ErrPasswordDiffer = "the two passwords are not the same"
 )

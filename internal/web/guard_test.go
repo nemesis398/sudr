@@ -291,7 +291,7 @@ func TestTheSignInKeepsTheOtherRules(t *testing.T) {
 func TestServerServesThePages(t *testing.T) {
 	h := testServer(t).Handler()
 	session := sessionCookie(t)
-	for _, path := range []string{"/", "/transcripts", "/transcript/1", "/vocabulary", "/settings"} {
+	for _, path := range []string{"/", "/transcripts", "/transcript/1", "/vocabulary", "/profile"} {
 		t.Run(path, func(t *testing.T) {
 			rec := do(h, "GET", path, testHost, nil, session)
 			if rec.Code != 200 {
@@ -300,7 +300,7 @@ func TestServerServesThePages(t *testing.T) {
 			body := rec.Body.String()
 			for _, want := range []string{
 				"<!doctype html>", "súðr",
-				say.TabOverview, say.TabTranscripts, say.TabVocabulary, say.TabSettings,
+				say.TabOverview, say.TabTranscripts, say.TabVocabulary,
 				`name="sudr-token"`, `id="need"`, `id="clock"`, `id="foot"`,
 				`action="/transcripts"`, `name="q"`, say.SearchPlaceholder,
 				"/static/sudr.css", "/static/sudr.mjs",

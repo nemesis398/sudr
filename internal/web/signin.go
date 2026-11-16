@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -26,6 +28,8 @@ type signInView struct {
 	Provider bool
 	// ProviderBtn is the words of the button that starts the dance.
 	ProviderBtn string
+	// ProviderHref is where that button leads.
+	ProviderHref template.URL
 	// First says the page makes the first account.
 	First bool
 	// Message says why the last try failed.
@@ -54,14 +58,19 @@ func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
 // signInView is what the sign-in page shows, before the first-run page is
 // thought about.
 func (s *Server) signInView(r *http.Request) signInView {
+	next := auth.ReturnPath(r.URL.Query().Get("next"))
 	return signInView{
 		Title:       say.SignInTitle,
-		Next:        auth.ReturnPath(r.URL.Query().Get("next")),
+		Next:        next,
 		Provider:    s.deps.OIDC != nil,
 		ProviderBtn: say.SignInProvider,
-		User:        say.SignInUser,
-		Pass:        say.SignInPassword,
-		Submit:      say.SignInSubmit,
+		// The button of the house's sign-in is a link and not a form: the
+		// dance leaves the origin of the site, and the content security
+		// policy lets a form post nowhere but the site itself.
+		ProviderHref: template.URL("/login/provider?next=" + url.QueryEscape(next)),
+		User:         say.SignInUser,
+		Pass:         say.SignInPassword,
+		Submit:       say.SignInSubmit,
 	}
 }
 

@@ -1,11 +1,11 @@
-{{/* The settings of the reader: the archive, the place where the recordings
-     go when they leave the server (spec §5.7). The password is never shown
-     again, so the field is always empty. */}}
-{{define "settings"}}
+{{/* The archive of the reader: the place where the recordings go when they
+     leave the server (spec §5.7). It is a part of the profile page. The
+     password is never shown again, so the field is always empty. */}}
+{{define "archive"}}
 <section id="archive">
 <div class="sec"><b>{{.Title}}</b><span class="rule"></span></div>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
-<form class="form" id="archive-form" data-post="/settings/archive" data-page="/settings">
+<form class="form" id="archive-form" data-post="/profile/archive" data-page="/profile">
 <div class="frow"><label class="k" for="archive-kind">kind</label>
 <span><select id="archive-kind" name="kind">{{range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></span></div>
 <div class="frow"><label class="k" for="archive-address">address</label>
@@ -17,7 +17,7 @@
 <div class="row"><button type="submit" class="btn">save</button></div>
 </form>
 {{if .Has}}
-<form class="form" id="archive-remove-form" data-post="/settings/archive/remove" data-page="/settings">
+<form class="form" id="archive-remove-form" data-post="/profile/archive/remove" data-page="/profile">
 <div class="row"><button type="submit" class="btn" data-confirm-title="{{.RemoveTitle}}" data-confirm="{{.Confirm}}">remove</button></div>
 </form>
 {{end}}

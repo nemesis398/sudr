@@ -12,13 +12,7 @@
   <nav class="bar">
     <div class="brand">súðr</div>
     {{range .Tabs}}<a class="tab{{if eq .Key $.Page}} on{{end}}" href="{{.Href}}">{{.Label}}</a>{{end}}
-    <form class="space" method="get" action="{{.SpaceAction}}">
-      <select id="space" name="space">
-        {{if .Person}}<option value="own"{{if eq .Space "own"}} selected{{end}}>{{.Person}}</option>{{end}}
-        <option value="household"{{if eq .Space "household"}} selected{{end}}>{{.House}}</option>
-      </select>
-      {{if .Query}}<input type="hidden" name="q" value="{{.Query}}">{{end}}
-    </form>
+    <a class="space" href="/profile">{{.DisplayName}}</a>
     <form class="search" method="get" action="/transcripts">
       <input type="search" id="search" name="q" value="{{.Query}}" placeholder="{{.Search}}">
       <input type="hidden" name="space" value="{{.Space}}">
@@ -28,7 +22,7 @@
     <time id="clock" class="clock"></time>
   </nav>
 
-  <main id="main">{{if eq .Page "overview"}}{{template "overview" .View}}{{else if eq .Page "transcript"}}{{template "transcript" .Transcript}}{{else if eq .Page "transcripts"}}{{template "transcripts" .Transcripts}}{{else if eq .Page "vocabulary"}}{{template "vocabulary" .View.Vocabulary}}{{else if eq .Page "settings"}}{{template "settings" .View.Archive}}{{end}}</main>
+  <main id="main">{{if eq .Page "overview"}}{{template "overview" .View}}{{else if eq .Page "transcript"}}{{template "transcript" .Transcript}}{{else if eq .Page "transcripts"}}{{template "transcripts" .Transcripts}}{{else if eq .Page "vocabulary"}}{{template "vocabulary" .View.Vocabulary}}{{else if eq .Page "profile"}}{{template "profile" .View.Profile}}{{end}}</main>
 
   <footer>{{template "foot" .View}}</footer>
 </div>

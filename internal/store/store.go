@@ -161,6 +161,10 @@ const (
 	namesSQL = `SELECT j.id FROM job j
 		WHERE ` + scopeSearch + ` AND j.name LIKE '%' || ? || '%' ESCAPE '\'
 		ORDER BY j.finished_at DESC, j.id DESC`
+
+	totalsSQL = `SELECT COUNT(*), COALESCE(SUM(t.words), 0), COALESCE(SUM(j.audio_seconds), 0)
+		FROM job j LEFT JOIN transcript t ON t.job_id = j.id
+		WHERE j.owner = ?`
 )
 
 // The statements are prepared on the read pool, so that the writer is not

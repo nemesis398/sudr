@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -205,21 +204,16 @@ func TestSearchKeepsTheQuery(t *testing.T) {
 	}
 }
 
-// The switch of the bar submits to the page the reader is on, so that
-// picking the household does not carry them away from it.
-func TestSpaceStaysOnThePage(t *testing.T) {
+// The bar shows the name of the person and it leads to the profile. The
+// switch of the space is gone: the household is one view now (spec §4).
+func TestTheBarShowsTheName(t *testing.T) {
 	w := newWorld(t, "alice")
-	if !strings.Contains(w.get(t, "/").Body.String(), `<form class="space" method="get" action="/">`) {
-		t.Error("the switch of the overview does not submit to the overview")
+	body := w.get(t, "/").Body.String()
+	if !strings.Contains(body, `<a class="space" href="/profile">`) {
+		t.Error("the bar does not lead to the profile")
 	}
-	if !strings.Contains(w.get(t, "/transcripts").Body.String(), `<form class="space" method="get" action="/transcripts">`) {
-		t.Error("the switch of the transcripts page does not submit to the transcripts page")
-	}
-	// A page that is not a tab keeps the reader on it as well.
-	id := transcribed(t, w, "alice", "interview.wav", store.Segment{Start: 0, Text: " Guten Tag"})
-	path := "/transcript/" + strconv.FormatInt(id, 10)
-	if !strings.Contains(w.get(t, path).Body.String(), `<form class="space" method="get" action="`+path+`">`) {
-		t.Error("the switch of the transcript page does not submit to the transcript page")
+	if strings.Contains(body, `<select id="space"`) {
+		t.Error("the bar still has the switch of the space")
 	}
 }
 

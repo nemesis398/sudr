@@ -5,7 +5,9 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -126,7 +128,12 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.Handle("GET /{$}", s.gate(s.page("overview")))
 	mux.Handle("GET /transcripts", s.gate(s.page("transcripts")))
 	mux.Handle("GET /vocabulary", s.gate(s.page("vocabulary")))
-	mux.Handle("GET /settings", s.gate(s.page("settings")))
+	mux.Handle("GET /profile", s.gate(s.page("profile")))
+	// The settings page is the profile page now (spec §4). The old address
+	// leads there, so that a bookmark of it still works.
+	mux.HandleFunc("GET /settings", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/profile", http.StatusSeeOther)
+	})
 	mux.Handle("GET /events", s.gate(http.HandlerFunc(s.events)))
 
 	mux.Handle("GET /transcript/{id}", s.gate(http.HandlerFunc(s.transcript)))
@@ -138,8 +145,12 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.Handle("POST /jobs/reorder", s.gate(http.HandlerFunc(s.reorder)))
 	mux.Handle("POST /jobs/{id}/{action}", s.gate(http.HandlerFunc(s.action)))
 	mux.Handle("POST /vocabulary", s.gate(http.HandlerFunc(s.saveVocabulary)))
-	mux.Handle("POST /settings/archive", s.gate(http.HandlerFunc(s.saveArchive)))
-	mux.Handle("POST /settings/archive/remove", s.gate(http.HandlerFunc(s.removeArchive)))
+	mux.Handle("POST /profile/name", s.gate(http.HandlerFunc(s.profileName)))
+	mux.Handle("POST /profile/password", s.gate(http.HandlerFunc(s.profilePassword)))
+	mux.Handle("POST /profile/link/remove", s.gate(http.HandlerFunc(s.profileLinkRemove)))
+	mux.Handle("POST /profile/delete", s.gate(http.HandlerFunc(s.profileDelete)))
+	mux.Handle("POST /profile/archive", s.gate(http.HandlerFunc(s.saveArchive)))
+	mux.Handle("POST /profile/archive/remove", s.gate(http.HandlerFunc(s.removeArchive)))
 }
 
 // session asks for a session before the pages.
@@ -164,10 +175,13 @@ type pageData struct {
 	Page  string
 	// Person is the name of the reader. It comes with the session.
 	Person string
-	Space  string
-	Tabs   []tab
-	Search string
-	House  string
+	// DisplayName is the name the bar shows: the display name of the
+	// account of the reader.
+	DisplayName string
+	Space       string
+	Tabs        []tab
+	Search      string
+	House       string
 	// Query is what the reader searched for. The search field of the bar
 	// keeps it.
 	Query string
@@ -204,7 +218,6 @@ var tabs = []tab{
 	{Key: "overview", Label: say.TabOverview, Href: "/"},
 	{Key: "transcripts", Label: say.TabTranscripts, Href: "/transcripts"},
 	{Key: "vocabulary", Label: say.TabVocabulary, Href: "/vocabulary"},
-	{Key: "settings", Label: say.TabSettings, Href: "/settings"},
 }
 
 // page answers one of the bar's pages with the layout. The pages carry the
@@ -219,8 +232,8 @@ func (s *Server) page(key string) http.HandlerFunc {
 		switch key {
 		case "vocabulary":
 			v.Vocabulary = s.vocabularyOf(person)
-		case "settings":
-			v.Archive = s.archiveOf(r.Context(), person)
+		case "profile":
+			v.Profile = s.profileOf(r.Context(), person)
 		}
 		data := s.barData(key, r, person, sp)
 		data.View = v
@@ -240,6 +253,7 @@ func (s *Server) barData(key string, r *http.Request, person, sp string) pageDat
 		Token:       s.deps.Token,
 		Page:        key,
 		Person:      person,
+		DisplayName: s.displayName(r.Context(), person),
 		Space:       sp,
 		Tabs:        tabs,
 		Search:      say.SearchPlaceholder,
@@ -252,6 +266,27 @@ func (s *Server) barData(key string, r *http.Request, person, sp string) pageDat
 		Query:       r.URL.Query().Get("q"),
 		SpaceAction: spaceAction(key, r),
 	}
+}
+
+// displayName is the name the bar shows: the display name of the account of
+// the reader, and the username when the account cannot be read.
+//
+// The bar shows the name of the person and not the space they look at: the
+// space is the person's own thing, and the household is one view now
+// (spec §4).
+func (s *Server) displayName(ctx context.Context, person string) string {
+	if s.deps.Store == nil {
+		return person
+	}
+	account, ok, err := s.deps.Store.Account(ctx, person)
+	if err != nil {
+		slog.Error("the account could not be read", "error", err)
+		return person
+	}
+	if !ok || account.DisplayName == "" {
+		return person
+	}
+	return account.DisplayName
 }
 
 // draw writes the page: the bar and the footer around what the page shows.
@@ -271,6 +306,10 @@ func (s *Server) drawTemplate(w http.ResponseWriter, status int, name string, da
 	// the collector would run every few pages over them (spec §7).
 	defer pageBuffers.Put(buf)
 	if err := s.tpl.ExecuteTemplate(buf, name, data); err != nil {
+		// The error says which template and which field: a page that
+		// cannot be drawn is a bug in the binary, and the reader only
+		// sees that something went wrong.
+		slog.Error("the page could not be drawn", "template", name, "error", err)
 		http.Error(w, say.ErrPageFailed, http.StatusInternalServerError)
 		return
 	}

@@ -35,7 +35,7 @@ const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 
 // A request that the browser marks as coming from another site
 // (Sec-Fetch-Site of cross-site or same-site) is refused unless it is a
 // navigation to one of the pages, so another site can link to a tab but
-// cannot read the transcript, the settings or the event stream.
+// cannot read the transcript, the profile or the event stream.
 //
 // Every answer, the refusals included, carries the security headers.
 func Guard(next http.Handler, publicHost, publicOrigin, token string) http.Handler {
@@ -105,7 +105,7 @@ var pages = map[string]bool{
 	"/":              true,
 	"/transcripts":   true,
 	"/vocabulary":    true,
-	"/settings":      true,
+	"/profile":       true,
 	"/login":         true,
 	"/auth/callback": true,
 }

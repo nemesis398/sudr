@@ -116,6 +116,32 @@ func nextPosition(ctx context.Context, tx *sql.Tx, owner string, front bool) (in
 	return last.Int64 + 1, nil
 }
 
+// JobsOf gives every recording of one person, the ones at the engine among
+// them.
+//
+// The danger zone of the profile needs the whole list and not only the
+// waiting one: it takes away everything the person has.
+func (s *Store) JobsOf(ctx context.Context, owner string) ([]Job, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.owner = ?`, owner)
+	if err != nil {
+		return nil, fmt.Errorf("store: the recordings of %s: %w", owner, err)
+	}
+	defer rows.Close()
+	reader := newJobReader()
+	out := []Job{}
+	for rows.Next() {
+		j, err := reader.scan(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: the recordings of %s: %w", owner, err)
+		}
+		out = append(out, j)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: the recordings of %s: %w", owner, err)
+	}
+	return out, nil
+}
+
 // Queue is the waiting list of one person: the recording at the engine
 // first, then the ones in line, in their order (spec §5.2).
 func (s *Store) Queue(ctx context.Context, owner string) ([]Job, error) {

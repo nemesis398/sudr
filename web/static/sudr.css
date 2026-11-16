@@ -28,8 +28,8 @@ a { color:inherit; }
 .bar .tab { display:flex; align-items:center; padding:0 1.077rem; color:var(--subtext0); text-decoration:none; }
 .bar .tab.on { background:var(--mauve); color:var(--crust); font-weight:700; }
 .bar .spacer { flex:1; }
-.bar .space { display:flex; align-items:center; padding:0 0.615rem; }
-.bar .space select { background:var(--surface0); border:0; padding:0.231rem 0.462rem; }
+.bar .space { display:flex; align-items:center; padding:0 0.769rem; color:var(--subtext0); text-decoration:none; }
+.bar .space:hover { color:var(--text); }
 .bar .search { display:flex; align-items:center; padding:0 1.077rem; }
 .bar .search input { min-width:14rem; background:var(--surface0); border:0; padding:0.231rem 0.462rem; }
 .bar .search input::placeholder { color:var(--overlay1); }
@@ -86,6 +86,8 @@ footer span { color:var(--subtext0); }
 .sec .counter { color:var(--mauve); }
 .sec .rule { flex:1; height:1px; background:var(--surface0); }
 .msg { margin:0.308rem 1.231rem 0; color:var(--peach); }
+/* the notes of the profile: what the page says about the person */
+.note { margin:0.308rem 1.231rem 0; color:var(--subtext0); }
 .empty { color:var(--overlay1); padding:0.615rem 1.846rem; }
 .other { margin:0.308rem 1.231rem 0; color:var(--subtext0); }
 
@@ -150,6 +152,8 @@ tr.hits td { padding-top:0; }
 .form .k { color:var(--subtext0); }
 .form input, .form select, .form textarea { width:100%; background:var(--surface0); border:0;
   padding:0.462rem 0.615rem; color:inherit; font:inherit; }
+/* a field that cannot be changed says so */
+.form input[readonly] { color:var(--overlay1); }
 .form textarea { resize:vertical; }
 .form .row { display:flex; gap:2px; margin-top:0.615rem; }
 

@@ -19,13 +19,7 @@
 <div class="row"><button type="submit" class="btn">{{.Submit}}</button></div>
 </form>
 {{if .Provider}}
-{{/* The button of the house's sign-in is a form of its own, because the
-     path to come back to has to travel in the query, and a link would
-     carry the bytes of it unescaped. */}}
-<form class="form" method="get" action="/login/provider">
-<input type="hidden" name="next" value="{{.Next}}">
-<div class="row"><button type="submit" class="btn">{{.ProviderBtn}}</button></div>
-</form>
+<div class="form"><a class="btn" href="{{.ProviderHref}}">{{.ProviderBtn}}</a></div>
 {{end}}
 </main>
 </body>
