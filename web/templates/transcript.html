@@ -8,7 +8,7 @@
 <b class="tr-name">{{.Name}}</b>
 {{/* The factor has a fixed width and the word follows it, so that the
      word does not move when the factor changes (spec §4.3). */}}
-{{if .Realtime}}<span class="tr-rt"><span class="n">{{.Realtime}}</span>{{.RealtimeWord}}</span>{{end}}
+{{if .Realtime}}<span class="tr-rt"><span class="n">{{.Realtime}}</span> {{.RealtimeWord}}</span>{{end}}
 </div>
 {{if .Done}}
 <div class="tr-meta">{{.Language}} · {{.Length}} · {{.Words}} · {{.When}}</div>
