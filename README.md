@@ -25,7 +25,7 @@ SMB or a WebDAV folder, or it is deleted.
   drawn by the browser, so a long transcript costs the server nothing but a
   file.
 - **Search:** the transcripts are indexed per segment, so a word is found in
-  the text of a recording and in its name. The search folds umlauts, so `Muller`
+  the text of a recording and in its name. The text folds the umlauts, so `Muller`
   finds `Müller`.
 - **Vocabulary:** every person has a file of words the engine should hear, and
   the terms are sent with the recording. The file has a budget of 32 estimated
