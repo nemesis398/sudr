@@ -132,7 +132,10 @@ th.r { text-align:right; }
 /* the script: a fixed column of times on the left and the text on the right,
    so that the eye reads down a column of times and a column of words */
 .script { margin:0.615rem 0; }
-.script .line { display:flex; }
+/* The gap keeps the text off the column of times: a time of an hour and more
+   is ten characters wide and fills the column exactly, and the text would
+   touch it. */
+.script .line { display:flex; gap:0.615rem; }
 .script .time { flex:0 0 10ch; width:10ch; color:var(--mauve); }
 .script .text { flex:1; min-width:0; overflow-wrap:anywhere; }
 
