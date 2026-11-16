@@ -78,6 +78,8 @@ type queueRow struct {
 	State  string
 	Length string
 	When   string
+	// StateClass is the colour the state carries, if it carries one.
+	StateClass string
 	// Paused and Running say which buttons the row offers.
 	Paused  bool
 	Running bool
@@ -92,8 +94,28 @@ type recentRow struct {
 	Language string
 	Words    int
 	When     string
+	// StateClass is the colour the state carries, if it carries one.
+	StateClass string
 	// Owner names the person a shared recording belongs to.
 	Owner string
+}
+
+// stateClass is the colour a state carries (spec §5.1): a recording that
+// could not be transcribed is red, one that was stopped is grey and one that
+// waits for a person is peach. A state is a word in the row and, where it
+// applies, a colour: never a colour alone.
+//
+// The empty string is the class of a state that carries no colour.
+func stateClass(state string) string {
+	switch state {
+	case store.StateFailed:
+		return " bad"
+	case store.StateCanceled:
+		return " away"
+	case store.StatePaused:
+		return " need"
+	}
+	return ""
 }
 
 // language is one choice of the upload.
@@ -148,13 +170,14 @@ func (s *Server) viewOf(ctx context.Context, viewer, sp string) view {
 	waiting, running := 0, 0
 	for _, j := range queue {
 		v.Queue = append(v.Queue, queueRow{
-			ID:      j.ID,
-			Name:    j.Name,
-			State:   j.State,
-			Length:  length(j.AudioSeconds),
-			When:    when(j.CreatedAt, now),
-			Paused:  j.State == store.StatePaused,
-			Running: j.State == store.StateRunning,
+			ID:         j.ID,
+			Name:       j.Name,
+			State:      j.State,
+			Length:     length(j.AudioSeconds),
+			When:       when(j.CreatedAt, now),
+			StateClass: stateClass(j.State),
+			Paused:     j.State == store.StatePaused,
+			Running:    j.State == store.StateRunning,
 		})
 		if j.State == store.StateRunning {
 			running++
@@ -174,13 +197,14 @@ func (s *Server) viewOf(ctx context.Context, viewer, sp string) view {
 	}
 	for _, l := range recent {
 		row := recentRow{
-			ID:       l.Job.ID,
-			Name:     l.Job.Name,
-			State:    l.Job.State,
-			Length:   length(durationOf(l.Transcript, l.Job)),
-			Language: l.Transcript.Language,
-			Words:    l.Transcript.Words,
-			When:     when(l.Job.FinishedAt, now),
+			ID:         l.Job.ID,
+			Name:       l.Job.Name,
+			State:      l.Job.State,
+			Length:     length(durationOf(l.Transcript, l.Job)),
+			Language:   l.Transcript.Language,
+			Words:      l.Transcript.Words,
+			When:       when(l.Job.FinishedAt, now),
+			StateClass: stateClass(l.Job.State),
 		}
 		if house && l.Job.Owner != viewer {
 			row.Owner = l.Job.Owner

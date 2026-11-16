@@ -105,21 +105,51 @@ func TestTheEmbeddedFilesAreWhole(t *testing.T) {
 // The one breakpoint of the sheet is there, with its rules.
 //
 // The sheet is the whole interface on a phone, so a breakpoint that is lost
-// takes the whole layout with it.
+// takes the whole layout with it. The rules have to stand inside the
+// breakpoint: a rule outside it holds on every screen.
 func TestTheStylesheetKeepsItsBreakpoint(t *testing.T) {
 	body, err := webassets.Assets.ReadFile("static/sudr.css")
 	if err != nil {
 		t.Fatalf("the stylesheet: %v", err)
 	}
-	css := string(body)
+	small := theBlock(t, string(body), "@media (max-width: 760px)")
 	for _, want := range []string{
-		"@media (max-width: 760px)",
-		".tiles { grid-template-columns:1fr; }",
-		".script .line { display:block; }",
+		// the clock in the bar is gone
 		".bar .clock { display:none; }",
+		// the timestamp of a transcript stands above its text
+		".script .line { display:block; }",
+		".script .time { display:block; width:auto; }",
+		// the queue is one column
+		"table.q thead { display:none; }",
+		"table.q td.jn { flex:1 1 100%;",
+		"table.q td.ja { flex-basis:100%; }",
 	} {
-		if !strings.Contains(css, want) {
-			t.Errorf("the stylesheet has no %q", want)
+		if !strings.Contains(small, want) {
+			t.Errorf("the breakpoint has no %q", want)
 		}
 	}
+}
+
+// theBlock is the text of a rule of the sheet, from its head to the brace
+// that closes it.
+func theBlock(t *testing.T, css, head string) string {
+	t.Helper()
+	i := strings.Index(css, head)
+	if i < 0 {
+		t.Fatalf("the stylesheet has no %q", head)
+	}
+	depth := 0
+	for j := i + len(head) - 1; j < len(css); j++ {
+		switch css[j] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return css[i : j+1]
+			}
+		}
+	}
+	t.Fatalf("the rule %q is never closed", head)
+	return ""
 }

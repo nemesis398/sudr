@@ -423,3 +423,38 @@ func TestFragmentsOfAPageWithoutAQueue(t *testing.T) {
 		t.Error("the pieces of a page without a queue carry the queue")
 	}
 }
+
+// A failed recording is red and a stopped one is grey, and the word is
+// always there as well (spec §5.1). A state is never a colour alone.
+func TestTheStateOfARecordingHasItsColour(t *testing.T) {
+	w := newWorld(t, "alice")
+	ctx := context.Background()
+
+	failed := createJob(t, w, "alice", "broken.m4a", 10)
+	if err := w.store.Fail(ctx, failed, "the engine refused the file"); err != nil {
+		t.Fatal(err)
+	}
+	stopped := createJob(t, w, "alice", "stopped.m4a", 10)
+	if _, err := w.store.CancelWaiting(ctx, stopped); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := w.get(t, "/")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the overview answered %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{`class="st bad"`, "failed", `class="st away"`, "canceled"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the overview does not show %q", want)
+		}
+	}
+
+	// The word is there with the colour, never the colour alone.
+	if !strings.Contains(body, `class="st bad">failed`) {
+		t.Error("the failed recording does not carry its word with its colour")
+	}
+	if !strings.Contains(body, `class="st away">canceled`) {
+		t.Error("the stopped recording does not carry its word with its colour")
+	}
+}

@@ -11,7 +11,7 @@
 {{range .Queue}}<tr class="row" data-job="{{.ID}}">
 <td class="grip" draggable="true">⠿</td>
 <td class="jn">{{.Name}}</td>
-<td class="st{{if .Paused}} need{{end}}{{if .Running}} run{{end}}">{{.State}}</td>
+<td class="st{{.StateClass}}">{{.State}}</td>
 <td class="ln">{{.Length}}</td>
 <td class="jt">{{.When}}</td>
 <td class="ja">{{if not .Running}}<button type="button" class="btn sm" data-act="up" data-job="{{.ID}}" title="up">↑</button><button type="button" class="btn sm" data-act="down" data-job="{{.ID}}" title="down">↓</button>{{end}}{{if .Paused}}<button type="button" class="btn sm" data-act="resume" data-job="{{.ID}}">resume</button>{{else if not .Running}}<button type="button" class="btn sm" data-act="pause" data-job="{{.ID}}">pause</button>{{end}}<button type="button" class="btn sm" data-act="cancel" data-job="{{.ID}}" data-confirm-title="{{$.ConfirmTitle}}" data-confirm="{{$.Confirm}}">cancel</button></td>
@@ -32,7 +32,7 @@
 <tbody>
 {{range .Recent}}<tr class="row" data-transcript="{{.ID}}"{{if .Owner}} data-owner="{{.Owner}}"{{end}}>
 <td class="jn">{{.Name}}{{if .Owner}} <span class="owner">{{.Owner}}</span>{{end}}</td>
-<td class="st">{{.State}}</td>
+<td class="st{{.StateClass}}">{{.State}}</td>
 <td class="ln">{{.Length}}</td>
 <td class="lg">{{.Language}}</td>
 <td class="wd r">{{.Words}}</td>
