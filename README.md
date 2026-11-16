@@ -1,5 +1,7 @@
 # súðr
 
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-cba6f7?style=flat-square&labelColor=313244)](LICENSE)
+
 A small web service that transcribes the recordings of a household. It takes an
 audio or video file from anyone in the house, queues it, works it through the
 whisper-servers of the house and shows the transcript. A vocabulary, a search
