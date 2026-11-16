@@ -16,3 +16,279 @@ if (clock) {
   tick();
   setInterval(tick, 60000);
 }
+
+// The browser's part of the overview: the upload, the queue and the stream
+// of changes (spec §4.4 and §5.3).
+//
+// Every write carries the token, and the three sentences the browser writes
+// itself come from the body, so that they are written in one place.
+const body = document.body;
+const token = document.querySelector('meta[name="sudr-token"]')?.content ?? '';
+const uploading = body.dataset.uploading ?? '';
+const lost = body.dataset.lost ?? '';
+
+// The space the reader looks at, and the page the reader is on.
+const space = () => document.getElementById('space')?.value ?? 'own';
+const page = () => (body.dataset.page === 'overview' ? 'overview' : 'other');
+// The language the engine is to hear.
+const language = () => document.getElementById('language')?.value ?? 'auto';
+
+// The switch of the space draws the page of that space: it navigates to it.
+document.getElementById('space')?.addEventListener('change', (e) => {
+  e.target.form?.submit();
+});
+
+// The writes carry the space the reader is in: the answer is drawn in that
+// view, and a household page that answered with the own queue would lose the
+// rows of the others.
+const spaceQuery = () => `?space=${encodeURIComponent(space())}`;
+
+// The footer shows what the browser has to say and what the stream says. The
+// browser's own words come first.
+let ownText = '';
+let serverText = '';
+
+const paintFoot = () => {
+  const foot = document.getElementById('foot');
+  if (foot) foot.textContent = ownText || serverText;
+};
+
+// swap puts a piece of the page in place of the one it belongs to. The
+// piece carries the id of the element it replaces.
+const swap = (html) => {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  const el = t.content.firstElementChild;
+  if (!el || !el.id) return;
+  const old = document.getElementById(el.id);
+  if (!old) return;
+  old.replaceWith(el);
+  if (el.id === 'foot') {
+    serverText = el.textContent.trim();
+    ownText = '';
+  }
+  paintFoot();
+};
+
+// post sends a write to the service. The token goes with it, and the answer
+// is a piece of the page that is put in place. A refusal is a sentence and
+// goes into the footer.
+const post = (path, body) => {
+  fetch(path, {
+    method: 'POST',
+    headers: { 'X-Sudr-Token': token },
+    body: body ?? null,
+  })
+    .then((res) => res.text().then((text) => ({ res, text })))
+    .then(({ res, text }) => {
+      if (res.ok) {
+        swap(text);
+        return;
+      }
+      if (text.trimStart().startsWith('<')) {
+        swap(text);
+        return;
+      }
+      ownText = text;
+      paintFoot();
+    })
+    .catch(() => {
+      ownText = lost;
+      paintFoot();
+    });
+};
+
+// The upload. XMLHttpRequest is used and not fetch, so that the progress of
+// the file can be shown while it is on its way.
+const upload = (file, mode) => {
+  const form = new FormData();
+  form.append('file', file);
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', `/jobs?mode=${mode}&language=${encodeURIComponent(language())}`);
+  xhr.setRequestHeader('X-Sudr-Token', token);
+  xhr.upload.onprogress = (e) => {
+    if (!e.lengthComputable) return;
+    const percent = Math.floor((e.loaded / e.total) * 100);
+    // The placeholders are filled in one go: a name that holds "%d" must not
+    // eat the number.
+    ownText = uploading.replace(/%[sd]/g, (m) => (m === '%s' ? file.name : String(percent)));
+    paintFoot();
+  };
+  xhr.onload = () => {
+    ownText = '';
+    if (xhr.status >= 200 && xhr.status < 300) {
+      paintFoot();
+      return;
+    }
+    ownText = xhr.responseText;
+    paintFoot();
+  };
+  xhr.onerror = () => {
+    ownText = lost;
+    paintFoot();
+  };
+  xhr.send(form);
+};
+
+// The chooser of the file, and the mode a new recording goes into.
+const chooser = document.getElementById('file');
+let mode = 'queue';
+
+if (chooser) {
+  chooser.addEventListener('change', () => {
+    const file = chooser.files?.[0];
+    chooser.value = '';
+    if (!file) return;
+    upload(file, mode);
+    mode = 'queue';
+  });
+}
+
+document.getElementById('now')?.addEventListener('click', () => {
+  mode = 'now';
+  chooser?.click();
+});
+
+document.getElementById('add')?.addEventListener('click', () => {
+  mode = 'queue';
+  chooser?.click();
+});
+
+// The key "u" opens the chooser, when no field has the focus.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'u' || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = document.activeElement?.tagName ?? '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  e.preventDefault();
+  chooser?.click();
+});
+
+// The drop zone takes a file that is dropped on it.
+const zone = document.getElementById('drop');
+
+if (zone) {
+  zone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    zone.classList.add('over');
+  });
+  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zone.classList.remove('over');
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    upload(file, mode);
+    mode = 'queue';
+  });
+}
+
+// The buttons of a row. A button that carries a confirmation opens the
+// dialog first.
+document.addEventListener('click', (e) => {
+  const button = e.target.closest?.('[data-act]');
+  if (!button) return;
+  const act = button.dataset.act;
+  const id = button.dataset.job;
+  if (button.dataset.confirm) {
+    ask(button, () => post(`/jobs/${id}/${act}${spaceQuery()}`));
+    return;
+  }
+  post(`/jobs/${id}/${act}${spaceQuery()}`);
+});
+
+// The dialog stands before a write that loses something.
+const dialog = document.getElementById('dialog');
+let pending = null;
+
+const ask = (button, action) => {
+  if (!dialog) {
+    action();
+    return;
+  }
+  pending = action;
+  document.getElementById('dlg-title').textContent = button.dataset.confirmTitle ?? '';
+  document.getElementById('dlg-text').textContent = button.dataset.confirm ?? '';
+  document.getElementById('dlg-yes').textContent = button.textContent.trim();
+  dialog.hidden = false;
+};
+
+document.getElementById('dlg-no')?.addEventListener('click', () => {
+  if (dialog) dialog.hidden = true;
+  pending = null;
+});
+
+document.getElementById('dlg-yes')?.addEventListener('click', () => {
+  if (dialog) dialog.hidden = true;
+  const action = pending;
+  pending = null;
+  if (action) action();
+});
+
+// A row is dragged by its grip, and the drop writes the new order.
+let dragged = null;
+
+document.addEventListener('dragstart', (e) => {
+  const grip = e.target.closest?.('.grip');
+  dragged = grip?.closest('tr[data-job]') ?? null;
+  if (!dragged) return;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', dragged.dataset.job);
+});
+
+document.addEventListener('dragover', (e) => {
+  if (!dragged) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+});
+
+document.addEventListener('drop', (e) => {
+  if (!dragged) return;
+  e.preventDefault();
+  const row = e.target.closest?.('tr[data-job]');
+  const from = dragged.dataset.job;
+  dragged = null;
+  if (!row) return;
+  const ids = [...document.querySelectorAll('#queue tr[data-job]')].map((tr) => tr.dataset.job);
+  const at = ids.indexOf(from);
+  const to = ids.indexOf(row.dataset.job);
+  if (at < 0 || to < 0 || at === to) return;
+  ids.splice(at, 1);
+  ids.splice(to, 0, from);
+  post(`/jobs/reorder${spaceQuery()}`, new URLSearchParams({ ids: ids.join(',') }));
+});
+
+// A drag that is given up leaves no row dragged: the next drag of anything
+// must not reorder the queue.
+document.addEventListener('dragend', () => {
+  dragged = null;
+});
+
+// One stream per page: it puts the pieces of the page in place as they
+// change.
+let stream = null;
+
+const openStream = () => {
+  if (stream) return;
+  stream = new EventSource(`/events?page=${page()}&space=${space()}`);
+  for (const name of ['queue', 'recent', 'need', 'foot']) {
+    stream.addEventListener(name, (e) => swap(e.data));
+  }
+  stream.onerror = () => {
+    ownText = lost;
+    paintFoot();
+  };
+};
+
+const closeStream = () => {
+  if (!stream) return;
+  stream.close();
+  stream = null;
+};
+
+// A page that is not looked at does not need the stream.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) closeStream();
+  else openStream();
+});
+
+openStream();

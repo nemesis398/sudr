@@ -1,4 +1,4 @@
-.PHONY: build test jstest run samba-up samba-down integration
+.PHONY: build test jstest run dev samba-up samba-down integration
 
 build:
 	go build -o sudr ./cmd/sudr
@@ -15,6 +15,12 @@ jstest:
 
 run:
 	go run ./cmd/sudr -config dev/sudr.json
+
+# dev runs the service with the fakes beside it: the two engines, the
+# identity provider and the WebDAV server. Ctrl-C stops both of them: the
+# terminal's signal reaches the whole group.
+dev:
+	@go run ./cmd/devfakes & go run ./cmd/sudr -config dev/sudr.json & wait
 
 # integration runs the tests that need the Samba container. The container is
 # started first, so that the share is there.

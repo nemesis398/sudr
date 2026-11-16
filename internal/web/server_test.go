@@ -43,6 +43,22 @@ func serverWithProvider(t *testing.T) *Server {
 	})
 }
 
+// serverWithoutDeps is a server without a store, without a queue and without
+// a sign-in: every request goes straight to the pages, with a person in the
+// context.
+func serverWithoutDeps(t *testing.T) http.Handler {
+	t.Helper()
+	srv := New(config.Config{
+		Listen:    "192.0.2.10:8090",
+		PublicURL: "https://transcribe.example.com",
+		StateDir:  t.TempDir(),
+	}, Deps{Token: testToken})
+	srv.gate = func(next http.Handler) http.Handler { return next }
+	mux := http.NewServeMux()
+	srv.routes(mux)
+	return asPerson(Guard(staticFirst(mux), testHost, testOrigin, testToken), "alice")
+}
+
 // A server without a sign-in has no pages: the health check answers, the
 // rest is not there.
 func TestServerWithoutASignIn(t *testing.T) {

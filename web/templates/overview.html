@@ -1,0 +1,21 @@
+{{/* The overview: the drop zone, the queue and the last transcripts. The
+     queue and the last transcripts come from fragments.html, so that the
+     event stream can swap them. */}}
+{{define "overview"}}
+<section id="upload">
+<div class="drop" id="drop">
+<div class="hint"><b>{{.Drop}}</b> <span>{{.DropHint}}</span></div>
+<div class="lang"><label for="language">language</label>
+<select id="language">{{range .Languages}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div class="acts">
+<button type="button" class="btn" id="now">{{.Now}}</button>
+<button type="button" class="btn" id="add">{{.AddQueue}}</button>
+</div>
+<input type="file" id="file" hidden>
+</div>
+</section>
+
+{{template "queue" .}}
+
+{{template "recent" .}}
+{{end}}

@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"bufio"
+	"context"
+	"net"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nemesis398/sudr/internal/queue"
+)
+
+// frame is one event of the stream.
+type frame struct {
+	name string
+	data string
+	raw  string
+	// hasData says that the frame carried a payload, so that an empty
+	// payload is not mistaken for no payload.
+	hasData bool
+}
+
+// stream is the event stream of a page, read over a plain connection, so
+// that a test can wait for a frame and give up after a time.
+type stream struct {
+	ch chan frame
+}
+
+// openStream opens the event stream and reads its frames in the background.
+func openStream(t *testing.T, addr, path string) *stream {
+	t.Helper()
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	req := "GET " + path + " HTTP/1.1\r\nHost: " + testHost + "\r\nAccept: text/event-stream\r\n\r\n"
+	if _, err := conn.Write([]byte(req)); err != nil {
+		t.Fatal(err)
+	}
+	br := bufio.NewReader(conn)
+	// The head of the answer ends with an empty line.
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			t.Fatalf("the stream did not answer: %v", err)
+		}
+		if strings.TrimRight(line, "\r\n") == "" {
+			break
+		}
+	}
+	s := &stream{ch: make(chan frame, 32)}
+	go func() {
+		defer close(s.ch)
+		for {
+			f, ok := readFrame(br)
+			if !ok {
+				return
+			}
+			s.ch <- f
+		}
+	}()
+	return s
+}
+
+// readFrame reads one frame of the stream.
+func readFrame(br *bufio.Reader) (frame, bool) {
+	var (
+		f   frame
+		raw strings.Builder
+	)
+	for {
+		line, err := br.ReadString('\n')
+		if err != nil {
+			return f, false
+		}
+		raw.WriteString(line)
+		trimmed := strings.TrimRight(line, "\r\n")
+		switch {
+		case trimmed == "":
+			if f.name == "" {
+				continue
+			}
+			f.raw = raw.String()
+			return f, true
+		case strings.HasPrefix(trimmed, "event: "):
+			f.name = strings.TrimPrefix(trimmed, "event: ")
+		case strings.HasPrefix(trimmed, "data: "):
+			if f.hasData {
+				f.data += "\n"
+			}
+			f.data += strings.TrimPrefix(trimmed, "data: ")
+			f.hasData = true
+		}
+	}
+}
+
+// next gives the next frame, or nothing within the time.
+func (s *stream) next(t *testing.T, within time.Duration) (frame, bool) {
+	t.Helper()
+	select {
+	case f, ok := <-s.ch:
+		if !ok {
+			t.Fatal("the stream ended")
+		}
+		return f, true
+	case <-time.After(within):
+		return frame{}, false
+	}
+}
+
+// frames gives the frames that come within the time.
+func (s *stream) frames(t *testing.T, within time.Duration) []frame {
+	t.Helper()
+	var out []frame
+	deadline := time.After(within)
+	for {
+		select {
+		case f, ok := <-s.ch:
+			if !ok {
+				return out
+			}
+			out = append(out, f)
+		case <-deadline:
+			return out
+		}
+	}
+}
+
+// The stream sends the four pieces of the page and then only what changed.
+func TestEvents(t *testing.T) {
+	w := newWorld(t, "alice")
+	srv := httptest.NewServer(w.handler(t))
+	t.Cleanup(srv.Close)
+	s := openStream(t, srv.Listener.Addr().String(), "/events?page=overview&space=own")
+
+	// The four pieces of the page come at once.
+	var names []string
+	var first []frame
+	for range 4 {
+		f, ok := s.next(t, 2*time.Second)
+		if !ok {
+			t.Fatal("the stream did not answer")
+		}
+		names = append(names, f.name)
+		first = append(first, f)
+	}
+	want := []string{"queue", "recent", "need", "foot"}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Errorf("the stream sent %v, want %v", names, want)
+	}
+
+	// A frame is never cut short by a CR, and every line of the HTML is its
+	// own data line. The frames that were sent are the ones that are
+	// checked: the stream stays quiet until something changes.
+	for _, f := range first {
+		if strings.Contains(f.data, "\r") {
+			t.Errorf("the frame holds a CR: %q", f.data)
+		}
+		lines := strings.Count(f.raw, "data: ")
+		html := strings.Count(f.data, "\n") + 1
+		if lines != html {
+			t.Errorf("the frame has %d data lines, want %d: %q", lines, html, f.raw)
+		}
+	}
+
+	// A notify without a change sends nothing.
+	w.hub.Notify()
+	if f, ok := s.next(t, 100*time.Millisecond); ok {
+		t.Errorf("the stream sent %q without a change", f.name)
+	}
+
+	// Pausing a recording sends the queue and nothing else.
+	id := createJob(t, w, "alice", "one.wav", 10)
+	if err := w.store.SetPaused(context.Background(), "alice", id, true); err != nil {
+		t.Fatal(err)
+	}
+	w.hub.Notify()
+	got := s.frames(t, 200*time.Millisecond)
+	if len(got) != 1 || got[0].name != "queue" {
+		t.Errorf("the stream sent %v, want the queue alone", namesOf(got))
+	}
+
+	// A failed recording wants the reader's attention.
+	other := createJob(t, w, "alice", "broken.wav", 10)
+	if err := w.store.Fail(context.Background(), other, "the engine refused the file"); err != nil {
+		t.Fatal(err)
+	}
+	w.hub.Notify()
+	got = s.frames(t, 200*time.Millisecond)
+	names = namesOf(got)
+	if !contains(names, "need") {
+		t.Errorf("the stream sent %v, want the counter", names)
+	}
+	for _, f := range got {
+		if f.name != "need" {
+			continue
+		}
+		if !strings.Contains(f.data, "⚠ 1") {
+			t.Errorf("the counter does not show the failure: %q", f.data)
+		}
+		if !strings.Contains(f.data, "/transcript/"+strconv.FormatInt(other, 10)) {
+			t.Errorf("the counter does not link to the recording: %q", f.data)
+		}
+	}
+}
+
+// A CR inside the payload does not cut the frame short: the line breaks are
+// folded into LF before the frame is written.
+func TestWriteEventFoldsTheLineBreaks(t *testing.T) {
+	rec := httptest.NewRecorder()
+	if err := writeEvent(rec, "queue", "a\r\nb\rc\nd"); err != nil {
+		t.Fatal(err)
+	}
+	raw := rec.Body.String()
+	if strings.Contains(raw, "\r") {
+		t.Errorf("the frame holds a CR: %q", raw)
+	}
+	want := "event: queue\ndata: a\ndata: b\ndata: c\ndata: d\n\n"
+	if raw != want {
+		t.Errorf("the frame is %q, want %q", raw, want)
+	}
+}
+
+// A write on the queue tells the other pages, so that two tabs show the
+// same queue.
+func TestActionsTellThePages(t *testing.T) {
+	w := newWorld(t, "alice")
+	srv := httptest.NewServer(w.handler(t))
+	t.Cleanup(srv.Close)
+	s := openStream(t, srv.Listener.Addr().String(), "/events?page=overview&space=own")
+	for range 4 {
+		if _, ok := s.next(t, 2*time.Second); !ok {
+			t.Fatal("the stream did not answer")
+		}
+	}
+
+	id := createJob(t, w, "alice", "one.wav", 10)
+	rec := w.action(t, strconv.FormatInt(id, 10), "pause")
+	if rec.Code != 200 {
+		t.Fatalf("the pause answered %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	f, ok := s.next(t, 2*time.Second)
+	if !ok {
+		t.Fatal("the stream did not answer")
+	}
+	if f.name != "queue" {
+		t.Errorf("the stream sent %q, want the queue", f.name)
+	}
+}
+
+// The footer says what the engines do.
+func TestFoot(t *testing.T) {
+	old := time.Local
+	time.Local = time.FixedZone("CET", 3600)
+	t.Cleanup(func() { time.Local = old })
+
+	up := []queue.InstanceStatus{
+		{Base: "http://127.0.0.1:8081", Busy: true},
+		{Base: "http://127.0.0.1:8082"},
+	}
+	if got := footText(up, time.Now()); got != "the engine answers · 1 of 2 workers busy" {
+		t.Errorf("the footer is %q, want %q", got, "the engine answers · 1 of 2 workers busy")
+	}
+
+	down := []queue.InstanceStatus{
+		{
+			Base:      "http://127.0.0.1:8081",
+			DownUntil: time.Date(2026, 11, 16, 14, 32, 0, 0, time.Local),
+			LastError: "connection refused",
+		},
+		{Base: "http://127.0.0.1:8082"},
+	}
+	want := "the engine at 8081 does not answer: connection refused · trying again at 14:32"
+	if got := footText(down, time.Now()); got != want {
+		t.Errorf("the footer is %q, want %q", got, want)
+	}
+}
+
+// namesOf are the names of the frames.
+func namesOf(frames []frame) []string {
+	out := make([]string, 0, len(frames))
+	for _, f := range frames {
+		out = append(out, f.name)
+	}
+	return out
+}
+
+// contains says whether a list holds a name.
+func contains(list []string, name string) bool {
+	for _, s := range list {
+		if s == name {
+			return true
+		}
+	}
+	return false
+}

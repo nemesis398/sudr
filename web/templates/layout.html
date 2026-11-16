@@ -7,7 +7,7 @@
 <title>súðr</title>
 <link rel="stylesheet" href="/static/sudr.css">
 </head>
-<body data-page="{{.Page}}">
+<body data-page="{{.Page}}" data-uploading="{{.Uploading}}" data-lost="{{.Lost}}" data-unsure="{{.Unsure}}">
 <div class="app">
   <nav class="bar">
     <div class="brand">súðr</div>
@@ -22,13 +22,18 @@
       <input type="search" name="q" placeholder="{{.Search}}">
     </form>
     <div class="spacer"></div>
-    <div id="need" class="need"></div>
+    {{template "need" .View}}
     <time id="clock" class="clock"></time>
   </nav>
 
-  <main id="main"></main>
+  <main id="main">{{if eq .Page "overview"}}{{template "overview" .View}}{{end}}</main>
 
-  <footer><span id="foot"></span></footer>
+  <footer>{{template "foot" .View}}</footer>
+</div>
+<div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title" hidden>
+  <h4 id="dlg-title"></h4>
+  <p id="dlg-text"></p>
+  <div class="row"><button type="button" class="btn" id="dlg-no">{{.Keep}}</button><button type="button" class="btn" id="dlg-yes"></button></div>
 </div>
 <script type="module" src="/static/sudr.mjs"></script>
 </body>

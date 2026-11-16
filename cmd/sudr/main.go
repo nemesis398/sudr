@@ -17,8 +17,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/config"
+	"github.com/nemesis398/sudr/internal/queue"
+	"github.com/nemesis398/sudr/internal/store"
 	"github.com/nemesis398/sudr/internal/web"
 )
 
@@ -55,22 +58,58 @@ func main() {
 		os.Exit(1)
 	}
 
+	sessions := auth.Sessions{Key: sessionKey, Secure: cfg.Secure()}
 	oidc := &auth.OIDC{
 		Issuer:       cfg.OIDC.Issuer,
 		ClientID:     cfg.OIDC.ClientID,
 		ClientSecret: secret,
 		RedirectURL:  cfg.PublicURL + "/auth/callback",
-		Sessions:     auth.Sessions{Key: sessionKey, Secure: cfg.Secure()},
+		Sessions:     sessions,
 	}
 
+	// The store holds the recordings and their transcripts, the hub tells
+	// the open pages what changed, and the queue and the mover work in the
+	// background beside the server.
+	st, err := store.Open(cfg.StateDir, nil)
+	if err != nil {
+		slog.Error("the store could not be opened", "error", err)
+		os.Exit(1)
+	}
+	defer st.Close()
+
+	hub := web.NewHub()
+	mover := &archive.Mover{Store: st, StateDir: cfg.StateDir, Notify: hub.Notify}
+	workers := queue.New(queue.Options{
+		Store:     st,
+		Instances: cfg.Instances,
+		StateDir:  cfg.StateDir,
+		Archive:   mover,
+		Notify:    hub.Notify,
+	})
+
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           web.New(cfg, web.Deps{Token: hex.EncodeToString(token), OIDC: oidc}).Handler(),
+		Addr: cfg.Listen,
+		Handler: web.New(cfg, web.Deps{
+			Store:    st,
+			Queue:    workers,
+			Mover:    mover,
+			Hub:      hub,
+			Sessions: sessions,
+			OIDC:     oidc,
+			Token:    hex.EncodeToString(token),
+			StateDir: cfg.StateDir,
+			Limits:   web.DefaultLimits(),
+		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
+
+	// The workers of the engines and the retry of the archives run beside
+	// the server, and stop with it.
+	go workers.Run(ctx)
+	go mover.Run(ctx)
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)

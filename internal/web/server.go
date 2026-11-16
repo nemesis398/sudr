@@ -7,20 +7,38 @@ import (
 	"bytes"
 	"html/template"
 	"net/http"
+	"strings"
 
+	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/config"
+	"github.com/nemesis398/sudr/internal/queue"
 	"github.com/nemesis398/sudr/internal/say"
+	"github.com/nemesis398/sudr/internal/store"
 	webassets "github.com/nemesis398/sudr/web"
 )
 
 // Deps holds what the server needs from the rest of the program.
 type Deps struct {
+	// Store holds the recordings and their transcripts.
+	Store *store.Store
+	// Queue works the recordings through the engines.
+	Queue *queue.Queue
+	// Mover moves the recordings off the server, once their transcript is
+	// saved.
+	Mover *archive.Mover
+	// Hub tells the open pages that something changed.
+	Hub *Hub
+	// Sessions sign the session cookie and check it.
+	Sessions auth.Sessions
+	// OIDC is the sign-in: the login, the callback and the logout.
+	OIDC *auth.OIDC
 	// Token is the secret every write has to carry (spec §8).
 	Token string
-	// OIDC is the sign-in: the login, the callback and the logout, and the
-	// sessions that stand in front of the pages (spec §8).
-	OIDC *auth.OIDC
+	// StateDir is where the uploads and the transcripts live.
+	StateDir string
+	// Limits are the limits of an upload (spec §5.3).
+	Limits Limits
 }
 
 // Server holds the templates, the token and the sign-in.
@@ -28,6 +46,10 @@ type Server struct {
 	cfg  config.Config
 	deps Deps
 	tpl  *template.Template
+	// gate asks for a session before the pages. It is a field, so that a
+	// test can put a person into the context itself (auth.WithPerson) and
+	// use the same routes.
+	gate func(http.Handler) http.Handler
 }
 
 // New builds the server. The templates are embedded, so a parse error is a
@@ -38,34 +60,71 @@ type Server struct {
 // program itself, so this is the case of a test that wants a server and
 // nothing else.
 func New(cfg config.Config, deps Deps) *Server {
-	return &Server{
+	if deps.Limits.Free == nil {
+		deps.Limits.Free = DefaultLimits().Free
+	}
+	// The pages and the sign-in are behind the same sessions, unless the
+	// service says otherwise: the cookie that the sign-in writes has to be
+	// one that the pages accept.
+	if len(deps.Sessions.Key) == 0 && deps.OIDC != nil {
+		deps.Sessions = deps.OIDC.Sessions
+	}
+	s := &Server{
 		cfg:  cfg,
 		deps: deps,
 		tpl:  template.Must(template.ParseFS(webassets.Assets, "templates/*.html")),
 	}
+	s.gate = s.session
+	if deps.Hub != nil {
+		deps.Hub.SetRender(s.fragments)
+	}
+	return s
 }
 
 // Handler returns the routes behind the request guard.
 //
-// The health check and the two steps of the sign-in answer without a
-// session. Every other page asks for one, and the sign-out does too.
+// The health check and the static files answer without a session. Every
+// other page and every write asks for one, and the sign-out does too.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	s.routes(mux)
+	return Guard(staticFirst(mux), s.cfg.PublicHost(), s.cfg.PublicOrigin(), s.deps.Token)
+}
+
+// routes registers the paths of the service.
+//
+// The pages and the writes ask for a session in the gate; the sign-in and
+// the health check do not.
+func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /healthz", s.health)
 
 	if s.deps.OIDC != nil {
-		require := s.deps.OIDC.Sessions.Require
 		mux.HandleFunc("GET /login", s.deps.OIDC.Login)
 		mux.HandleFunc("GET /auth/callback", s.deps.OIDC.Callback)
-		mux.Handle("POST /logout", require(http.HandlerFunc(s.deps.OIDC.Logout)))
-		mux.Handle("GET /{$}", require(s.page("overview")))
-		mux.Handle("GET /transcripts", require(s.page("transcripts")))
-		mux.Handle("GET /transcript/{id}", require(s.page("transcript")))
-		mux.Handle("GET /vocabulary", require(s.page("vocabulary")))
-		mux.Handle("GET /settings", require(s.page("settings")))
+		mux.Handle("POST /logout", s.gate(http.HandlerFunc(s.deps.OIDC.Logout)))
 	}
 
-	return Guard(staticFirst(mux), s.cfg.PublicHost(), s.cfg.PublicOrigin(), s.deps.Token)
+	mux.Handle("GET /{$}", s.gate(s.page("overview")))
+	mux.Handle("GET /transcripts", s.gate(s.page("transcripts")))
+	mux.Handle("GET /transcript/{id}", s.gate(s.page("transcript")))
+	mux.Handle("GET /vocabulary", s.gate(s.page("vocabulary")))
+	mux.Handle("GET /settings", s.gate(s.page("settings")))
+	mux.Handle("GET /events", s.gate(http.HandlerFunc(s.events)))
+
+	mux.Handle("POST /jobs", s.gate(http.HandlerFunc(s.upload)))
+	mux.Handle("POST /jobs/reorder", s.gate(http.HandlerFunc(s.reorder)))
+	mux.Handle("POST /jobs/{id}/{action}", s.gate(http.HandlerFunc(s.action)))
+}
+
+// session asks for a session before the pages.
+//
+// A server without a sign-in has no pages: the health check and the static
+// files answer, everything else is not there.
+func (s *Server) session(next http.Handler) http.Handler {
+	if s.deps.OIDC == nil {
+		return http.NotFoundHandler()
+	}
+	return s.deps.Sessions.Require(next)
 }
 
 // health answers the health check. It carries no data.
@@ -83,6 +142,15 @@ type pageData struct {
 	Tabs   []tab
 	Search string
 	House  string
+	// Keep is the label of the button that closes the dialog.
+	Keep string
+	// Uploading, Lost and Unsure are the sentences the browser writes
+	// itself. They come from say, so that they are written in one place.
+	Uploading string
+	Lost      string
+	Unsure    string
+	// View is what the pieces of the page draw.
+	View view
 }
 
 // tab is one of the bar's pages.
@@ -106,23 +174,38 @@ var tabs = []tab{
 // fill them.
 func (s *Server) page(key string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var buf bytes.Buffer
+		person := auth.FromContext(r.Context())
+		sp := space(r)
 		data := pageData{
-			Token:  s.deps.Token,
-			Page:   key,
-			Person: auth.FromContext(r.Context()),
-			Space:  space(r),
-			Tabs:   tabs,
-			Search: say.SearchPlaceholder,
-			House:  say.SpaceHousehold,
+			Token:     s.deps.Token,
+			Page:      key,
+			Person:    person,
+			Space:     sp,
+			Tabs:      tabs,
+			Search:    say.SearchPlaceholder,
+			House:     say.SpaceHousehold,
+			Keep:      say.KeepIt,
+			Uploading: uploadingPattern(),
+			Lost:      say.FootLost,
+			Unsure:    say.Unsure,
+			View:      s.viewOf(r.Context(), person, sp),
 		}
+		var buf bytes.Buffer
 		if err := s.tpl.ExecuteTemplate(&buf, "layout.html", data); err != nil {
-			http.Error(w, "the page could not be drawn", http.StatusInternalServerError)
+			http.Error(w, say.ErrPageFailed, http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(buf.Bytes())
 	}
+}
+
+// refuse answers with a sentence and nothing else. The body is text, so
+// that the browser can write it into the footer as it is.
+func refuse(w http.ResponseWriter, code int, text string) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(code)
+	w.Write([]byte(text))
 }
 
 // space is the view the reader asked for: their own or the household's.
@@ -131,4 +214,12 @@ func space(r *http.Request) string {
 		return "household"
 	}
 	return "own"
+}
+
+// uploadingPattern is the pattern of the footer while a file is on its way.
+//
+// The browser fills the placeholders itself, so the escaped percent of the
+// Go format string is one percent here.
+func uploadingPattern() string {
+	return strings.ReplaceAll(say.FootUploading, "%%", "%")
 }

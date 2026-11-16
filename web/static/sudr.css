@@ -77,6 +77,40 @@ footer { display:flex; gap:1.231rem; padding:0.769rem 1.231rem; margin:0.923rem 
   color:var(--overlay1); font-size:0.923rem; }
 footer span { color:var(--subtext0); }
 
+/* the overview: the drop zone with the language and the two buttons */
+#upload { margin:0.462rem 1.231rem 0; }
+.drop { background:var(--mantle); padding:0.769rem 0.923rem; display:flex; gap:0.923rem;
+  align-items:center; flex-wrap:wrap; }
+.drop .hint { color:var(--subtext0); }
+.drop .hint b { color:var(--text); }
+.drop .lang { display:flex; gap:0.462rem; align-items:center; color:var(--subtext0); }
+.drop .lang select { background:var(--surface0); border:0; padding:0.231rem 0.462rem; }
+.drop .acts { display:flex; gap:2px; margin-left:auto; }
+.drop.over { outline:1px solid var(--mauve); }
+
+/* the heading of a section: the name, the counter and the rule */
+.sec { display:flex; gap:0.615rem; align-items:baseline; margin:0.462rem 1.231rem 0; color:var(--subtext0); }
+.sec b { color:var(--text); }
+.sec .counter { color:var(--mauve); }
+.sec .rule { flex:1; height:1px; background:var(--surface0); }
+.msg { margin:0.308rem 1.231rem 0; color:var(--peach); }
+.empty { color:var(--overlay1); padding:0.615rem 1.846rem; }
+.other { margin:0.308rem 1.231rem 0; color:var(--subtext0); }
+
+/* the rows of the queue and of the last transcripts */
+table.q col.c-grip { width:1.846rem; }
+table.q col.c-st { width:6.154rem; }
+table.q col.c-ln { width:6.154rem; }
+table.q col.c-lg { width:6.154rem; }
+table.q col.c-wd { width:4.615rem; }
+table.q col.c-t { width:7.692rem; }
+table.q col.c-a { width:13.846rem; }
+td.grip { cursor:grab; color:var(--overlay1); }
+td.jn { font-weight:700; overflow:hidden; text-overflow:ellipsis; }
+td.st.run { color:var(--mauve); }
+td.owner { color:var(--overlay1); font-weight:400; }
+th.r { text-align:right; }
+
 /* one breakpoint: the queue becomes one column, the timestamp of a
    transcript goes above its text, and the clock is gone */
 @media (max-width: 760px) {

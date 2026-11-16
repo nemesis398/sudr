@@ -11,7 +11,11 @@ const (
 
 	SecDrop        = "drop a file to transcribe"
 	SecDropHint    = "or press u to choose one"
+	SecNow         = "transcribe now"
+	SecAddQueue    = "add to the queue"
 	SecQueue       = "queue · %d jobs"
+	SecQueueEmpty  = "nothing is waiting · drop a file above to transcribe it"
+	SecRecentEmpty = "no transcript yet"
 	SecRecent      = "last transcripts"
 	SecTranscripts = "transcripts · %d"
 	SecVocabulary  = "vocabulary · %d words"
@@ -30,6 +34,8 @@ const (
 	ErrTooLong         = "that recording is %s long · the limit is 3 hours"
 	ErrNotMedia        = "that is not an audio or a video file"
 	ErrNoSound         = "that file has no sound"
+	ErrNoProbe         = "ffprobe is not installed"
+	ErrProbeTimeout    = "ffprobe did not finish"
 	ErrQueueFull       = "you have %d recordings waiting · the limit is %d"
 	ErrDiskFull        = "the server is nearly full · try again when the queue is shorter"
 	ErrCutShort        = "the upload was cut short · try again"
@@ -53,6 +59,19 @@ const (
 	NoSpeech           = "no speech found in this recording"
 	Unsure             = "the model was unsure"
 	AppPassword        = "Nextcloud app password, not the account password"
+
+	// The sentences of the server's own failures. They are visible as well:
+	// the browser writes a refusal into the footer.
+	ErrModeUnknown     = "the mode is not known"
+	ErrLanguageUnknown = "the language is not known"
+	ErrQueueUnreadable = "the queue could not be read"
+	ErrStoreFailed     = "the recording could not be stored"
+	ErrWriteFailed     = "the recording could not be written"
+	ErrJobFailed       = "the recording could not be queued"
+	ErrActionFailed    = "the recording could not be changed"
+	ErrOrderUnreadable = "the new order could not be read"
+	ErrReorderFailed   = "the queue could not be reordered"
+	ErrPageFailed      = "the page could not be drawn"
 
 	ConfirmDelete    = "delete this recording?"
 	ConfirmDeleteWhy = "its transcript goes with it."
