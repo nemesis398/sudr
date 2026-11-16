@@ -20,7 +20,7 @@
       {{if .Query}}<input type="hidden" name="q" value="{{.Query}}">{{end}}
     </form>
     <form class="search" method="get" action="/transcripts">
-      <input type="search" name="q" value="{{.Query}}" placeholder="{{.Search}}">
+      <input type="search" id="search" name="q" value="{{.Query}}" placeholder="{{.Search}}">
       <input type="hidden" name="space" value="{{.Space}}">
     </form>
     <div class="spacer"></div>

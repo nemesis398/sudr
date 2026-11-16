@@ -413,7 +413,7 @@ func TestOverviewSaysWhenNothingWaits(t *testing.T) {
 func TestFragmentsOfAPageWithoutAQueue(t *testing.T) {
 	w := newWorld(t, "alice")
 	createJob(t, w, "alice", "waiting.wav", 10)
-	pieces := w.server.fragments("alice", "own", "other")
+	pieces := w.server.fragments("alice", "own", "other", "")
 	for _, name := range []string{"need", "foot"} {
 		if _, ok := pieces[name]; !ok {
 			t.Errorf("the pieces of the page lack %q", name)

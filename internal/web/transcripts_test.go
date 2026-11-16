@@ -200,7 +200,7 @@ func TestSearchKeepsTheQuery(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the page answered %d, want 200", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), `<input type="search" name="q" value="Muller"`) {
+	if !strings.Contains(rec.Body.String(), `type="search" id="search" name="q" value="Muller"`) {
 		t.Error("the search field does not keep the query")
 	}
 }
@@ -237,5 +237,32 @@ func TestTranscriptsCarriesNoIDTwice(t *testing.T) {
 			t.Errorf("the page carries the id %q twice", m[1])
 		}
 		seen[m[1]] = true
+	}
+}
+
+// The list of the transcripts page is a piece like every other, so that the
+// event stream can push it when the hits change (spec §4.8). The query comes
+// with the subscriber, because the hits depend on what was searched for.
+func TestFragmentsOfTheTranscriptsPage(t *testing.T) {
+	w := newWorld(t, "alice")
+	transcribed(t, w, "alice", "interview.wav",
+		store.Segment{Start: 0, Text: " Guten Tag"},
+		store.Segment{Start: 12.5, Text: " Der Müller kam."})
+
+	pieces := w.server.fragments("alice", "own", "transcripts", "Muller")
+	html, ok := pieces["transcripts"]
+	if !ok {
+		t.Fatal("the pieces of the transcripts page lack the list")
+	}
+	if !strings.Contains(html, "<mark>Müller</mark>") {
+		t.Errorf("the list of the pieces does not mark the word that matched:\n%s", html)
+	}
+	for _, name := range []string{"need", "foot"} {
+		if _, ok := pieces[name]; !ok {
+			t.Errorf("the pieces of the transcripts page lack %q", name)
+		}
+	}
+	if _, ok := pieces["queue"]; ok {
+		t.Error("the pieces of the transcripts page carry the queue")
 	}
 }

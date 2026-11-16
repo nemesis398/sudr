@@ -255,14 +255,41 @@ func durationOf(row store.TranscriptRow, job store.Job) float64 {
 // last transcripts are on the overview; the counter and the footer are on
 // every page.
 var (
-	overviewPieces = []string{"queue", "recent", "need", "foot"}
-	barPieces      = []string{"need", "foot"}
+	overviewPieces    = []string{"queue", "recent", "need", "foot"}
+	transcriptsPieces = []string{"transcripts", "need", "foot"}
+	barPieces         = []string{"need", "foot"}
 )
+
+// piecesOf are the pieces of a page. The overview has its queue and its last
+// transcripts, the transcripts page has its list, and the other pages only
+// the counter and the footer.
+func piecesOf(page string) []string {
+	switch page {
+	case "overview":
+		return overviewPieces
+	case "transcripts":
+		return transcriptsPieces
+	default:
+		return barPieces
+	}
+}
 
 // fragments draws the pieces of a page for the event stream. The hub calls
 // it for every subscriber.
-func (s *Server) fragments(viewer, sp, page string) map[string]string {
+//
+// The query comes with it: the list of the transcripts page is the hits of
+// the search, and the hits depend on what was searched for, so the list is
+// a piece like every other and the stream can push it (spec §4.8).
+func (s *Server) fragments(viewer, sp, page, q string) map[string]string {
 	ctx := context.Background()
+	out := map[string]string{}
+	if page == "transcripts" {
+		out["transcripts"] = string(drawPiece(s.tpl, "transcripts", s.transcriptsOf(ctx, viewer, sp, q)))
+		v := s.barOf(ctx, viewer)
+		out["need"] = string(s.piece("need", v))
+		out["foot"] = string(s.piece("foot", v))
+		return out
+	}
 	pieces := overviewPieces
 	var v view
 	if page == "overview" {
@@ -272,7 +299,6 @@ func (s *Server) fragments(viewer, sp, page string) map[string]string {
 		pieces = barPieces
 		v = s.barOf(ctx, viewer)
 	}
-	out := map[string]string{}
 	for _, name := range pieces {
 		out[name] = string(s.piece(name, v))
 	}

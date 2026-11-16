@@ -35,7 +35,10 @@ const copyFailed = body.dataset.copy ?? '';
 
 // The space the reader looks at, and the page the reader is on.
 const space = () => document.getElementById('space')?.value ?? 'own';
-const page = () => (body.dataset.page === 'overview' ? 'overview' : 'other');
+const page = () => body.dataset.page || 'overview';
+// The query is what the reader searched for. The list of the transcripts
+// page is the hits of the search, and the stream draws it.
+const query = () => document.getElementById('search')?.value ?? '';
 // The language the engine is to hear.
 const language = () => document.getElementById('language')?.value ?? 'auto';
 
@@ -363,8 +366,8 @@ let stream = null;
 
 const openStream = () => {
   if (stream) return;
-  stream = new EventSource(`/events?page=${page()}&space=${space()}`);
-  for (const name of ['queue', 'recent', 'need', 'foot']) {
+  stream = new EventSource(`/events?page=${page()}&space=${space()}&q=${encodeURIComponent(query())}`);
+  for (const name of ['queue', 'recent', 'transcripts', 'need', 'foot']) {
     stream.addEventListener(name, (e) => swap(e.data));
   }
   stream.onerror = () => {
