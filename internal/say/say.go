@@ -54,6 +54,7 @@ const (
 	ErrVocabTooLarge   = "%d bytes · the limit is %d"
 	ErrVocabNotUTF8    = "the file is not UTF-8"
 	ErrVocabNUL        = "the file holds a NUL byte"
+	ErrArchive         = "the archive could not be read: %s"
 	ErrArchiveRefused  = "the archive refused it: %s · the recording stays on the server"
 	ErrArchiveNoAnswer = "the archive does not answer: %s · nothing was saved"
 	ArchiveSaved       = "the archive answers · saved"

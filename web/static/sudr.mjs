@@ -59,12 +59,18 @@ const paintFoot = () => {
   if (foot) foot.textContent = ownText || serverText;
 };
 
+// parse reads a piece of HTML into a fragment, so that the piece can be
+// looked at before it is put in place.
+const parse = (html) => {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  return t.content;
+};
+
 // swap puts a piece of the page in place of the one it belongs to. The
 // piece carries the id of the element it replaces.
 const swap = (html) => {
-  const t = document.createElement('template');
-  t.innerHTML = html;
-  const el = t.content.firstElementChild;
+  const el = parse(html).firstElementChild;
   if (!el || !el.id) return;
   const old = document.getElementById(el.id);
   if (!old) return;
@@ -380,3 +386,65 @@ document.addEventListener('visibilitychange', () => {
 });
 
 openStream();
+
+// The forms of the vocabulary and of the settings page. Every write carries
+// the token, the answer of the service goes into the footer, and the section
+// of the page is drawn again, so that it shows what was saved.
+//
+// The listener is on the document, because a section that is drawn again
+// brings new forms with it.
+document.addEventListener('submit', (e) => {
+  const form = e.target.closest?.('form[data-post]');
+  if (!form) return;
+  e.preventDefault();
+  const button = form.querySelector('button[type=submit]');
+  // A button that carries a confirmation opens the dialog first.
+  if (button?.dataset.confirm) {
+    ask(button, () => send(form));
+    return;
+  }
+  send(form);
+});
+
+// send writes a form to the service and shows what the service said.
+const send = async (form) => {
+  const body = new URLSearchParams(new FormData(form));
+  try {
+    const res = await fetch(form.dataset.post, {
+      method: 'POST',
+      headers: { 'X-Sudr-Token': token },
+      body,
+    });
+    const text = await res.text();
+    ownText = text.trim();
+    paintFoot();
+    if (!res.ok) return;
+    await draw(form.dataset.page, form.closest('section')?.id);
+  } catch {
+    ownText = lost;
+    paintFoot();
+  }
+};
+
+// draw fetches a page again and puts its section in place of the old one, so
+// that the page shows what the service has now.
+const draw = async (page, id) => {
+  if (!page || !id) return;
+  const res = await fetch(page);
+  const html = await res.text();
+  const fresh = parse(html).querySelector('#' + id);
+  const old = document.getElementById(id);
+  if (fresh && old) old.replaceWith(fresh);
+};
+
+// The password of a WebDAV place is an app password. Both texts are in the
+// page, and the browser only shows the one that belongs to the kind that is
+// chosen.
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'archive-kind') return;
+  const app = e.target.value === 'webdav';
+  const plain = document.getElementById('password-plain');
+  const label = document.getElementById('password-app');
+  if (plain) plain.hidden = app;
+  if (label) label.hidden = !app;
+});

@@ -118,6 +118,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.Handle("POST /jobs", s.gate(http.HandlerFunc(s.upload)))
 	mux.Handle("POST /jobs/reorder", s.gate(http.HandlerFunc(s.reorder)))
 	mux.Handle("POST /jobs/{id}/{action}", s.gate(http.HandlerFunc(s.action)))
+	mux.Handle("POST /vocabulary", s.gate(http.HandlerFunc(s.saveVocabulary)))
+	mux.Handle("POST /settings/archive", s.gate(http.HandlerFunc(s.saveArchive)))
+	mux.Handle("POST /settings/archive/remove", s.gate(http.HandlerFunc(s.removeArchive)))
 }
 
 // session asks for a session before the pages.
@@ -192,8 +195,16 @@ func (s *Server) page(key string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		person := auth.FromContext(r.Context())
 		sp := space(r)
+		v := s.viewOf(r.Context(), person, sp)
+		// The pages that are not the overview show their own thing.
+		switch key {
+		case "vocabulary":
+			v.Vocabulary = s.vocabularyOf(person)
+		case "settings":
+			v.Archive = s.archiveOf(r.Context(), person)
+		}
 		data := s.barData(key, r, person, sp)
-		data.View = s.viewOf(r.Context(), person, sp)
+		data.View = v
 		if key == "transcripts" {
 			data.Transcripts = s.transcriptsOf(r.Context(), person, sp, data.Query)
 		}
@@ -260,6 +271,12 @@ func refuse(w http.ResponseWriter, code int, text string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(code)
 	w.Write([]byte(text))
+}
+
+// answer writes a sentence as the whole answer. It is the same as a
+// refusal, but with the status of a success.
+func answer(w http.ResponseWriter, text string) {
+	refuse(w, http.StatusOK, text)
 }
 
 // space is the view the reader asked for: their own or the household's.

@@ -1,0 +1,25 @@
+{{/* The settings of the reader: the archive, the place where the recordings
+     go when they leave the server (spec §5.7). The password is never shown
+     again, so the field is always empty. */}}
+{{define "settings"}}
+<section id="archive">
+<div class="sec"><b>{{.Title}}</b><span class="rule"></span></div>
+{{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
+<form class="form" id="archive-form" data-post="/settings/archive" data-page="/settings">
+<div class="frow"><label class="k" for="archive-kind">kind</label>
+<span><select id="archive-kind" name="kind">{{range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></span></div>
+<div class="frow"><label class="k" for="archive-address">address</label>
+<span><input id="archive-address" name="address" value="{{.Address}}" spellcheck="false"></span></div>
+<div class="frow"><label class="k" for="archive-user">user</label>
+<span><input id="archive-user" name="user" value="{{.User}}" spellcheck="false"></span></div>
+<div class="frow"><label class="k" for="archive-password"><span id="password-plain"{{if .WebDAV}} hidden{{end}}>password</span><span id="password-app"{{if not .WebDAV}} hidden{{end}}>{{.AppPassword}}</span></label>
+<span><input id="archive-password" name="password" type="password" value="" autocomplete="off"></span></div>
+<div class="row"><button type="submit" class="btn">save</button></div>
+</form>
+{{if .Has}}
+<form class="form" id="archive-remove-form" data-post="/settings/archive/remove" data-page="/settings">
+<div class="row"><button type="submit" class="btn" data-confirm-title="{{.RemoveTitle}}" data-confirm="{{.Confirm}}">remove</button></div>
+</form>
+{{end}}
+</section>
+{{end}}

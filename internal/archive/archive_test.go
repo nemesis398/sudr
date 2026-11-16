@@ -340,6 +340,11 @@ func TestOpenRefusesCredentials(t *testing.T) {
 	if err == nil {
 		t.Fatal("an address with a password in it was opened")
 	}
+	// The refusal does not quote the address back: it may carry the
+	// password of a person, and the page shows the refusal.
+	if strings.Contains(err.Error(), "secret") {
+		t.Errorf("the refusal quotes the address: %v", err)
+	}
 }
 
 // TestWriteBudget checks that the budget of a write grows with the

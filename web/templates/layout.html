@@ -28,7 +28,7 @@
     <time id="clock" class="clock"></time>
   </nav>
 
-  <main id="main">{{if eq .Page "overview"}}{{template "overview" .View}}{{else if eq .Page "transcript"}}{{template "transcript" .Transcript}}{{else if eq .Page "transcripts"}}{{template "transcripts" .Transcripts}}{{end}}</main>
+  <main id="main">{{if eq .Page "overview"}}{{template "overview" .View}}{{else if eq .Page "transcript"}}{{template "transcript" .Transcript}}{{else if eq .Page "transcripts"}}{{template "transcripts" .Transcripts}}{{else if eq .Page "vocabulary"}}{{template "vocabulary" .View.Vocabulary}}{{else if eq .Page "settings"}}{{template "settings" .View.Archive}}{{end}}</main>
 
   <footer>{{template "foot" .View}}</footer>
 </div>

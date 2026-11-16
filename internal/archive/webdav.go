@@ -4,6 +4,7 @@ package archive
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -45,26 +46,34 @@ type webdav struct {
 // server.
 //
 // The address may not carry a name and a password: they have fields of
-// their own, and the address is shown on the page of a person.
+// their own, and the address is shown on the page of a person. So none of
+// the refusals quotes the address back: it may carry the password of a
+// person, and the page would show it.
 func openWebDAV(c Config) (Store, error) {
 	u, err := url.Parse(c.Address)
 	if err != nil {
-		return nil, fmt.Errorf("%q is not an address: %w", c.Address, err)
-	}
-	if u.Host == "" {
-		return nil, fmt.Errorf("%q names no host", c.Address)
+		// The reason is kept, the address is not: it may carry a
+		// password.
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			err = uerr.Err
+		}
+		return nil, fmt.Errorf("the address could not be read: %w", err)
 	}
 	if u.User != nil {
-		return nil, fmt.Errorf("%q carries a name and a password, which have fields of their own", c.Address)
+		return nil, errors.New("the address may not carry a name and a password, which have fields of their own")
+	}
+	if u.Host == "" {
+		return nil, errors.New("the address names no host")
 	}
 	switch u.Scheme {
 	case "https":
 	case "http":
 		if !loopback(u.Hostname()) {
-			return nil, fmt.Errorf("%s has to be reached over https", c.Address)
+			return nil, errors.New("the address has to be reached over https")
 		}
 	default:
-		return nil, fmt.Errorf("%q is not the address of a webdav place", c.Address)
+		return nil, errors.New("the address is not the address of a webdav place")
 	}
 	return &webdav{
 		base: u,

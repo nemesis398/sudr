@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"github.com/nemesis398/sudr/internal/archive"
+	"github.com/nemesis398/sudr/internal/auth"
+	"github.com/nemesis398/sudr/internal/say"
+)
+
+// archiveView is what the settings page shows: the archive of the reader,
+// the place where the recordings go when they leave the server (spec §5.7).
+type archiveView struct {
+	// Title is the heading of the page.
+	Title string
+	// Kinds are the choices of the kind of the place, the stored one among
+	// them.
+	Kinds []archiveKind
+	// Address and User are where the place is and who goes in.
+	Address string
+	User    string
+	// Has says whether there is an archive at all.
+	Has bool
+	// WebDAV says whether the place is a WebDAV one, whose password is an
+	// app password.
+	WebDAV bool
+	// AppPassword is what the password of a WebDAV place is called.
+	AppPassword string
+	// RemoveTitle and Confirm are the words of the dialog that stands
+	// before the removal of the archive.
+	RemoveTitle string
+	Confirm     string
+	// Message says why the configuration could not be read, when it could
+	// not be.
+	Message string
+}
+
+// archiveKind is one choice of the kind of a place.
+type archiveKind struct {
+	Value    string
+	Selected bool
+}
+
+// kinds are the kinds of a place, in the order the page shows them. The
+// stored kind is the one that is chosen.
+func kinds(selected string) []archiveKind {
+	return []archiveKind{
+		{Value: "smb", Selected: selected == "smb"},
+		{Value: "webdav", Selected: selected == "webdav"},
+	}
+}
+
+// archiveOf reads the archive of a person and gives the page what it shows.
+//
+// A configuration that cannot be read does not take the page away: the page
+// says why and the button that takes the archive away is there, so that a
+// reader may get rid of it.
+func (s *Server) archiveOf(ctx context.Context, person string) archiveView {
+	v := archiveView{
+		Title:       say.SecArchive,
+		Kinds:       kinds(""),
+		AppPassword: say.AppPassword,
+		RemoveTitle: say.ConfirmRemove,
+	}
+	// The recordings that wait for the archive go with it, so the button
+	// says how many they are.
+	pending := 0
+	if s.deps.Store != nil {
+		list, err := s.deps.Store.PendingFor(ctx, person)
+		if err != nil {
+			slog.Error("the recordings that wait for an archive could not be read", "error", err)
+		} else {
+			pending = len(list)
+		}
+	}
+	v.Confirm = fmt.Sprintf(say.ConfirmRemoveWhy, pending)
+
+	c, ok, err := archive.Load(s.deps.StateDir, person)
+	if err != nil {
+		// The configuration is there and cannot be read. The fields stay
+		// empty, the page says why, and the archive may still be taken
+		// away.
+		slog.Error("the archive could not be read", "person", person, "error", err)
+		v.Has = true
+		v.Message = fmt.Sprintf(say.ErrArchive, err)
+		return v
+	}
+	if !ok {
+		return v
+	}
+	v.Has = true
+	v.Kinds = kinds(c.Kind)
+	v.Address = c.Address
+	v.User = c.User
+	v.WebDAV = c.Kind == "webdav"
+	return v
+}
+
+// saveArchive writes the archive of the reader.
+//
+// The place is checked before it is saved: a setting that does not work is
+// no setting (spec §5.7). The password of a person is never shown again,
+// so an empty field keeps the one that is stored.
+func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	person := auth.FromContext(ctx)
+	if err := r.ParseForm(); err != nil {
+		refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrArchiveNoAnswer, err))
+		return
+	}
+	c := archive.Config{
+		Kind:     r.PostFormValue("kind"),
+		Address:  r.PostFormValue("address"),
+		User:     r.PostFormValue("user"),
+		Password: r.PostFormValue("password"),
+	}
+	// An empty password keeps the one that is stored, as long as the place
+	// is the same one: a person who does not change the place does not have
+	// to know the password again.
+	if c.Password == "" {
+		old, ok, err := archive.Load(s.deps.StateDir, person)
+		if err != nil {
+			// The stored password cannot be known, so the save is
+			// refused and the page says what is wrong.
+			slog.Error("the archive could not be read", "person", person, "error", err)
+			refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrArchive, err))
+			return
+		}
+		if ok && old.Kind == c.Kind && old.Address == c.Address && old.User == c.User {
+			c.Password = old.Password
+		}
+	}
+
+	st, err := archive.Open(c)
+	if err != nil {
+		refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrArchiveNoAnswer, err))
+		return
+	}
+	// The check has a budget of its own: the archive package gives it 20 s,
+	// so that a place that does not answer may not hold the page.
+	if err := st.Check(ctx); err != nil {
+		refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrArchiveNoAnswer, err))
+		return
+	}
+
+	if err := archive.Save(s.deps.StateDir, person, c); err != nil {
+		slog.Error("the archive could not be written", "person", person, "error", err)
+		refuse(w, http.StatusInternalServerError, fmt.Sprintf(say.ErrArchiveNoAnswer, err))
+		return
+	}
+	answer(w, say.ArchiveSaved)
+}
+
+// removeArchive takes the archive of the reader away.
+//
+// The recordings that wait for the archive go with it: they have nowhere to
+// go (spec §5.5). The answer carries no sentence: the page shows that the
+// archive is gone.
+func (s *Server) removeArchive(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	person := auth.FromContext(ctx)
+	// The configuration goes first: a person without an archive has the
+	// recordings that wait for it deleted by the rule that moves the
+	// recordings, so nothing is lost when the deletion below fails.
+	if err := archive.Remove(s.deps.StateDir, person); err != nil {
+		slog.Error("the archive could not be removed", "person", person, "error", err)
+		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		return
+	}
+	if s.deps.Mover != nil {
+		if _, err := s.deps.Mover.DropPending(ctx, person); err != nil {
+			slog.Error("the recordings that wait for an archive could not be deleted", "error", err)
+			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

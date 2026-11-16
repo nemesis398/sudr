@@ -64,6 +64,11 @@ type view struct {
 	// before the cancel of every row.
 	ConfirmTitle string
 	Confirm      string
+	// Vocabulary is what the vocabulary page shows, and Archive what the
+	// settings page shows. The two pages fill them; the other pages leave
+	// them empty.
+	Vocabulary vocabularyView
+	Archive    archiveView
 }
 
 // queueRow is one recording of the queue.

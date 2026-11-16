@@ -143,6 +143,16 @@ tr.hits td { padding-top:0; }
 .hit { display:block; color:var(--subtext1); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .hit .time { color:var(--overlay1); }
 
+/* the vocabulary and the settings: a field under its label */
+.form { margin:0.462rem 1.231rem 0; max-width:60rem; }
+.form .frow { display:grid; grid-template-columns:16rem 1fr; gap:0.462rem; align-items:center; margin-top:2px; }
+.form .k { color:var(--subtext0); }
+.form input, .form select, .form textarea { width:100%; background:var(--surface0); border:0;
+  padding:0.462rem 0.615rem; color:inherit; font:inherit; }
+.form textarea { resize:vertical; }
+.form .row { display:flex; gap:2px; margin-top:0.615rem; }
+>>>>>>> 384759e (feat: edit a vocabulary and set up an archive)
+
 /* one breakpoint: the queue becomes one column, the timestamp of a
    transcript goes above its text, and the clock is gone */
 @media (max-width: 760px) {
@@ -150,4 +160,5 @@ tr.hits td { padding-top:0; }
   .bar .clock { display:none; }
   .script .line { display:block; }
   .script .time { width:auto; }
+  .form .frow { grid-template-columns:1fr; }
 }

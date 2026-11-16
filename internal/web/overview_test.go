@@ -362,7 +362,7 @@ func TestOverviewShowsTheFoot(t *testing.T) {
 func TestPageCarriesNoIDTwice(t *testing.T) {
 	w := newWorld(t, "alice")
 	id, _ := doneJob(t, w, "alice", "interview.wav", 412)
-	for _, path := range []string{"/", "/transcript/" + strconv.FormatInt(id, 10)} {
+	for _, path := range []string{"/", "/transcript/" + strconv.FormatInt(id, 10), "/vocabulary", "/settings"} {
 		rec := w.get(t, path)
 		if rec.Code != 200 {
 			t.Fatalf("GET %s: status %d", path, rec.Code)
