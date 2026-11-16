@@ -5,7 +5,10 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	webassets "github.com/nemesis398/sudr/web"
 )
 
 // The static files are served as they are, with the type the browser expects,
@@ -63,6 +66,60 @@ func TestStaticRefusesWhatItDoesNotHave(t *testing.T) {
 		files.ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s: status %d, want 404", path, rec.Code)
+		}
+	}
+}
+
+// The files that go into the binary hold no marker of a merge and no brace
+// left open.
+//
+// A marker left in a stylesheet is not a comment: the browser reads the rest
+// of the file as one rule with a broken name, throws the rule away and loses
+// every rule that followed it. The sheet looked whole in the diff and was
+// missing its one breakpoint in the browser.
+func TestTheEmbeddedFilesAreWhole(t *testing.T) {
+	for _, dir := range []string{"static", "templates"} {
+		entries, err := webassets.Assets.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("the %s: %v", dir, err)
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			body, err := webassets.Assets.ReadFile(dir + "/" + e.Name())
+			if err != nil {
+				t.Fatalf("%s/%s: %v", dir, e.Name(), err)
+			}
+			text := string(body)
+			if strings.Contains(text, "<<<<<<<") || strings.Contains(text, ">>>>>>>") {
+				t.Errorf("%s/%s holds a marker of a merge", dir, e.Name())
+			}
+			if open, closed := strings.Count(text, "{"), strings.Count(text, "}"); open != closed {
+				t.Errorf("%s/%s has %d braces open and %d closed", dir, e.Name(), open, closed)
+			}
+		}
+	}
+}
+
+// The one breakpoint of the sheet is there, with its rules.
+//
+// The sheet is the whole interface on a phone, so a breakpoint that is lost
+// takes the whole layout with it.
+func TestTheStylesheetKeepsItsBreakpoint(t *testing.T) {
+	body, err := webassets.Assets.ReadFile("static/sudr.css")
+	if err != nil {
+		t.Fatalf("the stylesheet: %v", err)
+	}
+	css := string(body)
+	for _, want := range []string{
+		"@media (max-width: 760px)",
+		".tiles { grid-template-columns:1fr; }",
+		".script .line { display:block; }",
+		".bar .clock { display:none; }",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("the stylesheet has no %q", want)
 		}
 	}
 }
