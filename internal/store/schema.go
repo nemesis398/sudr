@@ -52,3 +52,22 @@ CREATE VIRTUAL TABLE segment_fts USING fts5(
     tokenize = 'unicode61 remove_diacritics 2'
 );
 `
+
+// accountSchema is the second version of the database: the accounts of the
+// people, made when they come in for the first time (spec §2).
+//
+// The provider's name is UNIQUE and nullable, and not an empty string:
+// SQLite holds every NULL in a unique column apart from the others, so the
+// local accounts, which have no provider's name, do not collide with each
+// other. An empty string would collide with every other local account.
+const accountSchema = `
+CREATE TABLE account (
+    username      TEXT PRIMARY KEY,
+    display_name  TEXT NOT NULL,
+    password_hash TEXT NOT NULL DEFAULT '',
+    provider_name TEXT UNIQUE,
+    is_admin      INTEGER NOT NULL DEFAULT 0,
+    is_disabled   INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL
+);
+`
