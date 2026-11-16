@@ -142,9 +142,14 @@ const (
 
 	attentionSQL = `SELECT COUNT(*), MIN(id) FROM job WHERE owner = ? AND (state = ? OR audio_state = ?)`
 
-	listSQL = `SELECT ` + jobColumns + `, t.language, t.duration, t.words
-		FROM job j LEFT JOIN transcript t ON t.job_id = j.id
-		WHERE ` + scopeAll + ` ORDER BY j.finished_at DESC, j.id DESC LIMIT ?`
+	// listedSQL is the projection of a recording with its transcript: the
+	// columns of the recording and the three of its transcript. The list of
+	// the overview and the search of the names read the same rows, so the
+	// projection is written once.
+	listedSQL = `SELECT ` + jobColumns + `, t.language, t.duration, t.words
+		FROM job j LEFT JOIN transcript t ON t.job_id = j.id WHERE `
+
+	listSQL = listedSQL + scopeAll + ` ORDER BY j.finished_at DESC, j.id DESC LIMIT ?`
 
 	segmentsSQL = `SELECT s.job_id, s.start, highlight(segment_fts, 2, char(57344), char(57345))
 		FROM segment_fts s JOIN job j ON j.id = s.job_id

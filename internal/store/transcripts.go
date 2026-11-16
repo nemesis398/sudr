@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // Segment is one piece of the text of a transcript, with the seconds it
@@ -226,17 +225,6 @@ func limitOf(n int) int {
 	return -1
 }
 
-// boundIDs are the question marks for a list of numbers and the numbers
-// themselves, so that the numbers are bound and not written into a query.
-func boundIDs(ids []int64) (string, []any) {
-	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
-	}
-	return marks, args
-}
-
 // Delete removes a recording with its transcript and its index rows, and
 // gives the recording back, so that the caller can delete its files. Only
 // the owner may do it, and a recording that is at the engine stays
@@ -295,7 +283,7 @@ func (s *Store) DeleteAll(ctx context.Context, owner string) ([]Job, error) {
 
 	jobs, err := jobsOf(ctx, tx, owner)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("store: read the recordings of %s: %w", owner, err)
 	}
 	// The index rows go first: an FTS5 table cannot carry a foreign key, so
 	// they do not go with the job (spec §4.8).
@@ -311,28 +299,6 @@ func (s *Store) DeleteAll(ctx context.Context, owner string) ([]Job, error) {
 		return nil, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
 	}
 	return jobs, nil
-}
-
-// jobsOf reads every recording of a person out of a transaction.
-func jobsOf(ctx context.Context, tx *sql.Tx, owner string) ([]Job, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.owner = ?`, owner)
-	if err != nil {
-		return nil, fmt.Errorf("store: read the recordings of %s: %w", owner, err)
-	}
-	defer rows.Close()
-	reader := newJobReader()
-	out := []Job{}
-	for rows.Next() {
-		j, err := reader.scan(rows)
-		if err != nil {
-			return nil, fmt.Errorf("store: read the recordings of %s: %w", owner, err)
-		}
-		out = append(out, j)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: read the recordings of %s: %w", owner, err)
-	}
-	return out, nil
 }
 
 // SetShared shares a transcript with the household, or takes it back. Only
@@ -426,16 +392,8 @@ func (s *Store) pendingArchive(ctx context.Context, owner string) ([]Job, error)
 		return nil, fmt.Errorf("store: read the recordings that wait for the archive: %w", err)
 	}
 	defer rows.Close()
-	reader := newJobReader()
-	var out []Job
-	for rows.Next() {
-		j, err := reader.scan(rows)
-		if err != nil {
-			return nil, fmt.Errorf("store: read the recordings that wait for the archive: %w", err)
-		}
-		out = append(out, j)
-	}
-	if err := rows.Err(); err != nil {
+	out, err := readJobs(rows)
+	if err != nil {
 		return nil, fmt.Errorf("store: read the recordings that wait for the archive: %w", err)
 	}
 	return out, nil

@@ -100,7 +100,7 @@ const (
 // error: a person who has not been here has no account.
 func (s *Store) Account(ctx context.Context, username string) (Account, bool, error) {
 	var a Account
-	a, err := s.scanAccount(s.account.QueryRowContext(ctx, username))
+	a, err := s.scanAccountRows(s.account.QueryRowContext(ctx, username))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, false, nil
 	}
@@ -116,7 +116,7 @@ func (s *Store) Account(ctx context.Context, username string) (Account, bool, er
 // The provider's name is compared as it is: it is the provider's name and not
 // ours to fold (spec §3.1).
 func (s *Store) AccountByProvider(ctx context.Context, provider string) (Account, bool, error) {
-	a, err := s.scanAccount(s.r.QueryRowContext(ctx, accountByProviderSQL, provider))
+	a, err := s.scanAccountRows(s.r.QueryRowContext(ctx, accountByProviderSQL, provider))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, false, nil
 	}
@@ -126,16 +126,24 @@ func (s *Store) AccountByProvider(ctx context.Context, provider string) (Account
 	return a, true, nil
 }
 
-// scanAccount reads one row of the account table.
+// nullIfEmpty gives the value of the provider's name, or NULL when the
+// account has none.
 //
-// The provider's name is NULL for a local account, and the moment comes back
-// as the text the store writes.
-func (s *Store) scanAccount(row *sql.Row) (Account, error) {
-	return s.scanAccountRows(row)
+// The column is unique, and SQLite holds every NULL in a unique column apart
+// from the others: an empty string would collide with every other local
+// account (spec §2).
+func nullIfEmpty(name string) any {
+	if name == "" {
+		return nil
+	}
+	return name
 }
 
 // scanAccountRows reads one row of the account table, from a query or from
 // a list of them.
+//
+// The provider's name is NULL for a local account, and the moment comes back
+// as the text the store writes.
 func (s *Store) scanAccountRows(row scanner) (Account, error) {
 	var (
 		a        Account
@@ -166,10 +174,7 @@ func (s *Store) scanAccountRows(row scanner) (Account, error) {
 // from the others, and an empty string would collide with every other local
 // account.
 func (s *Store) MakeAccount(ctx context.Context, a Account) (Account, error) {
-	provider := any(nil)
-	if a.ProviderName != "" {
-		provider = a.ProviderName
-	}
+	provider := nullIfEmpty(a.ProviderName)
 	created := a.CreatedAt
 	if created.IsZero() {
 		created = s.now()
@@ -193,10 +198,7 @@ func (s *Store) MakeAccount(ctx context.Context, a Account) (Account, error) {
 // the second one inserts nothing and is told that the account is already
 // there (spec §3.2).
 func (s *Store) MakeFirstAccount(ctx context.Context, a Account) (Account, error) {
-	provider := any(nil)
-	if a.ProviderName != "" {
-		provider = a.ProviderName
-	}
+	provider := nullIfEmpty(a.ProviderName)
 	created := a.CreatedAt
 	if created.IsZero() {
 		created = s.now()
@@ -242,10 +244,7 @@ func (s *Store) SetPassword(ctx context.Context, username, hash string) error {
 // never merged, because a merge takes one person's recordings into another's
 // account (spec §3.3).
 func (s *Store) SetProvider(ctx context.Context, username, provider string) error {
-	value := any(nil)
-	if provider != "" {
-		value = provider
-	}
+	value := nullIfEmpty(provider)
 	err := s.exec(ctx, "set the provider of "+username, setProviderSQL, value, username)
 	if isUniqueViolation(err) {
 		return ErrAccountExists

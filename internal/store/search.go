@@ -169,7 +169,7 @@ func (s *Store) searchSegments(ctx context.Context, viewer string, query string)
 // searched as text, so the characters that LIKE reads as syntax are escaped
 // (spec §4.8).
 func (s *Store) searchNames(ctx context.Context, viewer string, query string) ([]int64, error) {
-	rows, err := s.names.QueryContext(ctx, append(searchScope(viewer), likeEscape(query))...)
+	rows, err := s.names.QueryContext(ctx, append(searchScope(viewer), likeReplacer.Replace(query))...)
 	if err != nil {
 		return nil, fmt.Errorf("store: search the names: %w", err)
 	}
@@ -188,6 +188,17 @@ func (s *Store) searchNames(ctx context.Context, viewer string, query string) ([
 	return out, nil
 }
 
+// boundIDs are the question marks for a list of numbers and the numbers
+// themselves, so that the numbers are bound and not written into a query.
+func boundIDs(ids []int64) (string, []any) {
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return marks, args
+}
+
 // listedOf are the recordings with these numbers, with their transcripts.
 func (s *Store) listedOf(ctx context.Context, ids []int64) (map[int64]Listed, error) {
 	out := map[int64]Listed{}
@@ -197,10 +208,7 @@ func (s *Store) listedOf(ctx context.Context, ids []int64) (map[int64]Listed, er
 	// One question mark per number, so that the numbers are bound and not
 	// written into the query.
 	placeholders, args := boundIDs(ids)
-	rows, err := s.r.QueryContext(ctx,
-		`SELECT `+jobColumns+`, t.language, t.duration, t.words
-		 FROM job j LEFT JOIN transcript t ON t.job_id = j.id
-		 WHERE j.id IN (`+placeholders+`)`, args...)
+	rows, err := s.r.QueryContext(ctx, listedSQL+`j.id IN (`+placeholders+`)`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the recordings: %w", err)
 	}
@@ -219,15 +227,10 @@ func (s *Store) listedOf(ctx context.Context, ids []int64) (map[int64]Listed, er
 	return out, nil
 }
 
-// likeReplacer escapes the characters that LIKE reads as syntax. It is built
+// likeReplacer escapes the characters that LIKE reads as syntax, so that a
+// name with a percent or an underscore is searched for as text. It is built
 // once, because a search asks it for every name it reads.
 var likeReplacer = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-
-// likeEscape escapes the characters that LIKE reads as syntax, so that a
-// name with a percent or an underscore is searched for as text.
-func likeEscape(s string) string {
-	return likeReplacer.Replace(s)
-}
 
 // markReplacer takes the two characters that mark a hit away. It is built
 // once, because every segment of a transcript goes through it.

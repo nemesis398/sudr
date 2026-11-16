@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -19,6 +20,44 @@ const inWaiting = "'" + StateQueued + "','" + StatePaused + "','" + StateRunning
 // its person: queued or paused. A running recording is at the engine and has
 // no place in the line any more. The query puts it in parentheses.
 const inLine = "'" + StateQueued + "','" + StatePaused + "'"
+
+// querier is what runs a query: the pool of the reads or a transaction.
+//
+// The two have the same method, so that the same query is written once and
+// runs in both.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// readJobs reads the rows of a query into recordings.
+//
+// The scanner is the one of the store, so that a row is read the same way
+// everywhere.
+func readJobs(rows *sql.Rows) ([]Job, error) {
+	reader := newJobReader()
+	out := []Job{}
+	for rows.Next() {
+		j, err := reader.scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// jobsOf reads every recording of a person out of a pool or a transaction.
+func jobsOf(ctx context.Context, q querier, owner string) ([]Job, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.owner = ?`, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return readJobs(rows)
+}
 
 // Job reads one recording by its number.
 func (s *Store) Job(ctx context.Context, id int64) (Job, error) {
@@ -122,21 +161,8 @@ func nextPosition(ctx context.Context, tx *sql.Tx, owner string, front bool) (in
 // The danger zone of the profile needs the whole list and not only the
 // waiting one: it takes away everything the person has.
 func (s *Store) JobsOf(ctx context.Context, owner string) ([]Job, error) {
-	rows, err := s.r.QueryContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.owner = ?`, owner)
+	out, err := jobsOf(ctx, s.r, owner)
 	if err != nil {
-		return nil, fmt.Errorf("store: the recordings of %s: %w", owner, err)
-	}
-	defer rows.Close()
-	reader := newJobReader()
-	out := []Job{}
-	for rows.Next() {
-		j, err := reader.scan(rows)
-		if err != nil {
-			return nil, fmt.Errorf("store: the recordings of %s: %w", owner, err)
-		}
-		out = append(out, j)
-	}
-	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: the recordings of %s: %w", owner, err)
 	}
 	return out, nil
@@ -179,16 +205,8 @@ func (s *Store) Running(ctx context.Context) ([]Job, error) {
 		return nil, fmt.Errorf("store: the running recordings: %w", err)
 	}
 	defer rows.Close()
-	reader := newJobReader()
-	out := []Job{}
-	for rows.Next() {
-		j, err := reader.scan(rows)
-		if err != nil {
-			return nil, fmt.Errorf("store: the running recordings: %w", err)
-		}
-		out = append(out, j)
-	}
-	if err := rows.Err(); err != nil {
+	out, err := readJobs(rows)
+	if err != nil {
 		return nil, fmt.Errorf("store: the running recordings: %w", err)
 	}
 	return out, nil
@@ -202,16 +220,8 @@ func (s *Store) Queue(ctx context.Context, owner string) ([]Job, error) {
 		return nil, fmt.Errorf("store: the queue of %s: %w", owner, err)
 	}
 	defer rows.Close()
-	reader := newJobReader()
-	out := make([]Job, 0, MaxWaiting)
-	for rows.Next() {
-		j, err := reader.scan(rows)
-		if err != nil {
-			return nil, fmt.Errorf("store: the queue of %s: %w", owner, err)
-		}
-		out = append(out, j)
-	}
-	if err := rows.Err(); err != nil {
+	out, err := readJobs(rows)
+	if err != nil {
 		return nil, fmt.Errorf("store: the queue of %s: %w", owner, err)
 	}
 	return out, nil
@@ -605,15 +615,15 @@ func (s *Store) Recover(ctx context.Context) ([]Job, error) {
 
 	// The recordings of one person go to the front of that person's queue
 	// and keep their order among themselves, oldest first.
-	order := []string{}
+	//
+	// The owners are sorted, so that the statements always come in the same
+	// order. The order of the owners decides nothing: every owner has a
+	// queue of their own.
 	group := map[string][]running{}
 	for _, r := range list {
-		if _, ok := group[r.owner]; !ok {
-			order = append(order, r.owner)
-		}
 		group[r.owner] = append(group[r.owner], r)
 	}
-	for _, owner := range order {
+	for _, owner := range slices.Sorted(maps.Keys(group)) {
 		front, err := frontPosition(ctx, tx, owner)
 		if err != nil {
 			return nil, err
