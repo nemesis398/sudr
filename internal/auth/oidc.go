@@ -96,15 +96,7 @@ func (o *OIDC) Start(w http.ResponseWriter, r *http.Request, link bool) error {
 	if err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     o.loginCookieName(),
-		Value:    sign(o.Sessions.Key, payload),
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   o.Sessions.Secure,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   loginCookieAge,
-	})
+	http.SetCookie(w, cookie(o.loginCookieName(), sign(o.Sessions.Key, payload), o.Sessions.Secure, loginCookieAge))
 	cfg := o.config(ep)
 	http.Redirect(w, r, cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier)), http.StatusFound)
 	return nil
@@ -164,15 +156,7 @@ func (o *OIDC) Finish(w http.ResponseWriter, r *http.Request) (Identity, error) 
 
 // clearLoginCookie ends the cookie of the sign-in. It is used once.
 func (o *OIDC) clearLoginCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     o.loginCookieName(),
-		Value:    "",
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   o.Sessions.Secure,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   -1,
-	})
+	http.SetCookie(w, cookie(o.loginCookieName(), "", o.Sessions.Secure, -1))
 }
 
 // loginCookieName is the name of the cookie that holds the state of a sign-in.

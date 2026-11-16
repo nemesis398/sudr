@@ -47,15 +47,7 @@ func (s Sessions) CookieName() string {
 // Issue writes the session cookie of a person. The person is one that Person
 // made, so that it holds no separator.
 func (s Sessions) Issue(w http.ResponseWriter, person string) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     s.CookieName(),
-		Value:    s.value(person),
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   s.Secure,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   int(SessionAge.Seconds()),
-	})
+	http.SetCookie(w, cookie(s.CookieName(), s.value(person), s.Secure, int(SessionAge.Seconds())))
 }
 
 // Read gives the person of the session the request carries, when there is one
@@ -85,15 +77,25 @@ func (s Sessions) Read(r *http.Request) (string, bool) {
 
 // Clear writes the cookie that ends the session.
 func (s Sessions) Clear(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     s.CookieName(),
-		Value:    "",
+	http.SetCookie(w, cookie(s.CookieName(), "", s.Secure, -1))
+}
+
+// cookie is a cookie of this site.
+//
+// It goes to the root of the site, no script of a page may read it, and it
+// goes with another site only on a link. The rule for a cookie of a secure
+// site is written in one place, so that every cookie of the site carries the
+// same flags.
+func cookie(name, value string, secure bool, maxAge int) *http.Cookie {
+	return &http.Cookie{
+		Name:     name,
+		Value:    value,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   s.Secure,
+		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
-		MaxAge:   -1,
-	})
+		MaxAge:   maxAge,
+	}
 }
 
 // Require puts the session in front of the pages.

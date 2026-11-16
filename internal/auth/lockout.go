@@ -47,12 +47,10 @@ func NewLockout() *Lockout {
 }
 
 // Fail counts a wrong try of a name.
-//
-// The name is folded, so that "Alice" and "alice" are one name.
 func (l *Lockout) Fail(name string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	key := strings.ToLower(strings.TrimSpace(name))
+	key := fold(name)
 	f := l.names[key]
 	if f == nil {
 		f = &failures{}
@@ -69,7 +67,7 @@ func (l *Lockout) Fail(name string) {
 func (l *Lockout) Wait(name string) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	key := strings.ToLower(strings.TrimSpace(name))
+	key := fold(name)
 	f := l.names[key]
 	if f == nil {
 		return 0
@@ -90,7 +88,13 @@ func (l *Lockout) Wait(name string) time.Duration {
 func (l *Lockout) Clear(name string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.names, strings.ToLower(strings.TrimSpace(name)))
+	delete(l.names, fold(name))
+}
+
+// fold is the name as the lockout counts it: lower case and without the
+// spaces around it, so that "Alice" and "alice" are one name.
+func fold(name string) string {
+	return strings.ToLower(strings.TrimSpace(name))
 }
 
 // clock is the clock of the lockout.

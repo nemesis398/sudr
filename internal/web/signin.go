@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -187,25 +188,25 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 
 // signInWithProvider sends the browser to the provider.
 func (s *Server) signInWithProvider(w http.ResponseWriter, r *http.Request) {
-	if s.deps.OIDC == nil {
-		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
-		return
-	}
-	if err := s.deps.OIDC.Start(w, r, false); err != nil {
-		slog.Error("the dance could not begin", "error", err)
-		s.signInRefused(w, r, http.StatusBadGateway, say.ErrSignIn)
-		return
-	}
+	s.startProvider(w, r, false)
 }
 
 // startLink sends the browser to the provider to link the account that is
 // signed in to the house's sign-in.
 func (s *Server) startLink(w http.ResponseWriter, r *http.Request) {
+	s.startProvider(w, r, true)
+}
+
+// startProvider sends the browser to the provider.
+//
+// The link says whether the dance signs a person in or links an account to
+// the house's sign-in; both are the same dance otherwise.
+func (s *Server) startProvider(w http.ResponseWriter, r *http.Request, link bool) {
 	if s.deps.OIDC == nil {
 		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
 		return
 	}
-	if err := s.deps.OIDC.Start(w, r, true); err != nil {
+	if err := s.deps.OIDC.Start(w, r, link); err != nil {
 		slog.Error("the dance could not begin", "error", err)
 		s.signInRefused(w, r, http.StatusBadGateway, say.ErrSignIn)
 		return
@@ -306,12 +307,7 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 // panel owns it, so that an admin who takes the flag away does not get it
 // back with the next restart (spec §6).
 func (s *Server) isFirstAdmin(username string) bool {
-	for _, name := range s.cfg.Admins {
-		if name == username {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s.cfg.Admins, username)
 }
 
 // linkProvider writes the provider's name onto the account that is signed

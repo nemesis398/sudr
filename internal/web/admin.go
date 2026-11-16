@@ -44,8 +44,6 @@ type adminView struct {
 	Engines []engineRow
 	// House is the list of the jobs that need a person.
 	House []adminJob
-	// Message says what the last write did.
-	Message string
 
 	// The words of the page.
 	AccountsTitle string
@@ -70,7 +68,6 @@ type adminView struct {
 	ReasonLabel   string
 	Requeue       string
 	Retry         string
-	AdminLabel    string
 }
 
 // adminAccount is one account of the panel.
@@ -124,7 +121,6 @@ func (s *Server) adminOf(ctx context.Context) adminView {
 		ReasonLabel:   say.AdminReason,
 		Requeue:       say.AdminRequeue,
 		Retry:         say.AdminRetry,
-		AdminLabel:    say.AdminFlag,
 	}
 	if s.deps.Store == nil {
 		return v
@@ -246,32 +242,15 @@ func (s *Server) isAdmin(ctx context.Context, person string) bool {
 // The username goes through the slug of the name, so that it is a name like
 // every other (spec §3.2).
 func (s *Server) adminAccount(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, say.ErrActionFailed)
-		return
-	}
-	name := strings.TrimSpace(r.PostFormValue("username"))
-	username, ok := slug(name)
+	username, hash, ok := s.accountForm(w, r)
 	if !ok {
-		refuse(w, http.StatusBadRequest, say.ErrSignInName)
 		return
 	}
 	display := strings.TrimSpace(r.PostFormValue("name"))
 	if display == "" {
 		display = username
 	}
-	password := r.PostFormValue("password")
-	if password == "" {
-		refuse(w, http.StatusBadRequest, say.ErrPasswordEmpty)
-		return
-	}
-	hash, err := auth.HashPassword(password)
-	if err != nil {
-		slog.Error("the hash of the password could not be made", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
-		return
-	}
-	_, err = s.deps.Store.MakeAccount(r.Context(), store.Account{
+	_, err := s.deps.Store.MakeAccount(r.Context(), store.Account{
 		Username:     username,
 		DisplayName:  display,
 		PasswordHash: hash,
@@ -290,24 +269,8 @@ func (s *Server) adminAccount(w http.ResponseWriter, r *http.Request) {
 
 // adminPassword gives an account a password of its own.
 func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, say.ErrActionFailed)
-		return
-	}
-	username, ok := slug(r.PostFormValue("username"))
+	username, hash, ok := s.accountForm(w, r)
 	if !ok {
-		refuse(w, http.StatusBadRequest, say.ErrSignInName)
-		return
-	}
-	password := r.PostFormValue("password")
-	if password == "" {
-		refuse(w, http.StatusBadRequest, say.ErrPasswordEmpty)
-		return
-	}
-	hash, err := auth.HashPassword(password)
-	if err != nil {
-		slog.Error("the hash of the password could not be made", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 		return
 	}
 	if err := s.deps.Store.SetPassword(r.Context(), username, hash); err != nil {
@@ -316,6 +279,34 @@ func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer(w, say.ProfileSaved)
+}
+
+// accountForm reads the form of a password: the username of the account and
+// the hash of the password.
+//
+// The refusals are the same in both places that read such a form: a name
+// that cannot be an account, a password that is not there and a hash that
+// cannot be made.
+func (s *Server) accountForm(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+	if err := r.ParseForm(); err != nil {
+		refuse(w, http.StatusBadRequest, say.ErrActionFailed)
+		return "", "", false
+	}
+	username, ok := slug(r.PostFormValue("username"))
+	if !ok {
+		refuse(w, http.StatusBadRequest, say.ErrSignInName)
+		return "", "", false
+	}
+	password := r.PostFormValue("password")
+	if password == "" {
+		refuse(w, http.StatusBadRequest, say.ErrPasswordEmpty)
+		return "", "", false
+	}
+	hash, ok := hashOf(w, password)
+	if !ok {
+		return "", "", false
+	}
+	return username, hash, true
 }
 
 // adminChange changes an account: its display name, its admin flag or its
@@ -479,13 +470,7 @@ func workersOf(q *queue.Queue) string {
 		return fmt.Sprintf(say.AdminWorkers, 0, 0)
 	}
 	status := q.Status()
-	busy := 0
-	for _, in := range status {
-		if in.Busy {
-			busy++
-		}
-	}
-	return fmt.Sprintf(say.AdminWorkers, busy, len(status))
+	return fmt.Sprintf(say.AdminWorkers, busyOf(status), len(status))
 }
 
 // jobsOf says how many recordings wait, run and are done.

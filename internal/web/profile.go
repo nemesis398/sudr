@@ -25,18 +25,13 @@ type profileView struct {
 	Username string
 	// Archive is the archive of the person.
 	Archive archiveView
-	// HasPassword says the account has a password of its own.
-	HasPassword bool
 	// Linked says the account carries the house's sign-in.
 	Linked bool
 	// HasProvider says the service has a provider at all. Without one
 	// there is nothing to link.
 	HasProvider bool
-	// Message says what the last write did.
-	Message string
 
 	// The words of the page.
-	Title          string
 	NameLabel      string
 	DisplayLabel   string
 	UsernameLabel  string
@@ -62,7 +57,6 @@ type profileView struct {
 // the name of the account and nothing else.
 func (s *Server) profileOf(ctx context.Context, person string) profileView {
 	v := profileView{
-		Title:          say.SecProfile,
 		NameLabel:      say.ProfileName,
 		DisplayLabel:   say.ProfileDisplay,
 		UsernameLabel:  say.ProfileUsername,
@@ -89,7 +83,6 @@ func (s *Server) profileOf(ctx context.Context, person string) profileView {
 	} else if ok {
 		v.DisplayName = account.DisplayName
 		v.Username = account.Username
-		v.HasPassword = account.PasswordHash != ""
 		v.Linked = account.ProviderName != ""
 	}
 
@@ -102,7 +95,7 @@ func (s *Server) profileOf(ctx context.Context, person string) profileView {
 
 	v.Archive = s.archiveOf(ctx, person)
 
-	if v.HasPassword {
+	if account.PasswordHash != "" {
 		v.PasswordNote = say.ProfileHas
 		v.PasswordBtn = say.ProfileChange
 	} else {
@@ -171,10 +164,8 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 		return
 	}
-	hash, err := auth.HashPassword(password)
-	if err != nil {
-		slog.Error("the hash of the password could not be made", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+	hash, ok := hashOf(w, password)
+	if !ok {
 		return
 	}
 	if err := s.deps.Store.SetPassword(r.Context(), person, hash); err != nil {
@@ -183,6 +174,17 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer(w, say.ProfileSaved)
+}
+
+// hashOf hashes a password and refuses when the hash cannot be made.
+func hashOf(w http.ResponseWriter, password string) (string, bool) {
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		slog.Error("the hash of the password could not be made", "error", err)
+		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		return "", false
+	}
+	return hash, true
 }
 
 // profileLinkRemove takes the link of the house's sign-in away (spec §3.3).

@@ -363,12 +363,7 @@ func (s *Server) foot() string {
 // footText is the sentence of the footer: what the engines answer, and
 // which one does not answer and when it is tried again (spec §5.2).
 func footText(status []queue.InstanceStatus, now time.Time) string {
-	busy := 0
-	for _, in := range status {
-		if in.Busy {
-			busy++
-		}
-	}
+	busy := busyOf(status)
 	for _, in := range status {
 		if in.DownUntil.IsZero() {
 			continue
@@ -377,6 +372,17 @@ func footText(status []queue.InstanceStatus, now time.Time) string {
 			in.DownUntil.In(now.Location()).Format("15:04"))
 	}
 	return fmt.Sprintf(say.FootEngineOK, busy, len(status))
+}
+
+// busyOf counts the engines that hold a recording.
+func busyOf(status []queue.InstanceStatus) int {
+	busy := 0
+	for _, in := range status {
+		if in.Busy {
+			busy++
+		}
+	}
+	return busy
 }
 
 // instanceName is how the footer names an engine: the port it listens on,
