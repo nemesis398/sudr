@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 )
 
 // create puts a recording into the queue of owner.
@@ -53,6 +54,47 @@ func TestPositions(t *testing.T) {
 	}
 	if got := names(t, s, "alice"); !slices.Equal(got, []string{"front", "a", "b", "c"}) {
 		t.Fatalf("queue = %v, want front a b c", got)
+	}
+}
+
+// TestTheOrderSurvivesARestart checks that the queue of a person is the same
+// after the service was stopped and started again: the order is in the
+// database and not in the memory of the running service.
+func TestTheOrderSurvivesARestart(t *testing.T) {
+	dir := t.TempDir()
+	c := &clock{now: time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC)}
+	s, err := Open(dir, c.time)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, name := range []string{"a", "b", "c"} {
+		create(t, s, "alice", name)
+	}
+	// The last one walks to the front of the queue.
+	queue, err := s.Queue(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Move(ctx, "alice", queue[len(queue)-1].ID, -2); err != nil {
+		t.Fatal(err)
+	}
+	want := names(t, s, "alice")
+	if !slices.Equal(want, []string{"c", "a", "b"}) {
+		t.Fatalf("queue = %v, want c a b", want)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// The service starts again.
+	again, err := Open(dir, c.time)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { again.Close() })
+	if got := names(t, again, "alice"); !slices.Equal(got, want) {
+		t.Errorf("the queue after the restart = %v, want %v", got, want)
 	}
 }
 
