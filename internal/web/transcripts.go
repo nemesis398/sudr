@@ -96,21 +96,15 @@ func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcript
 // the name of its owner in the household view, and the lines that matched
 // under it.
 func transcriptRowOf(l store.Listed, viewer string, lines []store.Line, now time.Time) transcriptRow {
-	seconds := l.Transcript.Duration
-	if seconds == 0 {
-		seconds = l.Job.AudioSeconds
-	}
 	row := transcriptRow{
 		ID:       l.Job.ID,
 		Name:     l.Job.Name,
 		Language: l.Transcript.Language,
 		Words:    l.Transcript.Words,
-		Length:   length(seconds),
+		Length:   length(durationOf(l.Transcript, l.Job)),
 		When:     when(l.Job.FinishedAt, now),
 	}
-	if l.Job.Owner != viewer {
-		row.Owner = l.Job.Owner
-	}
+	row.Owner = ownerOf(l.Job.Owner, viewer)
 	for _, line := range lines {
 		// The line is named in hundredths of a second, the way the
 		// browser names the lines of the script, so that the link finds

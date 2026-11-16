@@ -65,12 +65,6 @@ type view struct {
 	// before the cancel of every row.
 	ConfirmTitle string
 	Confirm      string
-	// Vocabulary is what the vocabulary page shows, and Profile what the
-	// profile page shows. The two pages fill them; the other pages leave
-	// them empty.
-	Vocabulary vocabularyView
-	Profile    profileView
-	Admin      adminView
 }
 
 // queueRow is one recording of the queue.
@@ -127,14 +121,26 @@ type language struct {
 	Selected bool
 }
 
+// langAuto is the language of the engine that is to hear everything.
+const langAuto = "auto"
+
 // languages are the choices of the upload: the language of the recording
-// or the one the engine is to hear (spec §5.3).
-func languages() []language {
-	return []language{
-		{Value: "auto", Label: "auto", Selected: true},
-		{Value: "de", Label: "german"},
-		{Value: "en", Label: "english"},
+// or the one the engine is to hear (spec §5.3). The upload refuses every
+// other language, so the list is the one place that says which there are.
+var languages = []language{
+	{Value: langAuto, Label: langAuto, Selected: true},
+	{Value: "de", Label: "german"},
+	{Value: "en", Label: "english"},
+}
+
+// knownLanguage tells whether the engine is to hear a language of the list.
+func knownLanguage(code string) bool {
+	for _, l := range languages {
+		if l.Value == code {
+			return true
+		}
 	}
+	return false
 }
 
 // viewOf draws what the overview and the bar show.
@@ -148,7 +154,7 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 		RecentEmpty: say.SecRecentEmpty,
 		Now:         say.SecNow,
 		AddQueue:    say.SecAddQueue,
-		Languages:   languages(),
+		Languages:   languages,
 		Foot:        s.foot(),
 		// The words of the dialog that stands before the cancel.
 		ConfirmTitle: say.ConfirmCancel,
@@ -208,9 +214,7 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 			When:       when(l.Job.FinishedAt, now),
 			StateClass: stateClass(l.Job.State),
 		}
-		if l.Job.Owner != viewer {
-			row.Owner = l.Job.Owner
-		}
+		row.Owner = ownerOf(l.Job.Owner, viewer)
 		v.Recent = append(v.Recent, row)
 	}
 
@@ -272,6 +276,15 @@ func durationOf(row store.TranscriptRow, job store.Job) float64 {
 	return row.Duration
 }
 
+// ownerOf is the name of the owner of a recording, when it is not the
+// reader's: the reader knows their own name.
+func ownerOf(owner, viewer string) string {
+	if owner == viewer {
+		return ""
+	}
+	return owner
+}
+
 // The pieces of the page that the event stream sends. The queue and the
 // last transcripts are on the overview; the counter and the footer are on
 // every page.
@@ -304,23 +317,18 @@ func piecesOf(page string) []string {
 func (s *Server) fragments(viewer, page, q string) map[string]string {
 	ctx := context.Background()
 	out := map[string]string{}
-	if page == "transcripts" {
-		out["transcripts"] = string(drawPiece(s.tpl, "transcripts", s.transcriptsOf(ctx, viewer, q)))
-		v := s.barOf(ctx, viewer)
-		out["need"] = string(s.piece("need", v))
-		out["foot"] = string(s.piece("foot", v))
-		return out
-	}
-	pieces := overviewPieces
 	var v view
 	if page == "overview" {
 		v = s.viewOf(ctx, viewer)
 	} else {
 		// The pages without a queue show the counter and the footer only.
-		pieces = barPieces
 		v = s.barOf(ctx, viewer)
 	}
-	for _, name := range pieces {
+	for _, name := range piecesOf(page) {
+		if name == "transcripts" {
+			out[name] = string(drawPiece(s.tpl, "transcripts", s.transcriptsOf(ctx, viewer, q)))
+			continue
+		}
 		out[name] = string(s.piece(name, v))
 	}
 	return out

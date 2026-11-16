@@ -210,6 +210,11 @@ type pageData struct {
 	Transcript *transcriptView
 	// Transcripts is what the transcripts page draws.
 	Transcripts transcripts
+	// Vocabulary, Profile and Admin are what the three pages of the
+	// household show. The other pages leave them empty.
+	Vocabulary vocabularyView
+	Profile    profileView
+	Admin      adminView
 }
 
 // tab is one of the bar's pages.
@@ -234,16 +239,23 @@ func (s *Server) page(key string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		person := auth.FromContext(ctx)
-		v := s.viewOf(ctx, person)
+		// The overview shows the queue and the last transcripts; the other
+		// pages show the counter and the footer only (spec §7).
+		var v view
+		if key == "overview" {
+			v = s.viewOf(ctx, person)
+		} else {
+			v = s.barOf(ctx, person)
+		}
 		data := s.barData(key, r, person)
 		// The pages that are not the overview show their own thing.
 		switch key {
 		case "vocabulary":
-			v.Vocabulary = s.vocabularyOf(person)
+			data.Vocabulary = s.vocabularyOf(person)
 		case "profile":
-			v.Profile = s.profileOf(ctx, person)
+			data.Profile = s.profileOf(ctx, person)
 		case "admin":
-			v.Admin = s.adminOf(ctx)
+			data.Admin = s.adminOf(ctx)
 		case "transcripts":
 			data.Transcripts = s.transcriptsOf(ctx, person, data.Query)
 		}

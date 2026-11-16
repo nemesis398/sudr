@@ -155,11 +155,8 @@ func (s *Server) transcriptData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	packed := acceptsGzip(r)
-	body, err := s.answer(job, packed)
-	if err != nil {
-		slog.Error("the answer of the engine could not be read",
-			"recording", job.ID, "error", err)
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+	body, found := s.answerOf(w, job, packed)
+	if !found {
 		return
 	}
 
@@ -220,11 +217,8 @@ func (s *Server) transcriptExport(w http.ResponseWriter, r *http.Request) {
 	case "json":
 		// The JSON export is the answer of the engine as it is, sent from
 		// the compressed file (spec §4.10).
-		body, err := s.answer(job, true)
-		if err != nil {
-			slog.Error("the answer of the engine could not be read",
-				"recording", job.ID, "error", err)
-			refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		body, found := s.answerOf(w, job, true)
+		if !found {
 			return
 		}
 		h := w.Header()
@@ -234,11 +228,8 @@ func (s *Server) transcriptExport(w http.ResponseWriter, r *http.Request) {
 		w.Write(body)
 	case "md", "pdf":
 		// The other two exports are drawn from the answer.
-		answer, err := s.answer(job, false)
-		if err != nil {
-			slog.Error("the answer of the engine could not be read",
-				"recording", job.ID, "error", err)
-			refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		answer, found := s.answerOf(w, job, false)
+		if !found {
 			return
 		}
 		parsed, err := transcript.Parse(answer)
@@ -342,16 +333,9 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 
 	// The answer is the share as it is now. The fragment carries only what
 	// it shows.
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(s.sharePiece(transcriptView{ID: id, Shared: shared}))
+	answerHTML(w, http.StatusOK, drawPiece(s.tpl, "share", transcriptView{ID: id, Shared: shared}))
 	// The household sees the transcript now.
 	s.notify()
-}
-
-// sharePiece draws the share of a transcript: the button that shares it with
-// the household and the button that takes it back.
-func (s *Server) sharePiece(v transcriptView) []byte {
-	return drawPiece(s.tpl, "share", v)
 }
 
 // visibleJob reads the recording of the path as the reader may see it.
@@ -393,6 +377,22 @@ func (s *Server) transcriptJob(w http.ResponseWriter, r *http.Request) (store.Jo
 
 // answer reads the answer of the engine of a recording: the stored bytes of
 // the compressed file, or what is in them.
+// answerOf reads the answer of the engine and refuses when it cannot be
+// read.
+//
+// The refusal is the same everywhere: the answer is not there, so the
+// recording is not there for the reader.
+func (s *Server) answerOf(w http.ResponseWriter, job store.Job, packed bool) ([]byte, bool) {
+	body, err := s.answer(job, packed)
+	if err != nil {
+		slog.Error("the answer of the engine could not be read",
+			"recording", job.ID, "error", err)
+		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		return nil, false
+	}
+	return body, true
+}
+
 func (s *Server) answer(job store.Job, packed bool) ([]byte, error) {
 	path := transcript.Path(s.deps.StateDir, job.Owner, job.ID)
 	if packed {

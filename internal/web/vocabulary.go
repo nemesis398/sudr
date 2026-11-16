@@ -63,7 +63,7 @@ func (s *Server) saveVocabulary(w http.ResponseWriter, r *http.Request) {
 	terms := vocab.Parse(text)
 	// The language of a recording is only known from the answer, so the count
 	// is the one of the language that takes every word.
-	_, left := vocab.Prompt(terms, "auto", vocab.Budget)
+	_, left := vocab.Prompt(terms, langAuto, vocab.Budget)
 	sentence := fmt.Sprintf(say.FootVocabSaved, len(terms))
 	if left > 0 {
 		sentence += " · " + fmt.Sprintf(say.FootLeftOut, left, vocab.Budget)

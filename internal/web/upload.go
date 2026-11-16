@@ -54,7 +54,7 @@ type Limits struct {
 func DefaultLimits() Limits {
 	return Limits{
 		MaxBytes:    4 << 30,
-		MaxSeconds:  10800,
+		MaxSeconds:  media.MaxSeconds,
 		FreeReserve: 5 << 30,
 		Free:        freeSpace,
 	}
@@ -88,9 +88,9 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	language := r.URL.Query().Get("language")
 	if language == "" {
-		language = "auto"
+		language = langAuto
 	}
-	if language != "auto" && language != "de" && language != "en" {
+	if !knownLanguage(language) {
 		refuse(w, http.StatusBadRequest, say.ErrLanguageUnknown)
 		return
 	}
