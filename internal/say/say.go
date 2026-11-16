@@ -69,8 +69,33 @@ const (
 	SignInAgain        = "sign in again"
 	NoSpeech           = "no speech found in this recording"
 	Unsure             = "the model was unsure"
-	ErrCopy            = "the transcript could not be put on the clipboard"
-	AppPassword        = "Nextcloud app password, not the account password"
+
+	// The sign-in page and the two doors (spec §3.2 and §3.4).
+	SignInTitle       = "sign in"
+	SignInUser        = "username"
+	SignInPassword    = "password"
+	SignInSubmit      = "sign in"
+	SignInProvider    = "sign in with the house's account"
+	SignInFirst       = "make the first account"
+	SignInFirstSubmit = "make the account"
+	// The wrong name, the wrong password and the account that is switched
+	// off answer the same sentence, so that the answer tells nothing about
+	// which names are real.
+	ErrSignInWrong = "the name or the password is wrong"
+	// ErrSignInName is the answer of a name that cannot be the name of an
+	// account.
+	ErrSignInName = "the name needs a letter or a digit"
+	// ErrSignInTaken is the answer of a provider that names itself like an
+	// account of the house. The account is not taken over.
+	ErrSignInTaken = "there is already an account with the name %s · sign in with your password and link the house's sign-in on your profile"
+	// ErrProviderTaken is the answer of a link whose provider's name is
+	// already on another account.
+	ErrProviderTaken = "the house's sign-in is already on another account"
+	// ErrAccountExists is the answer of a first account that is not the
+	// first one any more.
+	ErrAccountExists = "there is already an account"
+	ErrCopy          = "the transcript could not be put on the clipboard"
+	AppPassword      = "Nextcloud app password, not the account password"
 
 	// The sentences of the server's own failures. They are visible as well:
 	// the browser writes a refusal into the footer.

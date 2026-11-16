@@ -6,7 +6,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -272,14 +271,14 @@ func TestRequire(t *testing.T) {
 	})
 }
 
-// The sign-in goes to the provider, comes back with a code and leaves a
-// session behind.
+// The sign-in goes to the provider, comes back with a code and says who the
+// provider says the person is.
 func TestSignInFlow(t *testing.T) {
-	f := newProvider(t, "dev", "dev-secret", "alice")
-	app, oidc := newApp(t, f)
+	f := newProvider(t, "dev", "dev-secret", "alice", "Alice Example")
+	app, _ := newApp(t, f)
 	client := noRedirect(app.Client())
 
-	rec := doGet(t, client, app.URL+"/login")
+	rec := doGet(t, client, app.URL+"/login/provider")
 	if rec.StatusCode != http.StatusFound {
 		t.Fatalf("the login answered %d, want 302", rec.StatusCode)
 	}
@@ -343,23 +342,13 @@ func TestSignInFlow(t *testing.T) {
 	if got := answer.Header.Get("Location"); got != "/" {
 		t.Errorf("the callback sends the browser to %q, want /", got)
 	}
-	var session *http.Cookie
-	for _, c := range answer.Cookies() {
-		if c.Name == "sudr" {
-			session = c
-		}
+	// The cookie of the sign-in is used once and cleared.
+	cleared := responseCookie(answer, "sudr-login")
+	if cleared == nil {
+		t.Fatalf("the callback clears no cookie: %v", answer.Cookies())
 	}
-	if session == nil {
-		t.Fatalf("the callback sets no session: %v", answer.Cookies())
-	}
-	read := httptest.NewRequest("GET", "/", nil)
-	read.AddCookie(session)
-	person, ok := oidc.Sessions.Read(read)
-	if !ok {
-		t.Fatal("the session was refused")
-	}
-	if person != "alice" {
-		t.Errorf("the session holds %q, want alice", person)
+	if cleared.Value != "" || cleared.MaxAge >= 0 {
+		t.Errorf("the cookie of the sign-in is not cleared: %+v", cleared)
 	}
 
 	f.mu.Lock()
@@ -380,11 +369,97 @@ func TestSignInFlow(t *testing.T) {
 	}
 }
 
-// A sign-in that cannot be finished is refused with the same sentence and a
-// link to the sign-in.
+// The dance says who the provider says the person is: the name is the
+// identity, the display name is what the interface shows.
+func TestTheSignInNamesThePerson(t *testing.T) {
+	f := newProvider(t, "dev", "dev-secret", "alice", "Alice Example")
+	app, oidc := newApp(t, f)
+	client := noRedirect(app.Client())
+
+	callback, login := signIn(t, client, app.URL)
+	req, err := http.NewRequest("GET", callback, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(login)
+	id, err := oidc.Finish(httptest.NewRecorder(), req)
+	if err != nil {
+		t.Fatalf("the dance did not finish: %v", err)
+	}
+	if id.Provider != "alice" {
+		t.Errorf("the provider's name is %q, want alice", id.Provider)
+	}
+	if id.Display != "Alice Example" {
+		t.Errorf("the display name is %q, want Alice Example", id.Display)
+	}
+	if id.Link {
+		t.Error("the dance is a link")
+	}
+}
+
+// A provider that sends no name claim sends no display name either.
+func TestTheSignInWithoutAName(t *testing.T) {
+	f := newProvider(t, "dev", "dev-secret", "alice", "")
+	app, oidc := newApp(t, f)
+	client := noRedirect(app.Client())
+
+	callback, login := signIn(t, client, app.URL)
+	req, err := http.NewRequest("GET", callback, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(login)
+	rec := httptest.NewRecorder()
+	id, err := oidc.Finish(rec, req)
+	if err != nil {
+		t.Fatalf("the dance did not finish: %v", err)
+	}
+	if id.Provider != "alice" {
+		t.Errorf("the provider's name is %q, want alice", id.Provider)
+	}
+	if id.Display != "" {
+		t.Errorf("the display name is %q, want none", id.Display)
+	}
+}
+
+// The link of the house's sign-in rides in the cookie of the sign-in, so
+// that the address the provider sends the browser back to does not change.
+func TestTheLinkRidesInTheCookie(t *testing.T) {
+	f := newProvider(t, "dev", "dev-secret", "alice", "Alice Example")
+	app, oidc := newApp(t, f)
+	client := noRedirect(app.Client())
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", app.URL+"/login/provider?next=/profile", nil)
+	if err := oidc.Start(rec, req, true); err != nil {
+		t.Fatalf("the dance could not begin: %v", err)
+	}
+	login := cookieOf(rec, "sudr-login")
+	if login == nil {
+		t.Fatalf("the login sets no cookie: %v", rec.Result().Cookies())
+	}
+	back := doGet(t, client, rec.Header().Get("Location"))
+	callback, _ := url.Parse(back.Header.Get("Location"))
+
+	call := httptest.NewRequest("GET", callback.String(), nil)
+	call.AddCookie(login)
+	id, err := oidc.Finish(httptest.NewRecorder(), call)
+	if err != nil {
+		t.Fatalf("the dance did not finish: %v", err)
+	}
+	if !id.Link {
+		t.Error("the dance is not a link")
+	}
+	if id.Next != "/profile" {
+		t.Errorf("the path to come back to is %q, want /profile", id.Next)
+	}
+}
+
+// A sign-in that cannot be finished is an error, and the cookie of the
+// sign-in is cleared all the same.
 func TestSignInRefuses(t *testing.T) {
-	f := newProvider(t, "dev", "dev-secret", "alice")
-	app, _ := newApp(t, f)
+	f := newProvider(t, "dev", "dev-secret", "alice", "Alice Example")
+	app, oidc := newApp(t, f)
 	client := noRedirect(app.Client())
 
 	t.Run("another state", func(t *testing.T) {
@@ -396,14 +471,12 @@ func TestSignInRefuses(t *testing.T) {
 		values := other.Query()
 		values.Set("state", "a state of another sign-in")
 		other.RawQuery = values.Encode()
-		answer := callCallback(t, client, other.String(), login)
-		checkSignInRefused(t, answer)
+		checkSignInRefused(t, oidc, other.String(), login)
 	})
 
 	t.Run("no login cookie", func(t *testing.T) {
 		callback, _ := signIn(t, client, app.URL)
-		answer := callCallback(t, client, callback, nil)
-		checkSignInRefused(t, answer)
+		checkSignInRefused(t, oidc, callback, nil)
 	})
 
 	t.Run("a token answer of 400", func(t *testing.T) {
@@ -416,8 +489,7 @@ func TestSignInRefuses(t *testing.T) {
 			f.mu.Unlock()
 		}()
 		callback, login := signIn(t, client, app.URL)
-		answer := callCallback(t, client, callback, login)
-		checkSignInRefused(t, answer)
+		checkSignInRefused(t, oidc, callback, login)
 	})
 
 	t.Run("a userinfo without a name", func(t *testing.T) {
@@ -430,16 +502,15 @@ func TestSignInRefuses(t *testing.T) {
 			f.mu.Unlock()
 		}()
 		callback, login := signIn(t, client, app.URL)
-		answer := callCallback(t, client, callback, login)
-		checkSignInRefused(t, answer)
+		checkSignInRefused(t, oidc, callback, login)
 	})
 }
 
 // The path to come back to is only kept when it is a path of the site: a
 // path that would send the browser to another site ends on the overview.
 func TestSignInKeepsTheReturnPathInsideTheSite(t *testing.T) {
-	f := newProvider(t, "dev", "dev-secret", "alice")
-	app, _ := newApp(t, f)
+	f := newProvider(t, "dev", "dev-secret", "alice", "Alice Example")
+	app, oidc := newApp(t, f)
 	client := noRedirect(app.Client())
 
 	for _, tc := range []struct {
@@ -452,60 +523,46 @@ func TestSignInKeepsTheReturnPathInsideTheSite(t *testing.T) {
 		{"a whole address", "https://evil.example/", "/"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			callback, login := signInAt(t, client, app.URL+"/login?next="+tc.next)
-			answer := callCallback(t, client, callback, login)
-			defer answer.Body.Close()
-			if answer.StatusCode != http.StatusSeeOther {
-				t.Fatalf("status %d, want 303", answer.StatusCode)
+			callback, login := signInAt(t, client, app.URL+"/login/provider?next="+tc.next)
+			req, err := http.NewRequest("GET", callback, nil)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if got := answer.Header.Get("Location"); got != tc.want {
-				t.Errorf("the callback sends the browser to %q, want %q", got, tc.want)
+			req.AddCookie(login)
+			id, err := oidc.Finish(httptest.NewRecorder(), req)
+			if err != nil {
+				t.Fatalf("the dance did not finish: %v", err)
+			}
+			if id.Next != tc.want {
+				t.Errorf("the path to come back to is %q, want %q", id.Next, tc.want)
 			}
 		})
 	}
 }
 
-// Signing out clears the session and says so.
-func TestLogout(t *testing.T) {
-	oidc := &OIDC{Sessions: testSessions()}
-	rec := httptest.NewRecorder()
-	oidc.Logout(rec, httptest.NewRequest("POST", "/logout", nil))
-	if rec.Code != http.StatusOK {
-		t.Errorf("status %d, want 200", rec.Code)
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, say.SignedOut) {
-		t.Errorf("the body lacks %q", say.SignedOut)
-	}
-	if !strings.Contains(body, `href="/login"`) {
-		t.Error("the body has no link to /login")
-	}
-	c := cookieOf(rec, "sudr")
-	if c == nil {
-		t.Fatal("the logout clears no cookie")
-	}
-	if c.Value != "" || c.MaxAge >= 0 {
-		t.Errorf("the cookie is not cleared: %+v", c)
-	}
-}
-
 // checkSignInRefused holds the answer of a sign-in that could not be
 // finished.
-func checkSignInRefused(t *testing.T, answer *http.Response) {
+func checkSignInRefused(t *testing.T, oidc *OIDC, address string, login *http.Cookie) {
 	t.Helper()
-	defer answer.Body.Close()
-	if answer.StatusCode != http.StatusBadRequest {
-		t.Fatalf("status %d, want 400", answer.StatusCode)
-	}
-	body, err := io.ReadAll(answer.Body)
+	req, err := http.NewRequest("GET", address, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(body), say.ErrSignIn) {
-		t.Errorf("the body lacks %q", say.ErrSignIn)
+	if login != nil {
+		req.AddCookie(login)
 	}
-	if !strings.Contains(string(body), `href="/login"`) {
-		t.Error("the body has no link to /login")
+	rec := httptest.NewRecorder()
+	if _, err := oidc.Finish(rec, req); err == nil {
+		t.Fatal("the sign-in was finished")
+	}
+	// The cookie of the sign-in is cleared all the same: the sign-in is
+	// dead.
+	c := cookieOf(rec, "sudr-login")
+	if c == nil {
+		t.Fatal("the sign-in clears no cookie")
+	}
+	if c.Value != "" || c.MaxAge >= 0 {
+		t.Errorf("the cookie of the sign-in is not cleared: %+v", c)
 	}
 }
 
@@ -513,7 +570,7 @@ func checkSignInRefused(t *testing.T, answer *http.Response) {
 // callback with the login cookie that belongs to it.
 func signIn(t *testing.T, client *http.Client, base string) (string, *http.Cookie) {
 	t.Helper()
-	return signInAt(t, client, base+"/login")
+	return signInAt(t, client, base+"/login/provider")
 }
 
 // signInAt walks the sign-in from the address of the login page and gives the
@@ -608,7 +665,7 @@ type provider struct {
 }
 
 // newProvider starts the fake provider behind a server.
-func newProvider(t *testing.T, clientID, secret, username string) *provider {
+func newProvider(t *testing.T, clientID, secret, username, name string) *provider {
 	t.Helper()
 	p := &provider{}
 	var handler atomic.Value
@@ -616,7 +673,7 @@ func newProvider(t *testing.T, clientID, secret, username string) *provider {
 		p.serve(handler.Load().(http.Handler), w, r)
 	}))
 	t.Cleanup(p.server.Close)
-	handler.Store(fakeidp.New(p.server.URL, clientID, secret, username))
+	handler.Store(fakeidp.New(p.server.URL, clientID, secret, username, name))
 	return p
 }
 
@@ -646,6 +703,10 @@ func (p *provider) serve(h http.Handler, w http.ResponseWriter, r *http.Request)
 }
 
 // app is the sign-in of the tests: the handler behind a server.
+//
+// The callback is the one of the web layer: the dance is finished, the
+// person gets a session and the browser goes on. What the web layer does
+// with the identity is not the business of this package.
 func newApp(t *testing.T, f *provider) (*httptest.Server, *OIDC) {
 	t.Helper()
 	oidc := &OIDC{
@@ -662,8 +723,20 @@ func newApp(t *testing.T, f *provider) (*httptest.Server, *OIDC) {
 	t.Cleanup(app.Close)
 	oidc.RedirectURL = app.URL + "/auth/callback"
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /login", oidc.Login)
-	mux.HandleFunc("GET /auth/callback", oidc.Callback)
+	mux.HandleFunc("GET /login/provider", func(w http.ResponseWriter, r *http.Request) {
+		if err := oidc.Start(w, r, false); err != nil {
+			http.Error(w, "the dance could not begin", http.StatusBadGateway)
+		}
+	})
+	mux.HandleFunc("GET /auth/callback", func(w http.ResponseWriter, r *http.Request) {
+		id, err := oidc.Finish(w, r)
+		if err != nil {
+			http.Error(w, "the sign-in could not be finished", http.StatusBadRequest)
+			return
+		}
+		oidc.Sessions.Issue(w, id.Provider)
+		http.Redirect(w, r, id.Next, http.StatusSeeOther)
+	})
 	handler.Store(mux)
 	return app, oidc
 }

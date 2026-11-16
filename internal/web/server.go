@@ -32,8 +32,12 @@ type Deps struct {
 	Hub *Hub
 	// Sessions sign the session cookie and check it.
 	Sessions auth.Sessions
-	// OIDC is the sign-in: the login, the callback and the logout.
+	// OIDC is the sign-in through the identity provider. Without one the
+	// accounts of the house have their own passwords (spec §3.2).
 	OIDC *auth.OIDC
+	// Lockout counts the wrong tries of the sign-in. Without one the
+	// server makes one.
+	Lockout *auth.Lockout
 	// Token is the secret every write has to carry (spec §8).
 	Token string
 	// StateDir is where the uploads and the transcripts live.
@@ -56,13 +60,16 @@ type Server struct {
 // New builds the server. The templates are embedded, so a parse error is a
 // bug in the binary and panics at the start.
 //
-// A server without a sign-in has no pages: the health check and the static
-// files answer, everything else is not there. The sign-in is built by the
-// program itself, so this is the case of a test that wants a server and
-// nothing else.
+// A server without a session key has no pages: the health check and the
+// static files answer, everything else is not there. The session key is made
+// by the program itself, so this is the case of a test that wants a server
+// and nothing else.
 func New(cfg config.Config, deps Deps) *Server {
 	if deps.Limits.Free == nil {
 		deps.Limits.Free = DefaultLimits().Free
+	}
+	if deps.Lockout == nil {
+		deps.Lockout = auth.NewLockout()
 	}
 	// The pages and the sign-in are behind the same sessions, unless the
 	// service says otherwise: the cookie that the sign-in writes has to be
@@ -99,10 +106,21 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /healthz", s.health)
 
-	if s.deps.OIDC != nil {
-		mux.HandleFunc("GET /login", s.deps.OIDC.Login)
-		mux.HandleFunc("GET /auth/callback", s.deps.OIDC.Callback)
-		mux.Handle("POST /logout", s.gate(http.HandlerFunc(s.deps.OIDC.Logout)))
+	// The sign-in needs a session key: without one there is nobody to
+	// sign in, and a server without a key is one that was not started
+	// properly.
+	if len(s.deps.Sessions.Key) > 0 {
+		// The sign-in is not behind the gate: the reader has no session
+		// yet.
+		mux.HandleFunc("GET /login", s.signInPage)
+		mux.HandleFunc("POST /signin", s.signInWithPassword)
+		mux.HandleFunc("POST /signin/first", s.signInFirst)
+		mux.HandleFunc("GET /login/provider", s.signInWithProvider)
+		mux.HandleFunc("GET /auth/callback", s.providerCallback)
+		// The link of the house's sign-in belongs to the account that is
+		// signed in, so it asks for a session.
+		mux.Handle("GET /profile/link", s.gate(http.HandlerFunc(s.startLink)))
+		mux.Handle("POST /logout", s.gate(http.HandlerFunc(s.signOut)))
 	}
 
 	mux.Handle("GET /{$}", s.gate(s.page("overview")))
@@ -126,10 +144,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 // session asks for a session before the pages.
 //
-// A server without a sign-in has no pages: the health check and the static
-// files answer, everything else is not there.
+// A server without a session key has no pages: the health check and the
+// static files answer, everything else is not there.
 func (s *Server) session(next http.Handler) http.Handler {
-	if s.deps.OIDC == nil {
+	if len(s.deps.Sessions.Key) == 0 {
 		return http.NotFoundHandler()
 	}
 	return s.deps.Sessions.Require(next)
@@ -241,17 +259,23 @@ func (s *Server) barData(key string, r *http.Request, person, sp string) pageDat
 // The transcript page brings its own view; the other pages bring the view of
 // the pieces the event stream swaps.
 func (s *Server) draw(w http.ResponseWriter, data pageData) {
+	s.drawTemplate(w, http.StatusOK, "layout.html", data)
+}
+
+// drawTemplate writes one template as the whole answer.
+func (s *Server) drawTemplate(w http.ResponseWriter, status int, name string, data any) {
 	buf := pageBuffers.Get().(*bytes.Buffer)
 	buf.Reset()
 	// The buffer goes back into the pool when the page is written, so that a
 	// page does not allocate one every time: the overview is about 15 KB, and
 	// the collector would run every few pages over them (spec §7).
 	defer pageBuffers.Put(buf)
-	if err := s.tpl.ExecuteTemplate(buf, "layout.html", data); err != nil {
+	if err := s.tpl.ExecuteTemplate(buf, name, data); err != nil {
 		http.Error(w, say.ErrPageFailed, http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	w.Write(buf.Bytes())
 }
 

@@ -27,6 +27,7 @@ import (
 func main() {
 	delay := flag.Duration("delay", 5*time.Second, "how long the engines wait before they answer")
 	user := flag.String("user", "alice", "the person who signs in")
+	name := flag.String("name", "", "the name of the person who signs in")
 	answer := flag.String("answer", "testdata/answer.json", "the answer the engines give")
 	flag.Parse()
 
@@ -44,7 +45,7 @@ func main() {
 	}
 
 	// The identity provider, and the WebDAV server of the archive.
-	go serve("127.0.0.1:18400", fakeidp.New("http://127.0.0.1:18400", "dev", "dev", *user))
+	go serve("127.0.0.1:18400", fakeidp.New("http://127.0.0.1:18400", "dev", "dev", *user, *name))
 	go serve("127.0.0.1:18500", davtest.New("dev", "dev"))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)

@@ -153,6 +153,18 @@ tr.hits td { padding-top:0; }
 .form textarea { resize:vertical; }
 .form .row { display:flex; gap:2px; margin-top:0.615rem; }
 
+/* the sign-in: the page of a person who is not signed in yet. It has no bar
+   and no token, because the token reaches the browser through the layout of
+   a page that has a session (spec §3.5). */
+body.gate { display:flex; align-items:center; justify-content:center; }
+main.gate { width:30rem; max-width:calc(100% - 2.462rem); padding:1.231rem; background:var(--mantle);
+  outline:1px solid var(--surface0); }
+main.gate h1 { font-size:1.077rem; color:var(--mauve); margin-bottom:1.231rem; }
+main.gate .msg { margin:0 0 1.231rem; color:var(--peach); }
+main.gate .form { margin:0; }
+main.gate .form .frow { grid-template-columns:1fr; }
+main.gate .form + .form { margin-top:2px; }
+
 /* one breakpoint: the queue becomes one column, the timestamp of a
    transcript goes above its text, and the clock is gone */
 @media (max-width: 760px) {

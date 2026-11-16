@@ -1,0 +1,411 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/nemesis398/sudr/internal/auth"
+	"github.com/nemesis398/sudr/internal/say"
+	"github.com/nemesis398/sudr/internal/store"
+)
+
+// signInView is what the sign-in page shows.
+type signInView struct {
+	// Title is the heading of the page.
+	Title string
+	// Next is the path to come back to after the sign-in.
+	Next string
+	// Provider says the house's sign-in is there.
+	Provider bool
+	// ProviderBtn is the words of the button that starts the dance.
+	ProviderBtn string
+	// First says the page makes the first account.
+	First bool
+	// Message says why the last try failed.
+	Message string
+	// User and Pass are the labels of the two fields.
+	User string
+	Pass string
+	// Submit is the words of the button that signs the person in.
+	Submit string
+}
+
+// signInPage answers the sign-in page: the two doors.
+//
+// An installation without a provider and without an account has nobody to
+// sign in as, so its page is the first-run page instead (spec §3.2).
+func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
+	v := s.signInView(r)
+	if !v.Provider && s.noAccount(r.Context()) {
+		v.Title = say.SignInFirst
+		v.Submit = say.SignInFirstSubmit
+		v.First = true
+	}
+	s.drawSignIn(w, http.StatusOK, v)
+}
+
+// signInView is what the sign-in page shows, before the first-run page is
+// thought about.
+func (s *Server) signInView(r *http.Request) signInView {
+	return signInView{
+		Title:       say.SignInTitle,
+		Next:        auth.ReturnPath(r.URL.Query().Get("next")),
+		Provider:    s.deps.OIDC != nil,
+		ProviderBtn: say.SignInProvider,
+		User:        say.SignInUser,
+		Pass:        say.SignInPassword,
+		Submit:      say.SignInSubmit,
+	}
+}
+
+// signInWithPassword signs a person in with the password of an account.
+//
+// A name that is no account, an account that is switched off and a wrong
+// password answer the same sentence and take the same time, so that the
+// answer tells nothing about which names are real (spec §3.2).
+func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignIn)
+		return
+	}
+	name := r.PostFormValue("username")
+	password := r.PostFormValue("password")
+	next := auth.ReturnPath(r.PostFormValue("next"))
+
+	username, ok := slug(name)
+	if !ok {
+		// The name cannot be the name of an account, so there is no
+		// account to find. The failure is counted all the same, so that
+		// the time of the answer says nothing.
+		s.deps.Lockout.Fail(name)
+		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
+		return
+	}
+
+	// The wait of the lockout is paid before the answer, so that the time
+	// of the answer says nothing about the name or the password.
+	if wait := s.deps.Lockout.Wait(username); wait > 0 {
+		time.Sleep(wait)
+	}
+
+	account, found, err := s.account(r.Context(), username)
+	if err != nil {
+		slog.Error("the account could not be read", "error", err)
+		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		return
+	}
+	if !found || account.IsDisabled || account.PasswordHash == "" {
+		// The work of a right password is done anyway, so that the answer
+		// takes as long as the answer of a wrong password.
+		auth.CheckPassword(dummyHash(), password)
+		s.deps.Lockout.Fail(username)
+		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
+		return
+	}
+	if !auth.CheckPassword(account.PasswordHash, password) {
+		s.deps.Lockout.Fail(username)
+		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
+		return
+	}
+
+	s.deps.Lockout.Clear(username)
+	s.deps.Sessions.Issue(w, account.Username)
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+// signInFirst makes the first account of an installation without a
+// provider.
+//
+// The account is made in one transaction that fails when an account is
+// already there, so that two people who find the page at the same time
+// cannot both become the first admin (spec §3.2).
+func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
+	if s.deps.OIDC != nil {
+		// With a provider the page is not offered: the provider's policy is
+		// the door, and the page would be a way around it.
+		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
+		return
+	}
+	if s.deps.Store == nil {
+		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignIn)
+		return
+	}
+	name := r.PostFormValue("username")
+	password := r.PostFormValue("password")
+	next := auth.ReturnPath(r.PostFormValue("next"))
+
+	username, ok := slug(name)
+	if !ok {
+		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignInName)
+		return
+	}
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		slog.Error("the hash of the password could not be made", "error", err)
+		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		return
+	}
+	account, err := s.deps.Store.MakeFirstAccount(r.Context(), store.Account{
+		Username:     username,
+		DisplayName:  username,
+		PasswordHash: hash,
+		IsAdmin:      true,
+	})
+	if err != nil {
+		if errors.Is(err, store.ErrAccountExists) {
+			s.signInRefused(w, r, http.StatusConflict, say.ErrAccountExists)
+			return
+		}
+		slog.Error("the first account could not be made", "error", err)
+		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		return
+	}
+
+	s.deps.Sessions.Issue(w, account.Username)
+	http.Redirect(w, r, next, http.StatusSeeOther)
+}
+
+// signInWithProvider sends the browser to the provider.
+func (s *Server) signInWithProvider(w http.ResponseWriter, r *http.Request) {
+	if s.deps.OIDC == nil {
+		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
+		return
+	}
+	if err := s.deps.OIDC.Start(w, r, false); err != nil {
+		slog.Error("the dance could not begin", "error", err)
+		s.signInRefused(w, r, http.StatusBadGateway, say.ErrSignIn)
+		return
+	}
+}
+
+// startLink sends the browser to the provider to link the account that is
+// signed in to the house's sign-in.
+func (s *Server) startLink(w http.ResponseWriter, r *http.Request) {
+	if s.deps.OIDC == nil {
+		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
+		return
+	}
+	if err := s.deps.OIDC.Start(w, r, true); err != nil {
+		slog.Error("the dance could not begin", "error", err)
+		s.signInRefused(w, r, http.StatusBadGateway, say.ErrSignIn)
+		return
+	}
+}
+
+// providerCallback ends the provider's dance.
+//
+// The account that carries the provider's name is found, and the person
+// signs in. An account that is not there is made, unless another account
+// holds the username the slug of the provider's name would give: that
+// account is not taken over (spec §3.1).
+func (s *Server) providerCallback(w http.ResponseWriter, r *http.Request) {
+	if s.deps.OIDC == nil || s.deps.Store == nil {
+		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
+		return
+	}
+	id, err := s.deps.OIDC.Finish(w, r)
+	if err != nil {
+		slog.Error("the sign-in could not be finished", "error", err)
+		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignIn)
+		return
+	}
+	if id.Link {
+		s.linkProvider(w, r, id)
+		return
+	}
+	s.signInAsProvider(w, r, id)
+}
+
+// signInAsProvider signs the person in with the account of the provider's
+// name, and makes the account when there is none.
+func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id auth.Identity) {
+	ctx := r.Context()
+	account, found, err := s.deps.Store.AccountByProvider(ctx, id.Provider)
+	if err != nil {
+		slog.Error("the account of the provider could not be read", "error", err)
+		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		return
+	}
+	if found {
+		if account.IsDisabled {
+			s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
+			return
+		}
+		s.deps.Sessions.Issue(w, account.Username)
+		http.Redirect(w, r, id.Next, http.StatusSeeOther)
+		return
+	}
+
+	username, ok := slug(id.Provider)
+	if !ok {
+		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignIn)
+		return
+	}
+	// The account of the username is not taken over: a provider that names
+	// itself like an account of the house does not get that account.
+	_, exists, err := s.account(ctx, username)
+	if err != nil {
+		slog.Error("the account could not be read", "error", err)
+		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		return
+	}
+	if exists {
+		s.signInRefused(w, r, http.StatusConflict, fmt.Sprintf(say.ErrSignInTaken, username))
+		return
+	}
+
+	display := id.Display
+	if display == "" {
+		display = username
+	}
+	account, err = s.deps.Store.MakeAccount(ctx, store.Account{
+		Username:     username,
+		DisplayName:  display,
+		ProviderName: id.Provider,
+	})
+	if err != nil {
+		if errors.Is(err, store.ErrAccountExists) {
+			// Somebody else made the account in the meantime.
+			s.signInRefused(w, r, http.StatusConflict, fmt.Sprintf(say.ErrSignInTaken, username))
+			return
+		}
+		slog.Error("the account could not be made", "error", err)
+		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		return
+	}
+
+	s.deps.Sessions.Issue(w, account.Username)
+	http.Redirect(w, r, id.Next, http.StatusSeeOther)
+}
+
+// linkProvider writes the provider's name onto the account that is signed
+// in.
+//
+// The link refuses when the provider's name already sits on another account:
+// two accounts are never merged, because a merge would take one person's
+// recordings into another's account (spec §3.3).
+//
+// The session is read here and not taken from the context: the callback is
+// not behind the gate, because a sign-in has no session yet, and the link
+// needs the one of the reader.
+func (s *Server) linkProvider(w http.ResponseWriter, r *http.Request, id auth.Identity) {
+	username, ok := s.deps.Sessions.Read(r)
+	if !ok {
+		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSession)
+		return
+	}
+	if s.deps.Store == nil {
+		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		return
+	}
+	// The account of the session has to be there: a session of an account
+	// that is gone may not link anything.
+	_, found, err := s.account(r.Context(), username)
+	if err != nil {
+		slog.Error("the account could not be read", "error", err)
+		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		return
+	}
+	if !found {
+		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSession)
+		return
+	}
+	err = s.deps.Store.SetProvider(r.Context(), username, id.Provider)
+	if err != nil {
+		if errors.Is(err, store.ErrAccountExists) {
+			s.signInRefused(w, r, http.StatusConflict, say.ErrProviderTaken)
+			return
+		}
+		slog.Error("the provider's name could not be written", "error", err)
+		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		return
+	}
+	http.Redirect(w, r, id.Next, http.StatusSeeOther)
+}
+
+// signOut ends the session and says so.
+func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
+	s.deps.Sessions.Clear(w)
+	answer(w, say.SignedOut)
+}
+
+// signInRefused answers the sign-in page with the reason why the sign-in
+// did not work.
+//
+// The page is the answer and not a sentence, so that the reader can try
+// again without losing the place they came from.
+func (s *Server) signInRefused(w http.ResponseWriter, r *http.Request, status int, message string) {
+	v := s.signInView(r)
+	v.Message = message
+	s.drawSignIn(w, status, v)
+}
+
+// drawSignIn draws the sign-in page.
+func (s *Server) drawSignIn(w http.ResponseWriter, status int, v signInView) {
+	s.drawTemplate(w, status, "signin.html", v)
+}
+
+// account is the account of a username, when there is one.
+//
+// A server without a store has no accounts, and that is not an error.
+func (s *Server) account(ctx context.Context, username string) (store.Account, bool, error) {
+	if s.deps.Store == nil {
+		return store.Account{}, false, nil
+	}
+	return s.deps.Store.Account(ctx, username)
+}
+
+// noAccount tells whether the household has no account at all.
+//
+// The sign-in page asks it, to know whether it offers the first-run page.
+func (s *Server) noAccount(ctx context.Context) bool {
+	if s.deps.Store == nil {
+		return false
+	}
+	n, err := s.deps.Store.CountAccounts(ctx)
+	if err != nil {
+		slog.Error("the accounts could not be counted", "error", err)
+		return false
+	}
+	return n == 0
+}
+
+// slug is the name of an account: the slug of what was typed.
+//
+// The name of an account is a slug, and the slug of what a person types is
+// that name, so that the account is found whatever the spelling was.
+func slug(name string) (string, bool) {
+	out, err := auth.Person(strings.TrimSpace(name))
+	if err != nil {
+		return "", false
+	}
+	return out, true
+}
+
+// dummyHash is the hash of a value nobody knows.
+//
+// The sign-in checks a password against it when there is no account, so that
+// the answer takes as long as the answer of a wrong password and the time
+// says nothing about which names are real (spec §3.2).
+func dummyHash() string {
+	hash, err := auth.DummyHash()
+	if err != nil {
+		// The random source is broken. The check is skipped, and the
+		// answer is the same either way: a name without an account is
+		// refused.
+		slog.Error("the hash of a throwaway value could not be made", "error", err)
+		return ""
+	}
+	return hash
+}

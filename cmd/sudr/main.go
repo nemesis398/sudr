@@ -40,12 +40,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	secret, err := readSecret(cfg.OIDC.ClientSecretFile)
-	if err != nil {
-		slog.Error("the client secret could not be read", "error", err)
-		os.Exit(1)
-	}
-
 	sessionKey, err := web.LoadOrCreateSecret(filepath.Join(cfg.StateDir, "session-key"), 32)
 	if err != nil {
 		slog.Error("the session key could not be read", "error", err)
@@ -59,12 +53,24 @@ func main() {
 	}
 
 	sessions := auth.Sessions{Key: sessionKey, Secure: cfg.Secure()}
-	oidc := &auth.OIDC{
-		Issuer:       cfg.OIDC.Issuer,
-		ClientID:     cfg.OIDC.ClientID,
-		ClientSecret: secret,
-		RedirectURL:  cfg.PublicURL + "/auth/callback",
-		Sessions:     sessions,
+
+	// The provider is optional: an installation without one has the
+	// accounts of the house and their own passwords, and no client secret
+	// to read (spec §3.2).
+	var oidc *auth.OIDC
+	if cfg.OIDC.Issuer != "" {
+		secret, err := readSecret(cfg.OIDC.ClientSecretFile)
+		if err != nil {
+			slog.Error("the client secret could not be read", "error", err)
+			os.Exit(1)
+		}
+		oidc = &auth.OIDC{
+			Issuer:       cfg.OIDC.Issuer,
+			ClientID:     cfg.OIDC.ClientID,
+			ClientSecret: secret,
+			RedirectURL:  cfg.PublicURL + "/auth/callback",
+			Sessions:     sessions,
+		}
 	}
 
 	// The store holds the recordings and their transcripts, the hub tells

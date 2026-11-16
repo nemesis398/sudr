@@ -19,18 +19,23 @@ import (
 )
 
 // New gives the provider for the issuer, with the client it knows and the
-// name of the person who signs in.
+// person who signs in.
+//
+// The person has a username, which is the identity, and a name, which is the
+// display name. A name that is empty is not sent, so that the provider of a
+// test can be one that sends no name claim.
 //
 // The provider answers the discovery document at
 // <issuer>/.well-known/openid-configuration, sends the browser from
 // <issuer>/authorize to the redirect it was given, exchanges a code at
 // <issuer>/token and names the person at <issuer>/userinfo.
-func New(issuer, clientID, clientSecret, username string) http.Handler {
+func New(issuer, clientID, clientSecret, username, name string) http.Handler {
 	f := &fake{
 		issuer:       strings.TrimSuffix(issuer, "/"),
 		clientID:     clientID,
 		clientSecret: clientSecret,
 		username:     username,
+		name:         name,
 		codes:        map[string]code{},
 		tokens:       map[string]bool{},
 	}
@@ -48,6 +53,7 @@ type fake struct {
 	clientID     string
 	clientSecret string
 	username     string
+	name         string
 
 	mu     sync.Mutex
 	codes  map[string]code
@@ -171,10 +177,14 @@ func (f *fake) userinfo(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown token", http.StatusUnauthorized)
 		return
 	}
-	writeJSON(w, map[string]any{
+	claims := map[string]any{
 		"sub":                f.username,
 		"preferred_username": f.username,
-	})
+	}
+	if f.name != "" {
+		claims["name"] = f.name
+	}
+	writeJSON(w, claims)
 }
 
 // writeJSON answers with a JSON document.

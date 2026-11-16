@@ -71,6 +71,12 @@ const (
 	makeAccountSQL = `INSERT INTO account (username, display_name, password_hash, provider_name, is_admin, is_disabled, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`
 
+	// makeFirstAccountSQL inserts the first account only when there is none.
+	// The check and the insert are one statement, so that they cannot
+	// happen in between.
+	makeFirstAccountSQL = `INSERT INTO account (username, display_name, password_hash, provider_name, is_admin, is_disabled, created_at)
+		SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM account)`
+
 	renameAccountSQL = `UPDATE account SET display_name = ? WHERE username = ?`
 
 	setPasswordSQL = `UPDATE account SET password_hash = ? WHERE username = ?`
@@ -83,7 +89,9 @@ const (
 
 	listAccountsSQL = `SELECT ` + accountColumns + ` FROM account ORDER BY username`
 
-	countOwnerSQL = `SELECT COUNT(*) FROM job WHERE owner = ?`
+	countAccountsSQL = `SELECT COUNT(*) FROM account`
+
+	countsByOwnerSQL = `SELECT owner, COUNT(*) FROM job GROUP BY owner`
 )
 
 // Account gives the account of a username, when there is one.
@@ -178,6 +186,41 @@ func (s *Store) MakeAccount(ctx context.Context, a Account) (Account, error) {
 	return a, nil
 }
 
+// MakeFirstAccount makes the first account, when there is none.
+//
+// The insert and the check are one statement, so that two people who find
+// the first-run page at the same time cannot both become the first admin:
+// the second one inserts nothing and is told that the account is already
+// there (spec §3.2).
+func (s *Store) MakeFirstAccount(ctx context.Context, a Account) (Account, error) {
+	provider := any(nil)
+	if a.ProviderName != "" {
+		provider = a.ProviderName
+	}
+	created := a.CreatedAt
+	if created.IsZero() {
+		created = s.now()
+	}
+	res, err := s.w.ExecContext(ctx, makeFirstAccountSQL,
+		a.Username, a.DisplayName, a.PasswordHash, provider, a.IsAdmin, a.IsDisabled, stamp(created))
+	if err != nil {
+		if isUniqueViolation(err) {
+			return Account{}, ErrAccountExists
+		}
+		return Account{}, fmt.Errorf("store: make the first account: %w", err)
+	}
+	// Nothing was inserted when an account was already there.
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return Account{}, fmt.Errorf("store: make the first account: %w", err)
+	}
+	if rows == 0 {
+		return Account{}, ErrAccountExists
+	}
+	a.CreatedAt = created
+	return a, nil
+}
+
 // RenameAccount gives the account a new display name.
 //
 // The username never changes: it is a path and a column, and changing it
@@ -247,13 +290,43 @@ func (s *Store) ListAccounts(ctx context.Context) ([]Account, error) {
 	return out, nil
 }
 
-// CountOwner counts the recordings of a person, for the household's list.
-func (s *Store) CountOwner(ctx context.Context, owner string) (int, error) {
+// CountAccounts counts the accounts of the household.
+//
+// The sign-in page asks whether there is an account at all, and a count says
+// that without bringing the rows of the household along.
+func (s *Store) CountAccounts(ctx context.Context) (int, error) {
 	var n int
-	if err := s.r.QueryRowContext(ctx, countOwnerSQL, owner).Scan(&n); err != nil {
-		return 0, fmt.Errorf("store: count the recordings of %s: %w", owner, err)
+	if err := s.r.QueryRowContext(ctx, countAccountsSQL).Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: count the accounts: %w", err)
 	}
 	return n, nil
+}
+
+// CountsByOwner counts the recordings of every person, for the household's
+// list.
+//
+// The people who have no recording are not in the map: the household is the
+// list of the accounts, and the count of the ones without a recording is
+// zero.
+func (s *Store) CountsByOwner(ctx context.Context) (map[string]int, error) {
+	rows, err := s.r.QueryContext(ctx, countsByOwnerSQL)
+	if err != nil {
+		return nil, fmt.Errorf("store: count the recordings: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var owner string
+		var n int
+		if err := rows.Scan(&owner, &n); err != nil {
+			return nil, fmt.Errorf("store: count the recordings: %w", err)
+		}
+		out[owner] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: count the recordings: %w", err)
+	}
+	return out, nil
 }
 
 // exec runs a write that changes one account.

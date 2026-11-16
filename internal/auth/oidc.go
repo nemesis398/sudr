@@ -15,8 +15,6 @@ import (
 	"sync"
 
 	"golang.org/x/oauth2"
-
-	"github.com/nemesis398/sudr/internal/say"
 )
 
 // loginCookieAge is how long the cookie of a sign-in lives. Ten minutes are
@@ -47,31 +45,56 @@ type OIDC struct {
 	Sessions Sessions
 }
 
-// Login sends the browser to the provider.
+// Identity is who the provider says the person is.
+//
+// The provider's name is the identity of the person: it is compared as it
+// is, and not folded, because it is the provider's name and not ours. The
+// display name is what the interface shows, and it is empty when the
+// provider sends no name.
+type Identity struct {
+	// Provider is the name the provider knows the person by.
+	Provider string
+	// Display is the name the provider gives the person.
+	Display string
+	// Link says the dance was for linking an account to the one that is
+	// signed in and not for signing a person in (spec §3.3).
+	Link bool
+	// Next is the path to come back to.
+	Next string
+}
+
+// Start sends the browser to the provider.
 //
 // The state of the sign-in, the PKCE verifier and the path to come back to
 // go into a cookie, because the browser comes back with only the state and
 // the code, and the verifier has to survive the round trip.
-func (o *OIDC) Login(w http.ResponseWriter, r *http.Request) {
+//
+// The link says whether the dance links an account to the one that is signed
+// in or signs a person in. It rides in the cookie of the sign-in, so that the
+// address the provider sends the browser back to does not have to change
+// (spec §3.3).
+//
+// The error is the one of a dance that cannot begin: the provider cannot be
+// reached, or there is no randomness for the state. Nothing is written when
+// it happens, and the caller turns it into a sentence.
+func (o *OIDC) Start(w http.ResponseWriter, r *http.Request, link bool) error {
 	ep, err := o.discover(r.Context())
 	if err != nil {
-		signInFailed(w)
-		return
+		return err
 	}
 	state, err := randomString()
 	if err != nil {
-		signInFailed(w)
-		return
+		return err
 	}
 	verifier := oauth2.GenerateVerifier()
 	payload, err := json.Marshal(login{
 		State:    state,
 		Verifier: verifier,
-		Next:     returnPath(r.URL.Query().Get("next")),
+		Next:     ReturnPath(r.URL.Query().Get("next")),
+		Link:     link,
 	})
 	if err != nil {
-		signInFailed(w)
-		return
+		return err
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     o.loginCookieName(),
@@ -84,82 +107,59 @@ func (o *OIDC) Login(w http.ResponseWriter, r *http.Request) {
 	})
 	cfg := o.config(ep)
 	http.Redirect(w, r, cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier)), http.StatusFound)
+	return nil
 }
 
-// Callback takes the code of the provider and gives the person a session.
+// Finish ends the dance and says who the provider says the person is.
 //
-// Every way the sign-in can go wrong answers the same sentence and a link to
-// the sign-in: the reader learns that the sign-in did not work and not how
-// it was broken.
-func (o *OIDC) Callback(w http.ResponseWriter, r *http.Request) {
+// The cookie of the sign-in is used once and cleared, whatever the answer is:
+// a sign-in that failed is dead, and a second try starts a new one.
+//
+// Every way the dance can go wrong is an error, and the caller turns it into
+// a sentence. The reader learns that the sign-in did not work and not how it
+// was broken.
+func (o *OIDC) Finish(w http.ResponseWriter, r *http.Request) (Identity, error) {
+	defer o.clearLoginCookie(w)
 	c, err := r.Cookie(o.loginCookieName())
 	if err != nil {
-		signInFailed(w)
-		return
+		return Identity{}, errors.New("auth: the sign-in has no cookie")
 	}
 	payload, ok := unsign(o.Sessions.Key, c.Value)
 	if !ok {
-		signInFailed(w)
-		return
+		return Identity{}, errors.New("auth: the cookie of the sign-in is not ours")
 	}
 	var l login
 	if err := json.Unmarshal(payload, &l); err != nil {
-		signInFailed(w)
-		return
+		return Identity{}, errors.New("auth: the cookie of the sign-in cannot be read")
 	}
 	query := r.URL.Query()
 	if subtle.ConstantTimeCompare([]byte(query.Get("state")), []byte(l.State)) != 1 {
-		signInFailed(w)
-		return
+		return Identity{}, errors.New("auth: the state of the sign-in is another one")
 	}
 	code := query.Get("code")
 	if code == "" {
-		signInFailed(w)
-		return
+		return Identity{}, errors.New("auth: the provider sent no code")
 	}
 	ep, err := o.discover(r.Context())
 	if err != nil {
-		signInFailed(w)
-		return
+		return Identity{}, err
 	}
 	ctx := o.context(r.Context())
 	cfg := o.config(ep)
 	token, err := cfg.Exchange(ctx, code, oauth2.VerifierOption(l.Verifier))
 	if err != nil {
-		signInFailed(w)
-		return
+		return Identity{}, err
 	}
-	username, err := o.userinfo(ctx, cfg, token, ep.userinfoURL)
+	provider, display, err := o.userinfo(ctx, cfg, token, ep.userinfoURL)
 	if err != nil {
-		signInFailed(w)
-		return
+		return Identity{}, err
 	}
-	person, err := Person(username)
-	if err != nil {
-		signInFailed(w)
-		return
-	}
-	o.Sessions.Issue(w, person)
-	o.clearLoginCookie(w)
-	http.Redirect(w, r, returnPath(l.Next), http.StatusSeeOther)
-}
-
-// Logout clears the session and tells the reader to sign in again.
-func (o *OIDC) Logout(w http.ResponseWriter, r *http.Request) {
-	o.Sessions.Clear(w)
-	answerWith(w, http.StatusOK, say.SignedOut)
-}
-
-// signInFailed tells the reader that the sign-in could not be finished.
-func signInFailed(w http.ResponseWriter) {
-	answerWith(w, http.StatusBadRequest, say.ErrSignIn)
-}
-
-// answerWith answers with a sentence and a link to the sign-in.
-func answerWith(w http.ResponseWriter, status int, sentence string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	fmt.Fprintf(w, "<!doctype html>\n<p>%s</p>\n<p><a href=\"/login\">%s</a></p>\n", sentence, say.SignInAgain)
+	return Identity{
+		Provider: provider,
+		Display:  display,
+		Link:     l.Link,
+		Next:     ReturnPath(l.Next),
+	}, nil
 }
 
 // clearLoginCookie ends the cookie of the sign-in. It is used once.
@@ -199,30 +199,36 @@ func (o *OIDC) config(ep endpoints) *oauth2.Config {
 	}
 }
 
-// userinfo asks the provider who the token belongs to and gives the name.
-func (o *OIDC) userinfo(ctx context.Context, cfg *oauth2.Config, token *oauth2.Token, endpoint string) (string, error) {
+// userinfo asks the provider who the token belongs to and gives the name and
+// the display name.
+//
+// The name is the identity of the person, the display name is what the
+// interface shows. A provider that sends no name claim sends no display name
+// either (spec §3.1).
+func (o *OIDC) userinfo(ctx context.Context, cfg *oauth2.Config, token *oauth2.Token, endpoint string) (string, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	resp, err := cfg.Client(ctx, token).Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("the userinfo answered %d", resp.StatusCode)
+		return "", "", fmt.Errorf("the userinfo answered %d", resp.StatusCode)
 	}
 	var claims struct {
 		PreferredUsername string `json:"preferred_username"`
+		Name              string `json:"name"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&claims); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if claims.PreferredUsername == "" {
-		return "", errors.New("the userinfo names no user")
+		return "", "", errors.New("the userinfo names no user")
 	}
-	return claims.PreferredUsername, nil
+	return claims.PreferredUsername, claims.Name, nil
 }
 
 // context gives the request the client of the provider, so that the exchange
@@ -311,17 +317,19 @@ type discovery struct {
 }
 
 // login is what the cookie of a sign-in holds: the state of the sign-in, the
-// PKCE verifier and the path to come back to.
+// PKCE verifier, the path to come back to and whether the dance links an
+// account or signs a person in.
 type login struct {
 	State    string `json:"state"`
 	Verifier string `json:"verifier"`
 	Next     string `json:"next"`
+	Link     bool   `json:"link"`
 }
 
-// returnPath is the path to come back to after the sign-in. Only a path of
+// ReturnPath is the path to come back to after the sign-in. Only a path of
 // the site is kept: a path that starts with // would send the browser to
 // another site, and a backslash is a slash in a browser, so it would too.
-func returnPath(next string) string {
+func ReturnPath(next string) string {
 	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
 		return "/"
 	}

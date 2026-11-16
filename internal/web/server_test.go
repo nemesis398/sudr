@@ -12,6 +12,7 @@ import (
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/auth/fakeidp"
 	"github.com/nemesis398/sudr/internal/config"
+	"github.com/nemesis398/sudr/internal/store"
 )
 
 // serverWithProvider is a server whose sign-in a provider answers.
@@ -22,9 +23,15 @@ func serverWithProvider(t *testing.T) *Server {
 		handler.Load().(http.Handler).ServeHTTP(w, r)
 	}))
 	issuer := "http://" + fake.Listener.Addr().String()
-	handler.Store(fakeidp.New(issuer, "dev", "dev-secret", "alice"))
+	handler.Store(fakeidp.New(issuer, "dev", "dev-secret", "alice", "Alice Example"))
 	fake.Start()
 	t.Cleanup(fake.Close)
+
+	st, err := store.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
 
 	return New(config.Config{
 		Listen:    "192.0.2.10:8090",
@@ -32,6 +39,7 @@ func serverWithProvider(t *testing.T) *Server {
 		StateDir:  "/var/lib/sudr",
 		Instances: []string{"http://127.0.0.1:8081"},
 	}, Deps{
+		Store: st,
 		Token: testToken,
 		OIDC: &auth.OIDC{
 			Issuer:       issuer,
@@ -59,9 +67,9 @@ func serverWithoutDeps(t *testing.T) http.Handler {
 	return asPerson(Guard(staticFirst(mux), testHost, testOrigin, testToken), "alice")
 }
 
-// A server without a sign-in has no pages: the health check answers, the
+// A server without a session key has no pages: the health check answers, the
 // rest is not there.
-func TestServerWithoutASignIn(t *testing.T) {
+func TestServerWithoutASession(t *testing.T) {
 	h := New(config.Config{
 		Listen:    "192.0.2.10:8090",
 		PublicURL: "https://transcribe.example.com",
@@ -104,6 +112,16 @@ func TestServerRoutes(t *testing.T) {
 
 	t.Run("the sign-in without a session", func(t *testing.T) {
 		rec := do(h, "GET", "/login", testHost, nil)
+		if rec.Code != http.StatusOK {
+			t.Errorf("status %d, want 200", rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), "/login/provider") {
+			t.Errorf("the page lacks the door of the provider: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("the provider's dance", func(t *testing.T) {
+		rec := do(h, "GET", "/login/provider", testHost, nil)
 		if rec.Code != http.StatusFound {
 			t.Errorf("status %d, want 302", rec.Code)
 		}

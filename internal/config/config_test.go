@@ -113,6 +113,27 @@ func TestLoadResolvesTheClientSecretFile(t *testing.T) {
 	}
 }
 
+// The provider is optional: an installation without one has the accounts of
+// the house and their own passwords (spec §3.2).
+func TestLoadWithoutAProvider(t *testing.T) {
+	body := `{
+		"listen": "127.0.0.1:8090",
+		"public_url": "http://127.0.0.1:8090",
+		"state_dir": "/var/lib/sudr",
+		"instances": ["http://127.0.0.1:8081"]
+	}`
+	cfg, err := Load(writeConfig(t, body))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.OIDC.Issuer != "" {
+		t.Errorf("Issuer = %q, want none", cfg.OIDC.Issuer)
+	}
+	if cfg.OIDC.ClientSecretFile != "" {
+		t.Errorf("ClientSecretFile = %q, want none", cfg.OIDC.ClientSecretFile)
+	}
+}
+
 // The production configuration is the one of the container.
 func TestLoadProduction(t *testing.T) {
 	body := `{
@@ -168,6 +189,7 @@ func TestLoadRefuses(t *testing.T) {
 		{"an instance that is not on the loopback", map[string]any{"instances": []string{"https://evil.example"}}, "instances"},
 		{"an instance with a path", map[string]any{"instances": []string{"http://127.0.0.1:8081/inference"}}, "instances"},
 		{"an empty oidc field", map[string]any{"oidc.issuer": ""}, "oidc"},
+		{"a provider without an issuer", map[string]any{"oidc.issuer": "", "oidc.client_id": ""}, "oidc"},
 		{"a plain http issuer that is not the loopback", map[string]any{"oidc.issuer": "http://auth.example"}, "oidc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

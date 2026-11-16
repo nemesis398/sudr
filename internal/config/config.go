@@ -179,13 +179,23 @@ func (c Config) checkInstances() error {
 	return nil
 }
 
-// checkOIDC refuses a sign-in that is not one. The provider has to be there
-// with all three of its fields, and it has to speak TLS unless it is the
-// loopback, which is the fake provider of the development.
+// checkOIDC refuses a sign-in that is not one.
+//
+// The provider is optional: an installation without one has the accounts of
+// the house and their own passwords (spec §3.2). A provider that is named
+// has to be complete, and it has to speak TLS unless it is the loopback,
+// which is the fake provider of the development.
 func (c Config) checkOIDC() error {
+	if c.OIDC.Issuer == "" {
+		// Without an issuer there is no provider, and then the other
+		// fields must be empty too: a half-written configuration is not
+		// one without a provider.
+		if c.OIDC.ClientID != "" || c.OIDC.ClientSecretFile != "" {
+			return errors.New("oidc.issuer: it is empty, but the provider is named")
+		}
+		return nil
+	}
 	switch {
-	case c.OIDC.Issuer == "":
-		return errors.New("oidc.issuer: it is empty")
 	case c.OIDC.ClientID == "":
 		return errors.New("oidc.client_id: it is empty")
 	case c.OIDC.ClientSecretFile == "":
