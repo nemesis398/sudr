@@ -142,6 +142,58 @@ func (s *Store) JobsOf(ctx context.Context, owner string) ([]Job, error) {
 	return out, nil
 }
 
+// CountsByState counts the recordings of every state, for the panel of the
+// admin.
+//
+// The states that have no recording are not in the map: the panel says zero
+// for them.
+func (s *Store) CountsByState(ctx context.Context) (map[string]int, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT state, COUNT(*) FROM job GROUP BY state`)
+	if err != nil {
+		return nil, fmt.Errorf("store: count the recordings: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var state string
+		var n int
+		if err := rows.Scan(&state, &n); err != nil {
+			return nil, fmt.Errorf("store: count the recordings: %w", err)
+		}
+		out[state] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: count the recordings: %w", err)
+	}
+	return out, nil
+}
+
+// Running gives the recordings that are in the running state, the oldest
+// first.
+//
+// A recording that is running and that no worker holds is a job that hung:
+// the worker died and the recording waits for a person (spec §5.2).
+func (s *Store) Running(ctx context.Context) ([]Job, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.state = ? ORDER BY j.id`, StateRunning)
+	if err != nil {
+		return nil, fmt.Errorf("store: the running recordings: %w", err)
+	}
+	defer rows.Close()
+	reader := newJobReader()
+	out := []Job{}
+	for rows.Next() {
+		j, err := reader.scan(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: the running recordings: %w", err)
+		}
+		out = append(out, j)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: the running recordings: %w", err)
+	}
+	return out, nil
+}
+
 // Queue is the waiting list of one person: the recording at the engine
 // first, then the ones in line, in their order (spec §5.2).
 func (s *Store) Queue(ctx context.Context, owner string) ([]Job, error) {

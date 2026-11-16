@@ -68,6 +68,19 @@ func (m *Mover) RetryPending(ctx context.Context) {
 	}
 }
 
+// RetryOne tries again the recording of one job that waits for its archive.
+//
+// It is what the panel of the admin does when a person asks for it. The
+// retry loop of the service tries them all again every 15 minutes, but a
+// person who waits does not wait for the clock.
+func (m *Mover) RetryOne(ctx context.Context, id int64) error {
+	j, err := m.Store.Job(ctx, id)
+	if err != nil {
+		return fmt.Errorf("archive: the recording %d could not be read: %w", id, err)
+	}
+	return m.move(ctx, j)
+}
+
 // DropPending takes the recordings of a person that wait for an archive off
 // the server. It is what happens when the person takes their archive away
 // (spec §5.5). The number of recordings that were waiting is given back.

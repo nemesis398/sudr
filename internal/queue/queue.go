@@ -291,6 +291,21 @@ func (q *Queue) Cancel(ctx context.Context, owner string, id int64) error {
 	}
 }
 
+// AtEngine gives the recordings that are at the engine, by their number.
+//
+// The panel of the admin asks it, so that it can tell a recording that is
+// being worked on from one whose worker died: the first is in the map, the
+// second is only in the database (spec §5.2).
+func (q *Queue) AtEngine() map[int64]bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := make(map[int64]bool, len(q.running))
+	for id := range q.running {
+		out[id] = true
+	}
+	return out
+}
+
 // cancelRunning tells the worker of a recording that the person wants it to
 // stop. It does nothing when the worker has not taken the recording yet.
 func (q *Queue) cancelRunning(id int64) {

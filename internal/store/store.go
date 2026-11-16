@@ -110,6 +110,7 @@ type Store struct {
 	listings  *sql.Stmt
 	segments  *sql.Stmt
 	names     *sql.Stmt
+	account   *sql.Stmt
 	// stmts are the prepared statements, so that Close closes every one of
 	// them without naming them a second time.
 	stmts []*sql.Stmt
@@ -172,6 +173,7 @@ func (s *Store) prepare() error {
 		{"the list of a person", listSQL, &s.listings},
 		{"the segments of a search", segmentsSQL, &s.segments},
 		{"the names of a search", namesSQL, &s.names},
+		{"the account of a person", accountSQL, &s.account},
 	} {
 		stmt, err := s.r.Prepare(p.query)
 		if err != nil {

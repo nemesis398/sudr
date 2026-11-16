@@ -100,7 +100,7 @@ const (
 // error: a person who has not been here has no account.
 func (s *Store) Account(ctx context.Context, username string) (Account, bool, error) {
 	var a Account
-	a, err := s.scanAccount(s.r.QueryRowContext(ctx, accountSQL, username))
+	a, err := s.scanAccount(s.account.QueryRowContext(ctx, username))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, false, nil
 	}
@@ -286,6 +286,33 @@ func (s *Store) ListAccounts(ctx context.Context) ([]Account, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: list the accounts: %w", err)
+	}
+	return out, nil
+}
+
+// CountsByOwner counts the recordings of every person, for the panel of the
+// admin.
+//
+// The people who have no recording are not in the map: the household is the
+// list of the accounts, and the count of the ones without a recording is
+// zero.
+func (s *Store) CountsByOwner(ctx context.Context) (map[string]int, error) {
+	rows, err := s.r.QueryContext(ctx, countsByOwnerSQL)
+	if err != nil {
+		return nil, fmt.Errorf("store: count the recordings: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var owner string
+		var n int
+		if err := rows.Scan(&owner, &n); err != nil {
+			return nil, fmt.Errorf("store: count the recordings: %w", err)
+		}
+		out[owner] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: count the recordings: %w", err)
 	}
 	return out, nil
 }

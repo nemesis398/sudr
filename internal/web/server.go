@@ -57,6 +57,11 @@ type Server struct {
 	// test can put a person into the context itself (auth.WithPerson) and
 	// use the same routes.
 	gate func(http.Handler) http.Handler
+	// mu guards the answers of the last check of the engines.
+	mu sync.Mutex
+	// engines are the answers of the last check, so that the page shows
+	// them after the button was pressed.
+	engines []engineRow
 }
 
 // New builds the server. The templates are embedded, so a parse error is a
@@ -151,6 +156,15 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.Handle("POST /profile/delete", s.gate(http.HandlerFunc(s.profileDelete)))
 	mux.Handle("POST /profile/archive", s.gate(http.HandlerFunc(s.saveArchive)))
 	mux.Handle("POST /profile/archive/remove", s.gate(http.HandlerFunc(s.removeArchive)))
+
+	// The panel of the admin is for the admins, and a person who is not one
+	// gets a refusal and not a page (spec §6).
+	mux.Handle("GET /admin", s.gate(s.admin(s.page("admin"))))
+	mux.Handle("POST /admin/account", s.gate(s.admin(http.HandlerFunc(s.adminAccount))))
+	mux.Handle("POST /admin/account/password", s.gate(s.admin(http.HandlerFunc(s.adminPassword))))
+	mux.Handle("POST /admin/account/{username}/{action}", s.gate(s.admin(http.HandlerFunc(s.adminChange))))
+	mux.Handle("POST /admin/housekeeping", s.gate(s.admin(http.HandlerFunc(s.housekeeping))))
+	mux.Handle("POST /admin/engines", s.gate(s.admin(http.HandlerFunc(s.checkEngines))))
 }
 
 // session asks for a session before the pages.
@@ -228,6 +242,8 @@ func (s *Server) page(key string) http.HandlerFunc {
 			v.Vocabulary = s.vocabularyOf(person)
 		case "profile":
 			v.Profile = s.profileOf(r.Context(), person)
+		case "admin":
+			v.Admin = s.adminOf(r.Context())
 		}
 		data := s.barData(key, r, person)
 		data.View = v

@@ -70,6 +70,7 @@ type view struct {
 	// them empty.
 	Vocabulary vocabularyView
 	Profile    profileView
+	Admin      adminView
 }
 
 // queueRow is one recording of the queue.
