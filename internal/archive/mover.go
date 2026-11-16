@@ -157,8 +157,11 @@ func (m *Mover) move(ctx context.Context, j store.Job) error {
 	// The write has been said to have worked, so the local copy may go.
 	if err := os.Remove(j.UploadPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		// The recording is in the archive, so it is not written there a
-		// second time. The local copy stays, and that is worth knowing.
+		// second time. The local copy stays, and the database says so: the
+		// recording is still on the server.
 		slog.Error("the recording could not be removed", "job", j.ID, "error", err)
+		m.setAudio(ctx, j.ID, store.AudioKept, where, "")
+		return nil
 	}
 	m.setAudio(ctx, j.ID, store.AudioArchived, where, "")
 	return nil

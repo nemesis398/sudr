@@ -246,6 +246,42 @@ func TestMoverKeepsOnFailure(t *testing.T) {
 	}
 }
 
+// TestMoverKeepsWhenTheLocalCopyStays checks that a recording whose archive
+// write worked but whose local copy could not be removed is not marked as
+// archived: it is still on the server, and the database says so.
+func TestMoverKeepsWhenTheLocalCopyStays(t *testing.T) {
+	m := newMover(t)
+	files := mediatest.Files(t)
+	path := upload(t, files, "interview.m4a")
+	j := finished(t, m.store, "carol", "interview.m4a", path)
+	m.archive(t, "carol")
+
+	// The directory of the recording cannot be written to any more, so the
+	// local copy stays. The permission is given back before the directory of
+	// the test is removed.
+	dir := filepath.Dir(path)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+
+	m.mover.AfterDone(context.Background(), j)
+
+	got, err := m.store.Job(context.Background(), j.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AudioState != store.AudioKept {
+		t.Errorf("audio state = %q, want %q", got.AudioState, store.AudioKept)
+	}
+	if gone(path) {
+		t.Error("the recording is gone")
+	}
+	if held := m.dav.Files(); len(held) != 1 {
+		t.Errorf("the archive holds %v, want the recording", held)
+	}
+}
+
 // TestMoverSkipsFailedJobs checks that the recording of a job that failed
 // stays on the server: a failed job has no transcript to stand in for it.
 func TestMoverSkipsFailedJobs(t *testing.T) {
