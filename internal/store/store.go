@@ -111,6 +111,9 @@ type Store struct {
 	listHouse *sql.Stmt
 	segments  *sql.Stmt
 	names     *sql.Stmt
+	// stmts are the prepared statements, so that Close closes every one of
+	// them without naming them a second time.
+	stmts []*sql.Stmt
 }
 
 // The rule of what a person may see: the viewer's own recordings in the
@@ -180,6 +183,7 @@ func (s *Store) prepare() error {
 			return fmt.Errorf("store: prepare %s: %w", p.name, err)
 		}
 		*p.dest = stmt
+		s.stmts = append(s.stmts, stmt)
 	}
 	return nil
 }
@@ -276,10 +280,8 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 func (s *Store) Close() error {
 	// The statements are closed first: they hold the connections of the
 	// read pool.
-	for _, stmt := range []*sql.Stmt{s.queue, s.attention, s.listOwn, s.listHouse, s.segments, s.names} {
-		if stmt != nil {
-			stmt.Close()
-		}
+	for _, stmt := range s.stmts {
+		stmt.Close()
 	}
 	if err := s.r.Close(); err != nil {
 		s.w.Close()
