@@ -20,13 +20,12 @@ import (
 type Hub struct {
 	mu     sync.Mutex
 	subs   map[*subscriber]struct{}
-	render func(viewer, space, page, q string) map[string]string
+	render func(viewer, page, q string) map[string]string
 }
 
 // subscriber is one open page.
 type subscriber struct {
 	viewer string
-	space  string
 	page   string
 	// q is what the reader searched for. The list of the transcripts page
 	// is the hits of the search, and the hits depend on the query.
@@ -46,7 +45,7 @@ func NewHub() *Hub {
 }
 
 // SetRender sets the function that draws the pieces of a page.
-func (h *Hub) SetRender(f func(viewer, space, page, q string) map[string]string) {
+func (h *Hub) SetRender(f func(viewer, page, q string) map[string]string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.render = f
@@ -69,10 +68,9 @@ func (h *Hub) Notify() {
 
 // Subscribe gives the pieces of a page as they change. The channel is
 // closed when ctx ends.
-func (h *Hub) Subscribe(ctx context.Context, viewer, space, page, q string) <-chan map[string]string {
+func (h *Hub) Subscribe(ctx context.Context, viewer, page, q string) <-chan map[string]string {
 	sub := &subscriber{
 		viewer: viewer,
-		space:  space,
 		page:   page,
 		q:      q,
 		wake:   make(chan struct{}, 1),
@@ -88,7 +86,7 @@ func (h *Hub) Subscribe(ctx context.Context, viewer, space, page, q string) <-ch
 }
 
 // serve is the goroutine of one subscriber.
-func (h *Hub) serve(ctx context.Context, sub *subscriber, render func(string, string, string, string) map[string]string) {
+func (h *Hub) serve(ctx context.Context, sub *subscriber, render func(string, string, string) map[string]string) {
 	defer close(sub.out)
 	defer func() {
 		h.mu.Lock()
@@ -100,7 +98,7 @@ func (h *Hub) serve(ctx context.Context, sub *subscriber, render func(string, st
 	first := true
 	for {
 		if render != nil {
-			changed := changed(sent, render(sub.viewer, sub.space, sub.page, sub.q), first)
+			changed := changed(sent, render(sub.viewer, sub.page, sub.q), first)
 			if len(changed) > 0 {
 				select {
 				case sub.out <- changed:
@@ -158,10 +156,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 
 	person := auth.FromContext(r.Context())
-	sp := space(r)
 	page := r.URL.Query().Get("page")
 	q := r.URL.Query().Get("q")
-	for pieces := range s.deps.Hub.Subscribe(r.Context(), person, sp, page, q) {
+	for pieces := range s.deps.Hub.Subscribe(r.Context(), person, page, q) {
 		for _, name := range piecesOf(page) {
 			html, ok := pieces[name]
 			if !ok {

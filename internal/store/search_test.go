@@ -31,7 +31,7 @@ func TestSearchFolds(t *testing.T) {
 	transcribed(t, s, "alice", "interview", Segment{Start: 0, Text: " Der Müller kam."})
 
 	// The tokenizer folds the umlaut away, so "Muller" finds "Müller".
-	hits, err := s.Search(ctx, "alice", false, "Muller")
+	hits, err := s.Search(ctx, "alice", "Muller")
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestSearchOddInput(t *testing.T) {
 	// What a person types is never FTS5 syntax, so nothing of this answers
 	// with an error.
 	for _, q := range []string{`"`, "*", "-x", "NEAR(a b)", "a OR", ")"} {
-		if _, err := s.Search(ctx, "alice", false, q); err != nil {
+		if _, err := s.Search(ctx, "alice", q); err != nil {
 			t.Errorf("search %q: %v", q, err)
 		}
 	}
@@ -69,17 +69,8 @@ func TestSearchScope(t *testing.T) {
 	}
 	transcribed(t, s, "a", "private", Segment{Start: 0, Text: " Ein Wort."})
 
-	// The own view of b holds nothing of a.
-	hits, err := s.Search(ctx, "b", false, "Wort")
-	if err != nil {
-		t.Fatalf("search: %v", err)
-	}
-	if len(hits) != 0 {
-		t.Errorf("hits = %d, want 0", len(hits))
-	}
-
-	// The household view of b holds the shared one, and not the private one.
-	hits, err = s.Search(ctx, "b", true, "Wort")
+	// The view of b holds the shared one of a, and not the private one.
+	hits, err := s.Search(ctx, "b", "Wort")
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -97,7 +88,7 @@ func TestSearchByName(t *testing.T) {
 	j := transcribed(t, s, "alice", "Elternabend.m4a", Segment{Start: 0, Text: " Guten Tag."})
 
 	// The name of the recording is searched too.
-	hits, err := s.Search(ctx, "alice", false, "elternabend")
+	hits, err := s.Search(ctx, "alice", "elternabend")
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -133,7 +124,7 @@ func TestSearchNameEscapes(t *testing.T) {
 		{`\`, third.ID},
 		{"axb", second.ID},
 	} {
-		hits, err := s.Search(ctx, "alice", false, c.query)
+		hits, err := s.Search(ctx, "alice", c.query)
 		if err != nil {
 			t.Fatalf("search %q: %v", c.query, err)
 		}
@@ -151,7 +142,7 @@ func TestSearchSkipsGoneRecording(t *testing.T) {
 	ctx := context.Background()
 	j := transcribed(t, s, "alice", "interview", Segment{Start: 0, Text: " Ein Wort."})
 
-	segs, err := s.searchSegments(ctx, "alice", false, FTSQuery("Wort"))
+	segs, err := s.searchSegments(ctx, "alice", FTSQuery("Wort"))
 	if err != nil {
 		t.Fatalf("search the segments: %v", err)
 	}
@@ -184,7 +175,7 @@ func TestSearchLines(t *testing.T) {
 		Segment{Start: 7, Text: " funf Wort"},
 	)
 
-	hits, err := s.Search(ctx, "alice", false, "Wort")
+	hits, err := s.Search(ctx, "alice", "Wort")
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -211,7 +202,7 @@ func TestSearchLines(t *testing.T) {
 
 	// The newest hit comes first.
 	newer := transcribed(t, s, "alice", "neu", Segment{Start: 0, Text: " ein Wort"})
-	hits, err = s.Search(ctx, "alice", false, "Wort")
+	hits, err = s.Search(ctx, "alice", "Wort")
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}

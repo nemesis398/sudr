@@ -107,8 +107,7 @@ type Store struct {
 	// parser of SQLite (spec §7).
 	queue     *sql.Stmt
 	attention *sql.Stmt
-	listOwn   *sql.Stmt
-	listHouse *sql.Stmt
+	listings  *sql.Stmt
 	segments  *sql.Stmt
 	names     *sql.Stmt
 	// stmts are the prepared statements, so that Close closes every one of
@@ -117,22 +116,19 @@ type Store struct {
 }
 
 // The rule of what a person may see: the viewer's own recordings in the
-// given states, and in the household view the ones that others shared and
-// that are done.
+// given states, and the ones that others shared and that are done.
 //
 // It is written once, so that the lists and the searches cannot drift apart
 // and show one person's recording to another (spec §5.4). The states are
 // bound, so that one statement serves the last transcripts of the overview,
 // the transcripts of the transcripts page and the searches.
+//
+// There is one view now: the reader's own and the shared ones (spec §5).
 const (
 	scopeOwn    = `(j.owner = ? AND j.state IN (?,?,?))`
 	scopeShared = `(j.shared = 1 AND j.state = ?)`
-	// scopeHouse is the household view of a list.
-	scopeHouse = `(` + scopeOwn + ` OR ` + scopeShared + `)`
-	// scopeSearch is the view of a search, which takes the household as a
-	// number: the index drives the search, so the rule does not cost the
-	// index of the owner.
-	scopeSearch = `(` + scopeOwn + ` OR (? AND ` + scopeShared + `))`
+	// scopeAll is the view of a list and of a search.
+	scopeAll = `(` + scopeOwn + ` OR ` + scopeShared + `)`
 )
 
 // The SQL of the reads that the pages do.
@@ -145,21 +141,17 @@ const (
 
 	attentionSQL = `SELECT COUNT(*), MIN(id) FROM job WHERE owner = ? AND (state = ? OR audio_state = ?)`
 
-	listOwnSQL = `SELECT ` + jobColumns + `, t.language, t.duration, t.words
+	listSQL = `SELECT ` + jobColumns + `, t.language, t.duration, t.words
 		FROM job j LEFT JOIN transcript t ON t.job_id = j.id
-		WHERE ` + scopeOwn + ` ORDER BY j.finished_at DESC, j.id DESC LIMIT ?`
-
-	listHouseSQL = `SELECT ` + jobColumns + `, t.language, t.duration, t.words
-		FROM job j LEFT JOIN transcript t ON t.job_id = j.id
-		WHERE ` + scopeHouse + ` ORDER BY j.finished_at DESC, j.id DESC LIMIT ?`
+		WHERE ` + scopeAll + ` ORDER BY j.finished_at DESC, j.id DESC LIMIT ?`
 
 	segmentsSQL = `SELECT s.job_id, s.start, highlight(segment_fts, 2, char(57344), char(57345))
 		FROM segment_fts s JOIN job j ON j.id = s.job_id
-		WHERE segment_fts MATCH ? AND ` + scopeSearch + `
+		WHERE segment_fts MATCH ? AND ` + scopeAll + `
 		ORDER BY j.finished_at DESC, s.start`
 
 	namesSQL = `SELECT j.id FROM job j
-		WHERE ` + scopeSearch + ` AND j.name LIKE '%' || ? || '%' ESCAPE '\'
+		WHERE ` + scopeAll + ` AND j.name LIKE '%' || ? || '%' ESCAPE '\'
 		ORDER BY j.finished_at DESC, j.id DESC`
 
 	totalsSQL = `SELECT COUNT(*), COALESCE(SUM(t.words), 0), COALESCE(SUM(j.audio_seconds), 0)
@@ -177,8 +169,7 @@ func (s *Store) prepare() error {
 	}{
 		{"the queue", queueSQL, &s.queue},
 		{"the recordings that want attention", attentionSQL, &s.attention},
-		{"the list of a person", listOwnSQL, &s.listOwn},
-		{"the list of the household", listHouseSQL, &s.listHouse},
+		{"the list of a person", listSQL, &s.listings},
 		{"the segments of a search", segmentsSQL, &s.segments},
 		{"the names of a search", namesSQL, &s.names},
 	} {

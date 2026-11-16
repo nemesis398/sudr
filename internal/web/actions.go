@@ -105,7 +105,7 @@ func (s *Server) removeFiles(j store.Job) {
 // recording waits, the last transcripts when it is finished.
 func (s *Server) answerAction(w http.ResponseWriter, r *http.Request, id int64) {
 	person := auth.FromContext(r.Context())
-	v := s.viewOf(r.Context(), person, space(r))
+	v := s.viewOf(r.Context(), person)
 	name := "queue"
 	job, err := s.deps.Store.Job(r.Context(), id)
 	if err == nil && (job.State == store.StateDone || job.State == store.StateFailed ||
@@ -153,7 +153,7 @@ func (s *Server) reorder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	v := s.viewOf(ctx, person, space(r))
+	v := s.viewOf(ctx, person)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(s.piece("queue", v))
 	s.notify()
@@ -162,7 +162,7 @@ func (s *Server) reorder(w http.ResponseWriter, r *http.Request) {
 // answerStale answers a reorder with the queue as it is now.
 func (s *Server) answerStale(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
-	v := s.viewOf(r.Context(), person, space(r))
+	v := s.viewOf(r.Context(), person)
 	v.Message = say.ErrQueueChanged
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusConflict)

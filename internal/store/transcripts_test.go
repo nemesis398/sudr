@@ -132,7 +132,7 @@ func TestSaveTranscriptTwice(t *testing.T) {
 	}
 
 	// The search finds the recording once, with the lines of the new text.
-	hits, err := s.Search(ctx, "alice", false, "mehr")
+	hits, err := s.Search(ctx, "alice", "mehr")
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -223,28 +223,18 @@ func TestRecentAndTranscripts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The own view of a holds its own recordings, the newest first, and the
-	// one that still waits is not among them.
-	own, err := s.Recent(ctx, "a", false, 0)
+	// The list of a holds its own recordings and the shared one of b, the
+	// newest first, and the one that still waits is not among them.
+	own, err := s.Recent(ctx, "a", 0)
 	if err != nil {
-		t.Fatalf("the own list: %v", err)
+		t.Fatalf("the list: %v", err)
 	}
-	if got := listed(t, own); !slices.Equal(got, []string{"a-canceled", "a-failed", "a-done"}) {
-		t.Errorf("the own list = %v, want a-canceled a-failed a-done", got)
-	}
-
-	// The household view adds the shared recording of b, and never the
-	// failed one.
-	house, err := s.Recent(ctx, "a", true, 0)
-	if err != nil {
-		t.Fatalf("the household list: %v", err)
-	}
-	if got := listed(t, house); !slices.Equal(got, []string{"b-shared", "a-canceled", "a-failed", "a-done"}) {
-		t.Errorf("the household list = %v, want b-shared a-canceled a-failed a-done", got)
+	if got := listed(t, own); !slices.Equal(got, []string{"b-shared", "a-canceled", "a-failed", "a-done"}) {
+		t.Errorf("the list = %v, want b-shared a-canceled a-failed a-done", got)
 	}
 
 	// The number of rows is a limit.
-	limited, err := s.Recent(ctx, "a", true, 2)
+	limited, err := s.Recent(ctx, "a", 2)
 	if err != nil {
 		t.Fatalf("the limited list: %v", err)
 	}
@@ -253,19 +243,12 @@ func TestRecentAndTranscripts(t *testing.T) {
 	}
 
 	// The transcripts are the done ones, and nothing else.
-	trans, err := s.Transcripts(ctx, "a", false)
+	trans, err := s.Transcripts(ctx, "a")
 	if err != nil {
-		t.Fatalf("the own transcripts: %v", err)
-	}
-	if got := listed(t, trans); !slices.Equal(got, []string{"a-done"}) {
-		t.Errorf("the own transcripts = %v, want a-done", got)
-	}
-	trans, err = s.Transcripts(ctx, "a", true)
-	if err != nil {
-		t.Fatalf("the household transcripts: %v", err)
+		t.Fatalf("the transcripts: %v", err)
 	}
 	if got := listed(t, trans); !slices.Equal(got, []string{"b-shared", "a-done"}) {
-		t.Errorf("the household transcripts = %v, want b-shared a-done", got)
+		t.Errorf("the transcripts = %v, want b-shared a-done", got)
 	}
 
 	// A list carries the transcript of the recording, when it has one.
@@ -289,7 +272,7 @@ func TestDelete(t *testing.T) {
 	)
 
 	// The recording is found before it is deleted.
-	hits, err := s.Search(ctx, "alice", false, "Wort")
+	hits, err := s.Search(ctx, "alice", "Wort")
 	if err != nil {
 		t.Fatalf("search: %v", err)
 	}
@@ -319,7 +302,7 @@ func TestDelete(t *testing.T) {
 		t.Errorf("read the deleted transcript: err = %v, want ErrNotFound", err)
 	}
 	// Its index rows are gone, so the search does not offer it any more.
-	hits, err = s.Search(ctx, "alice", false, "Wort")
+	hits, err = s.Search(ctx, "alice", "Wort")
 	if err != nil {
 		t.Fatalf("search after the delete: %v", err)
 	}

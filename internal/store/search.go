@@ -56,7 +56,7 @@ func FTSQuery(q string) string {
 // Search finds the transcripts the viewer may see that hold the query, in the
 // text of the recording and in its name. Every transcript comes once, the
 // newest first, with up to three lines under it (spec §4.8).
-func (s *Store) Search(ctx context.Context, viewer string, household bool, q string) ([]Hit, error) {
+func (s *Store) Search(ctx context.Context, viewer string, q string) ([]Hit, error) {
 	query := strings.TrimSpace(q)
 	if query == "" {
 		// There is nothing to search for, and the caller treats that as no
@@ -64,11 +64,11 @@ func (s *Store) Search(ctx context.Context, viewer string, household bool, q str
 		return nil, nil
 	}
 
-	segs, err := s.searchSegments(ctx, viewer, household, FTSQuery(query))
+	segs, err := s.searchSegments(ctx, viewer, FTSQuery(query))
 	if err != nil {
 		return nil, err
 	}
-	names, err := s.searchNames(ctx, viewer, household, query)
+	names, err := s.searchNames(ctx, viewer, query)
 	if err != nil {
 		return nil, err
 	}
@@ -144,8 +144,8 @@ type segment struct {
 // searchSegments are the segments that hold the query. The index marks the
 // word that matched with the two private-use characters, and the server turns
 // them into <mark> and </mark> later (spec §4.8).
-func (s *Store) searchSegments(ctx context.Context, viewer string, household bool, query string) ([]segment, error) {
-	args := append([]any{query}, searchScope(viewer, household)...)
+func (s *Store) searchSegments(ctx context.Context, viewer string, query string) ([]segment, error) {
+	args := append([]any{query}, searchScope(viewer)...)
 	rows, err := s.segments.QueryContext(ctx, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: search the transcripts: %w", err)
@@ -168,8 +168,8 @@ func (s *Store) searchSegments(ctx context.Context, viewer string, household boo
 // searchNames are the recordings whose name holds the query. The name is
 // searched as text, so the characters that LIKE reads as syntax are escaped
 // (spec §4.8).
-func (s *Store) searchNames(ctx context.Context, viewer string, household bool, query string) ([]int64, error) {
-	rows, err := s.names.QueryContext(ctx, append(searchScope(viewer, household), likeEscape(query))...)
+func (s *Store) searchNames(ctx context.Context, viewer string, query string) ([]int64, error) {
+	rows, err := s.names.QueryContext(ctx, append(searchScope(viewer), likeEscape(query))...)
 	if err != nil {
 		return nil, fmt.Errorf("store: search the names: %w", err)
 	}
@@ -240,20 +240,11 @@ func stripMarks(s string) string {
 	return markReplacer.Replace(s)
 }
 
-// searchScope is the scope of a search: the viewer, the states of the scope,
-// the household and the state of a shared recording.
+// searchScope is the scope of a search: the viewer, the states of the scope
+// and the state of a shared recording.
 //
-// The scope binds three states, so that one statement serves the lists and the
-// searches, and a scope of one state binds it three times.
-func searchScope(viewer string, household bool) []any {
-	return []any{viewer, StateDone, StateDone, StateDone, householdFlag(household), StateDone}
-}
-
-// householdFlag is the household of a query as a number, so that one
-// statement serves both views.
-func householdFlag(household bool) int {
-	if household {
-		return 1
-	}
-	return 0
+// The scope binds three states, so that one statement serves the lists and
+// the searches, and a scope of one state binds it three times.
+func searchScope(viewer string) []any {
+	return []any{viewer, StateDone, StateDone, StateDone, StateDone}
 }

@@ -9,7 +9,6 @@ import (
 	"html/template"
 	"log/slog"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -30,9 +29,11 @@ const needGlyph = "⚠"
 type view struct {
 	// Queue is the queue of the reader.
 	Queue []queueRow
-	// Others are the other people and how many recordings they have
-	// waiting, in the household view.
+	// Others is the household: every account and how many recordings it
+	// has waiting.
 	Others []string
+	// House is the heading of the household's list.
+	House string
 	// QueueCount is the heading of the queue.
 	QueueCount string
 	// QueueEmpty is what the queue says when it holds nothing.
@@ -136,11 +137,11 @@ func languages() []language {
 }
 
 // viewOf draws what the overview and the bar show.
-func (s *Server) viewOf(ctx context.Context, viewer, sp string) view {
+func (s *Server) viewOf(ctx context.Context, viewer string) view {
 	now := time.Now()
-	house := sp == "household"
 	v := view{
 		Drop:        say.SecDrop,
+		House:       say.SpaceHousehold,
 		DropHint:    say.SecDropHint,
 		RecentCount: say.SecRecent,
 		RecentEmpty: say.SecRecentEmpty,
@@ -188,9 +189,9 @@ func (s *Server) viewOf(ctx context.Context, viewer, sp string) view {
 	v.QueueCount = fmt.Sprintf(say.SecQueue, len(v.Queue))
 	v.Counter = fmt.Sprintf(say.Counter, waiting, running)
 
-	// The last transcripts: the ones of the reader, and in the household
-	// view the ones that others shared.
-	recent, err := s.deps.Store.Recent(ctx, viewer, house, recentLimit)
+	// The last transcripts: the ones of the reader, and the ones that
+	// others shared.
+	recent, err := s.deps.Store.Recent(ctx, viewer, recentLimit)
 	if err != nil {
 		slog.Error("the last transcripts could not be read", "error", err)
 		return v
@@ -206,31 +207,26 @@ func (s *Server) viewOf(ctx context.Context, viewer, sp string) view {
 			When:       when(l.Job.FinishedAt, now),
 			StateClass: stateClass(l.Job.State),
 		}
-		if house && l.Job.Owner != viewer {
+		if l.Job.Owner != viewer {
 			row.Owner = l.Job.Owner
 		}
 		v.Recent = append(v.Recent, row)
 	}
 
-	// The other people of the household and how many recordings they have
-	// waiting, without the names of the recordings (spec §5.2).
-	if house {
-		counts, err := s.deps.Store.WaitingByOwner(ctx)
-		if err != nil {
-			slog.Error("the queues of the household could not be read", "error", err)
-			return v
-		}
-		owners := make([]string, 0, len(counts))
-		for owner, n := range counts {
-			if owner == viewer || n == 0 {
-				continue
-			}
-			owners = append(owners, owner)
-		}
-		sort.Strings(owners)
-		for _, owner := range owners {
-			v.Others = append(v.Others, fmt.Sprintf(say.OthersWaiting, owner, counts[owner]))
-		}
+	// The household: every account, with how many recordings each has
+	// waiting. An account without a recording is in it too (spec §5).
+	accounts, err := s.deps.Store.ListAccounts(ctx)
+	if err != nil {
+		slog.Error("the accounts could not be read", "error", err)
+		return v
+	}
+	counts, err := s.deps.Store.WaitingByOwner(ctx)
+	if err != nil {
+		slog.Error("the queues of the household could not be read", "error", err)
+		return v
+	}
+	for _, a := range accounts {
+		v.Others = append(v.Others, fmt.Sprintf(say.OthersWaiting, a.DisplayName, counts[a.Username]))
 	}
 
 	// The recordings that want the reader.
@@ -304,11 +300,11 @@ func piecesOf(page string) []string {
 // The query comes with it: the list of the transcripts page is the hits of
 // the search, and the hits depend on what was searched for, so the list is
 // a piece like every other and the stream can push it (spec §4.8).
-func (s *Server) fragments(viewer, sp, page, q string) map[string]string {
+func (s *Server) fragments(viewer, page, q string) map[string]string {
 	ctx := context.Background()
 	out := map[string]string{}
 	if page == "transcripts" {
-		out["transcripts"] = string(drawPiece(s.tpl, "transcripts", s.transcriptsOf(ctx, viewer, sp, q)))
+		out["transcripts"] = string(drawPiece(s.tpl, "transcripts", s.transcriptsOf(ctx, viewer, q)))
 		v := s.barOf(ctx, viewer)
 		out["need"] = string(s.piece("need", v))
 		out["foot"] = string(s.piece("foot", v))
@@ -317,7 +313,7 @@ func (s *Server) fragments(viewer, sp, page, q string) map[string]string {
 	pieces := overviewPieces
 	var v view
 	if page == "overview" {
-		v = s.viewOf(ctx, viewer, sp)
+		v = s.viewOf(ctx, viewer)
 	} else {
 		// The pages without a queue show the counter and the footer only.
 		pieces = barPieces

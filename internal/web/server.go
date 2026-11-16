@@ -178,16 +178,11 @@ type pageData struct {
 	// DisplayName is the name the bar shows: the display name of the
 	// account of the reader.
 	DisplayName string
-	Space       string
 	Tabs        []tab
 	Search      string
-	House       string
 	// Query is what the reader searched for. The search field of the bar
 	// keeps it.
 	Query string
-	// SpaceAction is where the switch of the bar submits to: the page the
-	// reader is on.
-	SpaceAction string
 	// Keep is the label of the button that closes the dialog.
 	Keep string
 	// Uploading, Lost, Unsure and Copy are the sentences the browser writes
@@ -226,8 +221,7 @@ var tabs = []tab{
 func (s *Server) page(key string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		person := auth.FromContext(r.Context())
-		sp := space(r)
-		v := s.viewOf(r.Context(), person, sp)
+		v := s.viewOf(r.Context(), person)
 		// The pages that are not the overview show their own thing.
 		switch key {
 		case "vocabulary":
@@ -235,10 +229,10 @@ func (s *Server) page(key string) http.HandlerFunc {
 		case "profile":
 			v.Profile = s.profileOf(r.Context(), person)
 		}
-		data := s.barData(key, r, person, sp)
+		data := s.barData(key, r, person)
 		data.View = v
 		if key == "transcripts" {
-			data.Transcripts = s.transcriptsOf(r.Context(), person, sp, data.Query)
+			data.Transcripts = s.transcriptsOf(r.Context(), person, data.Query)
 		}
 		s.draw(w, data)
 	}
@@ -246,34 +240,30 @@ func (s *Server) page(key string) http.HandlerFunc {
 
 // barData is what every page carries in the bar and in the footer.
 //
-// The person and the space are read from the request once, and the page and
-// the pieces of the event stream need the same ones.
-func (s *Server) barData(key string, r *http.Request, person, sp string) pageData {
+// The person is read from the request once, and the page and the pieces of
+// the event stream need the same one.
+func (s *Server) barData(key string, r *http.Request, person string) pageData {
 	return pageData{
 		Token:       s.deps.Token,
 		Page:        key,
 		Person:      person,
 		DisplayName: s.displayName(r.Context(), person),
-		Space:       sp,
 		Tabs:        tabs,
 		Search:      say.SearchPlaceholder,
-		House:       say.SpaceHousehold,
 		Keep:        say.KeepIt,
 		Uploading:   uploadingPattern(),
 		Lost:        say.FootLost,
 		Unsure:      say.Unsure,
 		Copy:        say.ErrCopy,
 		Query:       r.URL.Query().Get("q"),
-		SpaceAction: spaceAction(key, r),
 	}
 }
 
 // displayName is the name the bar shows: the display name of the account of
 // the reader, and the username when the account cannot be read.
 //
-// The bar shows the name of the person and not the space they look at: the
-// space is the person's own thing, and the household is one view now
-// (spec §4).
+// The bar shows the name of the person: the household is one view now, and
+// the switch of the space is gone (spec §5).
 func (s *Server) displayName(ctx context.Context, person string) string {
 	if s.deps.Store == nil {
 		return person
@@ -323,22 +313,6 @@ var pageBuffers = sync.Pool{
 	New: func() any { return new(bytes.Buffer) },
 }
 
-// spaceAction is where the switch of the bar submits to: the path of the
-// page the reader is on, so that picking the household does not carry them
-// away from the page they are on.
-//
-// The tab pages have their own path. A page that is not a tab, the
-// transcript page, has the path it was asked for, so that the switch keeps
-// the reader on it.
-func spaceAction(key string, r *http.Request) string {
-	for _, t := range tabs {
-		if t.Key == key {
-			return t.Href
-		}
-	}
-	return r.URL.Path
-}
-
 // refuse answers with a sentence and nothing else. The body is text, so
 // that the browser can write it into the footer as it is.
 func refuse(w http.ResponseWriter, code int, text string) {
@@ -351,14 +325,6 @@ func refuse(w http.ResponseWriter, code int, text string) {
 // refusal, but with the status of a success.
 func answer(w http.ResponseWriter, text string) {
 	refuse(w, http.StatusOK, text)
-}
-
-// space is the view the reader asked for: their own or the household's.
-func space(r *http.Request) string {
-	if r.URL.Query().Get("space") == "household" {
-		return "household"
-	}
-	return "own"
 }
 
 // uploadingPattern is the pattern of the footer while a file is on its way.

@@ -164,46 +164,6 @@ func TestTheAccountsAreListed(t *testing.T) {
 	if list[0].Username != "alice" || list[1].Username != "bob" || list[2].Username != "carol" {
 		t.Errorf("the list is %q", []string{list[0].Username, list[1].Username, list[2].Username})
 	}
-
-	counts, err := s.CountsByOwner(ctx)
-	if err != nil {
-		t.Fatalf("count: %v", err)
-	}
-	if len(counts) != 0 {
-		t.Errorf("the counts are %v, want none", counts)
-	}
-}
-
-// The recordings of every person are counted, so that the household's list
-// says how many each of them has.
-func TestTheRecordingsAreCountedPerPerson(t *testing.T) {
-	ctx := context.Background()
-	s := newStore(t)
-
-	for _, name := range []string{"interview.wav", "meeting.wav"} {
-		if _, err := s.CreateJob(ctx, NewJob{Owner: "alice", Name: name, Language: "auto"}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := s.CreateJob(ctx, NewJob{Owner: "bob", Name: "song.wav", Language: "auto"}); err != nil {
-		t.Fatal(err)
-	}
-
-	counts, err := s.CountsByOwner(ctx)
-	if err != nil {
-		t.Fatalf("count: %v", err)
-	}
-	if counts["alice"] != 2 {
-		t.Errorf("the count of alice is %d, want 2", counts["alice"])
-	}
-	if counts["bob"] != 1 {
-		t.Errorf("the count of bob is %d, want 1", counts["bob"])
-	}
-	// The people without a recording are not in the map: their count is
-	// zero.
-	if _, ok := counts["carol"]; ok {
-		t.Error("a person without a recording is in the counts")
-	}
 }
 
 // The accounts of the household are counted, so that the sign-in page knows

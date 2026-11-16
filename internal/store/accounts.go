@@ -302,33 +302,6 @@ func (s *Store) CountAccounts(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// CountsByOwner counts the recordings of every person, for the household's
-// list.
-//
-// The people who have no recording are not in the map: the household is the
-// list of the accounts, and the count of the ones without a recording is
-// zero.
-func (s *Store) CountsByOwner(ctx context.Context) (map[string]int, error) {
-	rows, err := s.r.QueryContext(ctx, countsByOwnerSQL)
-	if err != nil {
-		return nil, fmt.Errorf("store: count the recordings: %w", err)
-	}
-	defer rows.Close()
-	out := map[string]int{}
-	for rows.Next() {
-		var owner string
-		var n int
-		if err := rows.Scan(&owner, &n); err != nil {
-			return nil, fmt.Errorf("store: count the recordings: %w", err)
-		}
-		out[owner] = n
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: count the recordings: %w", err)
-	}
-	return out, nil
-}
-
 // exec runs a write that changes one account.
 //
 // The name of the write is in the text of the error, so that the log says

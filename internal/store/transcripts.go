@@ -152,21 +152,20 @@ func (s *Store) Visible(ctx context.Context, viewer string, id int64) (Job, erro
 	return Job{}, ErrNotFound
 }
 
-// Recent is the list of the finished recordings of a person: the done, the
-// failed and the canceled ones, and in the household view the done ones that
+// Recent is the list of the finished recordings a person may see: the done,
+// the failed and the canceled ones of the viewer, and the done ones that
 // others shared. The newest is first.
 //
 // n limits the list. A number of zero or less gives all of them.
-func (s *Store) Recent(ctx context.Context, viewer string, household bool, n int) ([]Listed, error) {
-	return s.list(ctx, viewer, household, n,
+func (s *Store) Recent(ctx context.Context, viewer string, n int) ([]Listed, error) {
+	return s.list(ctx, viewer, n,
 		[]string{StateDone, StateFailed, StateCanceled})
 }
 
 // Transcripts is the list of the transcripts a person may see: the done ones
-// of the viewer, and in the household view the done ones that others shared.
-// The newest is first.
-func (s *Store) Transcripts(ctx context.Context, viewer string, household bool) ([]Listed, error) {
-	return s.list(ctx, viewer, household, 0, doneOnly)
+// of the viewer, and the done ones that others shared. The newest is first.
+func (s *Store) Transcripts(ctx context.Context, viewer string) ([]Listed, error) {
+	return s.list(ctx, viewer, 0, doneOnly)
 }
 
 // doneOnly are the states of a list that holds only the finished recordings.
@@ -174,18 +173,11 @@ func (s *Store) Transcripts(ctx context.Context, viewer string, household bool) 
 // both lists, and a list of one state binds it three times.
 var doneOnly = []string{StateDone, StateDone, StateDone}
 
-// list is the recordings of one view with their transcripts. The states are
+// list is the recordings of the view with their transcripts. The states are
 // the ones the list holds, and n limits the list: a number of zero or less
 // gives all of them.
-func (s *Store) list(ctx context.Context, viewer string, household bool, n int, states []string) ([]Listed, error) {
-	stmt := s.listOwn
-	args := []any{viewer, states[0], states[1], states[2], limitOf(n)}
-	if household {
-		stmt = s.listHouse
-		args = []any{viewer, states[0], states[1], states[2], StateDone, limitOf(n)}
-	}
-
-	rows, err := stmt.QueryContext(ctx, args...)
+func (s *Store) list(ctx context.Context, viewer string, n int, states []string) ([]Listed, error) {
+	rows, err := s.listings.QueryContext(ctx, viewer, states[0], states[1], states[2], StateDone, limitOf(n))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the list: %w", err)
 	}

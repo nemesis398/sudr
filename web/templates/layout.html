@@ -15,7 +15,6 @@
     <a class="space" href="/profile">{{.DisplayName}}</a>
     <form class="search" method="get" action="/transcripts">
       <input type="search" id="search" name="q" value="{{.Query}}" placeholder="{{.Search}}">
-      <input type="hidden" name="space" value="{{.Space}}">
     </form>
     <div class="spacer"></div>
     {{template "need" .View}}

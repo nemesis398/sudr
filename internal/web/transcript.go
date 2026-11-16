@@ -84,7 +84,7 @@ func (s *Server) transcript(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusInternalServerError, say.ErrPageFailed)
 		return
 	}
-	data := s.barData("transcript", r, person, space(r))
+	data := s.barData("transcript", r, person)
 	data.View = s.barOf(ctx, person)
 	data.Transcript = &view
 	s.draw(w, data)

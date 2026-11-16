@@ -19,7 +19,8 @@
 {{end}}</tbody>
 </table>
 {{else}}<div class="empty">{{.QueueEmpty}}</div>{{end}}
-{{range .Others}}<div class="other">{{.}}</div>{{end}}
+{{if .Others}}<div class="sec"><b>{{.House}}</b><span class="rule"></span></div>
+{{range .Others}}<div class="other">{{.}}</div>{{end}}{{end}}
 </div>{{end}}
 
 {{/* The last transcripts: the ones of the reader, and in the household

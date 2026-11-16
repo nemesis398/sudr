@@ -56,7 +56,7 @@ type hitLine struct {
 // The results are drawn here and not by the browser, because the index marks
 // the hits and the marks have to be turned into HTML after the line is
 // escaped (spec §4.8).
-func (s *Server) transcriptsOf(ctx context.Context, viewer, sp, q string) transcripts {
+func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcripts {
 	t := transcripts{
 		Count: fmt.Sprintf(say.SecTranscripts, 0),
 		Empty: say.SecRecentEmpty,
@@ -64,29 +64,28 @@ func (s *Server) transcriptsOf(ctx context.Context, viewer, sp, q string) transc
 	if s.deps.Store == nil {
 		return t
 	}
-	house := sp == "household"
 	now := time.Now()
 
 	if strings.TrimSpace(q) == "" {
-		listed, err := s.deps.Store.Transcripts(ctx, viewer, house)
+		listed, err := s.deps.Store.Transcripts(ctx, viewer)
 		if err != nil {
 			slog.Error("the transcripts could not be read", "error", err)
 			return t
 		}
 		for _, l := range listed {
-			t.Rows = append(t.Rows, transcriptRowOf(l, viewer, house, nil, now))
+			t.Rows = append(t.Rows, transcriptRowOf(l, viewer, nil, now))
 		}
 	} else {
 		// A search that finds nothing says so, and not that there is no
 		// transcript yet.
 		t.Empty = say.SecNoHits
-		hits, err := s.deps.Store.Search(ctx, viewer, house, q)
+		hits, err := s.deps.Store.Search(ctx, viewer, q)
 		if err != nil {
 			slog.Error("the transcripts could not be searched", "error", err)
 			return t
 		}
 		for _, h := range hits {
-			t.Rows = append(t.Rows, transcriptRowOf(h.Listed, viewer, house, h.Lines, now))
+			t.Rows = append(t.Rows, transcriptRowOf(h.Listed, viewer, h.Lines, now))
 		}
 	}
 	t.Count = fmt.Sprintf(say.SecTranscripts, len(t.Rows))
@@ -96,7 +95,7 @@ func (s *Server) transcriptsOf(ctx context.Context, viewer, sp, q string) transc
 // transcriptRowOf is one transcript of the list: the facts of the recording,
 // the name of its owner in the household view, and the lines that matched
 // under it.
-func transcriptRowOf(l store.Listed, viewer string, house bool, lines []store.Line, now time.Time) transcriptRow {
+func transcriptRowOf(l store.Listed, viewer string, lines []store.Line, now time.Time) transcriptRow {
 	seconds := l.Transcript.Duration
 	if seconds == 0 {
 		seconds = l.Job.AudioSeconds
@@ -109,7 +108,7 @@ func transcriptRowOf(l store.Listed, viewer string, house bool, lines []store.Li
 		Length:   length(seconds),
 		When:     when(l.Job.FinishedAt, now),
 	}
-	if house && l.Job.Owner != viewer {
+	if l.Job.Owner != viewer {
 		row.Owner = l.Job.Owner
 	}
 	for _, line := range lines {

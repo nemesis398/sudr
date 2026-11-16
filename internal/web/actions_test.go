@@ -189,18 +189,27 @@ func TestDeleteActionRemovesTheFiles(t *testing.T) {
 	}
 }
 
-// The answer of an action is drawn in the view the reader is in: the
-// household view keeps the rows of the others.
-func TestActionAnswersInTheSpace(t *testing.T) {
+// The answer of an action is drawn in the view of the reader, and the view
+// holds the household.
+func TestActionAnswersInTheView(t *testing.T) {
 	w := newWorld(t, "alice")
+	ctx := context.Background()
+	for _, a := range []store.Account{
+		{Username: "alice", DisplayName: "Alice Example"},
+		{Username: "bob", DisplayName: "Bob"},
+	} {
+		if _, err := w.store.MakeAccount(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
 	id := createJob(t, w, "alice", "one.wav", 10)
 	createJob(t, w, "bob", "bob.wav", 10)
 
-	rec := w.post(t, "/jobs/"+strconv.FormatInt(id, 10)+"/pause?space=household", "")
+	rec := w.post(t, "/jobs/"+strconv.FormatInt(id, 10)+"/pause", "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the pause answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "bob · 1 waiting") {
+	if !strings.Contains(rec.Body.String(), "Bob · 1 waiting") {
 		t.Errorf("the answer does not hold the rows of the household: %s", rec.Body.String())
 	}
 }

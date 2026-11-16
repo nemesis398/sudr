@@ -180,11 +180,24 @@ func saveTranscript(t *testing.T, w *world, id int64, seconds float64, words int
 }
 
 // The overview shows the queue of the person, the counter and the last
-// transcripts. The household view adds the transcripts that others shared
-// and says how many recordings the others have waiting.
+// transcripts. The transcripts that others shared are among them, marked
+// with whose they are, and under them the household: every account, with
+// how many recordings it has waiting.
 func TestOverview(t *testing.T) {
 	w := newWorld(t, "alice")
 	ctx := context.Background()
+
+	// The accounts of the household. Carol has no recording at all, and
+	// he is in the household all the same.
+	for _, a := range []store.Account{
+		{Username: "alice", DisplayName: "Alice Example"},
+		{Username: "bob", DisplayName: "Bob"},
+		{Username: "carol", DisplayName: "Carol"},
+	} {
+		if _, err := w.store.MakeAccount(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	// Three recordings of the person, one of them at the engine.
 	for _, name := range []string{"meeting.m4a", "lecture.mp4", "interview.wav"} {
@@ -231,21 +244,21 @@ func TestOverview(t *testing.T) {
 		t.Errorf("the own view shows a word that was not filled in: %s", main)
 	}
 
-	house := w.get(t, "/?space=household")
-	if house.Code != http.StatusOK {
-		t.Fatalf("the household view answered %d, want 200", house.Code)
+	// The household: every account, with how many recordings it has
+	// waiting, and the transcripts that others shared.
+	if !strings.Contains(body, "Bob · 2 waiting") {
+		t.Error("the overview does not say how many recordings bob has waiting")
 	}
-	hbody := house.Body.String()
-	if !strings.Contains(hbody, "bob · 2 waiting") {
-		t.Errorf("the household view does not say how many recordings bob has waiting")
+	if !strings.Contains(body, "Carol · 0 waiting") {
+		t.Error("the overview does not hold an account without a recording")
 	}
-	if strings.Contains(hbody, "bob-secret.wav") || strings.Contains(hbody, "bob-other.wav") {
-		t.Error("the household view shows the name of another person's recording")
+	if strings.Contains(body, "bob-secret.wav") || strings.Contains(body, "bob-other.wav") {
+		t.Error("the overview shows the name of another person's recording")
 	}
-	if !strings.Contains(hbody, "shared.wav") {
-		t.Error("the household view does not show the transcript bob shared")
+	if !strings.Contains(body, "shared.wav") {
+		t.Error("the overview does not show the transcript bob shared")
 	}
-	if !strings.Contains(hbody, `data-owner="bob"`) {
+	if !strings.Contains(body, `data-owner="bob"`) {
 		t.Error("the shared transcript does not show who it belongs to")
 	}
 }
@@ -413,7 +426,7 @@ func TestOverviewSaysWhenNothingWaits(t *testing.T) {
 func TestFragmentsOfAPageWithoutAQueue(t *testing.T) {
 	w := newWorld(t, "alice")
 	createJob(t, w, "alice", "waiting.wav", 10)
-	pieces := w.server.fragments("alice", "own", "other", "")
+	pieces := w.server.fragments("alice", "other", "")
 	for _, name := range []string{"need", "foot"} {
 		if _, ok := pieces[name]; !ok {
 			t.Errorf("the pieces of the page lack %q", name)

@@ -35,8 +35,8 @@ func TestMarkEscapesFirst(t *testing.T) {
 }
 
 // The transcripts page lists the transcripts the reader may see, the newest
-// first. The household view adds the ones that others shared, with the name
-// of their owner.
+// first: the reader's own and the ones that others shared, with the name of
+// their owner.
 func TestTranscriptsList(t *testing.T) {
 	w := newWorld(t, "alice")
 
@@ -56,7 +56,7 @@ func TestTranscriptsList(t *testing.T) {
 		t.Fatalf("the transcripts page answered %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "transcripts · 3") {
+	if !strings.Contains(body, "transcripts · 4") {
 		t.Errorf("the page does not head with the count of the transcripts")
 	}
 	for _, want := range []string{"first.wav", "second.wav", "third.wav"} {
@@ -68,29 +68,16 @@ func TestTranscriptsList(t *testing.T) {
 	if strings.Index(body, "third.wav") > strings.Index(body, "first.wav") {
 		t.Error("the list does not show the newest transcript first")
 	}
-	// The transcript of bob is not the reader's, and it is not shared with
-	// the reader's own space.
-	if strings.Contains(body, "shared.wav") || strings.Contains(body, "private.wav") {
-		t.Error("the own view shows the transcript of another person")
-	}
-
-	// The household view adds the shared one, with the name of its owner.
-	rec = w.get(t, "/transcripts?space=household")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("the household view answered %d, want 200", rec.Code)
-	}
-	body = rec.Body.String()
-	if !strings.Contains(body, "transcripts · 4") {
-		t.Errorf("the household view does not head with the count of the transcripts")
-	}
+	// The transcript bob shared is in the list, with the name of its owner.
 	if !strings.Contains(body, "shared.wav") {
-		t.Error("the household view does not show the transcript bob shared")
+		t.Error("the page does not show the transcript bob shared")
 	}
 	if !strings.Contains(body, `data-owner="bob"`) {
 		t.Error("the shared transcript does not show who it belongs to")
 	}
+	// The one bob did not share is not there.
 	if strings.Contains(body, "private.wav") {
-		t.Error("the household view shows the transcript bob did not share")
+		t.Error("the page shows the transcript bob did not share")
 	}
 }
 
@@ -174,7 +161,7 @@ func TestSearchScope(t *testing.T) {
 	transcribed(t, w, "bob", "bob-private.wav", store.Segment{Start: 0, Text: " Ein Wort."})
 	transcribed(t, w, "alice", "mine.wav", store.Segment{Start: 0, Text: " Ein Wort."})
 
-	for _, path := range []string{"/transcripts?q=Wort", "/transcripts?q=Wort&space=household"} {
+	for _, path := range []string{"/transcripts?q=Wort"} {
 		rec := w.get(t, path)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s answered %d, want 200", path, rec.Code)
@@ -243,7 +230,7 @@ func TestFragmentsOfTheTranscriptsPage(t *testing.T) {
 		store.Segment{Start: 0, Text: " Guten Tag"},
 		store.Segment{Start: 12.5, Text: " Der Müller kam."})
 
-	pieces := w.server.fragments("alice", "own", "transcripts", "Muller")
+	pieces := w.server.fragments("alice", "transcripts", "Muller")
 	html, ok := pieces["transcripts"]
 	if !ok {
 		t.Fatal("the pieces of the transcripts page lack the list")
