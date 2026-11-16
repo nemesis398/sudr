@@ -196,8 +196,11 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 		return
 	}
 	if err := transcript.WriteGz(transcript.Path(q.stateDir, job.Owner, job.ID), answer); err != nil {
+		// The reason is the server's own business and goes into the log;
+		// the reader gets a sentence of the house (spec §4.9).
+		slog.Error("the answer could not be written", "recording", job.ID, "error", err)
 		q.answered(index)
-		q.fail(ctx, job, err.Error())
+		q.fail(ctx, job, say.ErrWriteFailed)
 		return
 	}
 	indexed := make([]store.Segment, 0, len(parsed.Segments))
@@ -212,11 +215,11 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 		Words:    parsed.Words(),
 	}, indexed, time.Since(start).Seconds()); err != nil {
 		// The recording is not left in a state that nothing owns: the
-		// engine answered, so the recording fails with the reason and
-		// stays on the server (spec §5.5).
+		// engine answered, so the recording fails with a sentence of the
+		// house and stays on the server (spec §5.5, §4.9).
 		slog.Error("the transcript could not be saved", "recording", job.ID, "error", err)
 		q.answered(index)
-		q.fail(ctx, job, err.Error())
+		q.fail(ctx, job, say.ErrStoreFailed)
 		return
 	}
 	q.answered(index)

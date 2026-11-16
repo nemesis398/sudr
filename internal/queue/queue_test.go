@@ -980,3 +980,27 @@ func TestCancelWhileTaken(t *testing.T) {
 		}
 	}
 }
+
+// The answer cannot be written: the failure is a sentence of the house and
+// not the raw words of the program, which name the server's paths (spec §4.9).
+func TestStoreFailureIsASentence(t *testing.T) {
+	files := mediatest.Files(t)
+	fake := newFake(t, fakeengine.Options{Answer: answer(t)})
+	h := newHarness(t)
+	// A file where the directory of the transcripts belongs: the answer
+	// cannot be written there.
+	if err := os.WriteFile(filepath.Join(h.state, "transcripts"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	job := h.create(t, store.NewJob{Owner: "alice", Name: "tone.wav", UploadPath: files.Tone})
+
+	q := h.queue(fake.server.URL)
+	h.start(t, q)
+	waitFor(t, 5*time.Second, "the recording failed", func() bool {
+		return h.stateOf(t, job.ID) == store.StateFailed
+	})
+
+	if got := h.job(t, job.ID).Error; got != say.ErrWriteFailed {
+		t.Errorf("the error is %q, want %q", got, say.ErrWriteFailed)
+	}
+}
