@@ -130,6 +130,28 @@ func TestTheStylesheetKeepsItsBreakpoint(t *testing.T) {
 	}
 }
 
+// The factor of the realtime gets a fixed width: the value changes with every
+// recording, and the word behind it must not move (spec §4.3).
+func TestTheRealtimeFactorHasAFixedWidth(t *testing.T) {
+	body, err := webassets.Assets.ReadFile("static/sudr.css")
+	if err != nil {
+		t.Fatalf("the stylesheet: %v", err)
+	}
+	rule := theBlock(t, string(body), ".tr-rt .n")
+	if !strings.Contains(rule, "width:7ch") {
+		t.Errorf("the factor of the realtime has no fixed width: %s", rule)
+	}
+
+	// The factor is in a box of its own, and the word follows it.
+	tpl, err := webassets.Assets.ReadFile("templates/transcript.html")
+	if err != nil {
+		t.Fatalf("the template: %v", err)
+	}
+	if !strings.Contains(string(tpl), `<span class="n">{{.Realtime}}</span>{{.RealtimeWord}}`) {
+		t.Error("the factor of the realtime does not stand in a box of its own")
+	}
+}
+
 // theBlock is the text of a rule of the sheet, from its head to the brace
 // that closes it.
 func theBlock(t *testing.T, css, head string) string {

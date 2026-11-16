@@ -38,8 +38,11 @@ type transcriptView struct {
 	// Words is how many words the recording has, with the word behind it.
 	Words string
 	When  string
-	// Realtime is how much faster than the real time the engine was.
-	Realtime string
+	// Realtime is how much faster than the real time the engine was, and
+	// RealtimeWord is the word behind it. The two are apart, because the
+	// factor gets a fixed width (spec §4.3).
+	Realtime     string
+	RealtimeWord string
 	// DataSrc is where the browser fetches the answer of the engine from.
 	DataSrc string
 	// Done says that the recording has a transcript.
@@ -120,6 +123,7 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 		// engine took (spec §4.4).
 		if job.Elapsed > 0 && job.AudioSeconds > 0 {
 			v.Realtime = fmt.Sprintf(say.Realtime, job.AudioSeconds/job.Elapsed)
+			v.RealtimeWord = say.RealtimeWord
 		}
 		if row.Words == 0 {
 			// The engine found no speech in the recording, so there is no

@@ -25,8 +25,13 @@ const (
 	OthersWaiting  = "%s · %d waiting"
 
 	// The line under the name of a recording (spec §4.4).
-	Realtime = "%.1fx realtime"
-	Words    = "%d words"
+	//
+	// The factor and the word are apart, because the factor gets a fixed
+	// width and the word follows it, so that the word does not move when
+	// the factor changes (spec §4.3).
+	Realtime     = "%.1fx"
+	RealtimeWord = "realtime"
+	Words        = "%d words"
 
 	FootEngineOK   = "the engine answers · %d of %d workers busy"
 	FootEngineDown = "the engine at %s does not answer: %s · trying again at %s"

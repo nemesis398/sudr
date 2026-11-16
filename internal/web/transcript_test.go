@@ -214,7 +214,9 @@ func TestPageStates(t *testing.T) {
 		t.Fatalf("the page answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	body = rec.Body.String()
-	for _, want := range []string{"german", "3.1 min", "412 words", "18.6x realtime"} {
+	// The factor of the realtime stands in a box of its own, and the word
+	// follows it (spec §4.3).
+	for _, want := range []string{"german", "3.1 min", "412 words", ">18.6x</span>realtime"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page does not hold %q: %s", want, body)
 		}
