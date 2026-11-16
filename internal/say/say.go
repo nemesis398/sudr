@@ -16,6 +16,7 @@ const (
 	SecQueue       = "queue · %d jobs"
 	SecQueueEmpty  = "nothing is waiting · drop a file above to transcribe it"
 	SecRecentEmpty = "no transcript yet"
+	SecNoHits      = "nothing found"
 	SecRecent      = "last transcripts"
 	SecTranscripts = "transcripts · %d"
 	SecVocabulary  = "vocabulary · %d words"

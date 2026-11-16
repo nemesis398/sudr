@@ -146,6 +146,12 @@ type pageData struct {
 	Tabs   []tab
 	Search string
 	House  string
+	// Query is what the reader searched for. The search field of the bar
+	// keeps it.
+	Query string
+	// SpaceAction is where the switch of the bar submits to: the page the
+	// reader is on.
+	SpaceAction string
 	// Keep is the label of the button that closes the dialog.
 	Keep string
 	// Uploading, Lost, Unsure and Copy are the sentences the browser writes
@@ -159,6 +165,8 @@ type pageData struct {
 	// Transcript is what the transcript page draws. It is nil on the other
 	// pages.
 	Transcript *transcriptView
+	// Transcripts is what the transcripts page draws.
+	Transcripts transcripts
 }
 
 // tab is one of the bar's pages.
@@ -184,7 +192,35 @@ func (s *Server) page(key string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		person := auth.FromContext(r.Context())
 		sp := space(r)
-		s.draw(w, key, s.viewOf(r.Context(), person, sp), nil, person, sp)
+		data := s.barData(key, r, person, sp)
+		data.View = s.viewOf(r.Context(), person, sp)
+		if key == "transcripts" {
+			data.Transcripts = s.transcriptsOf(r.Context(), person, sp, data.Query)
+		}
+		s.draw(w, data)
+	}
+}
+
+// barData is what every page carries in the bar and in the footer.
+//
+// The person and the space are read from the request once, and the page and
+// the pieces of the event stream need the same ones.
+func (s *Server) barData(key string, r *http.Request, person, sp string) pageData {
+	return pageData{
+		Token:       s.deps.Token,
+		Page:        key,
+		Person:      person,
+		Space:       sp,
+		Tabs:        tabs,
+		Search:      say.SearchPlaceholder,
+		House:       say.SpaceHousehold,
+		Keep:        say.KeepIt,
+		Uploading:   uploadingPattern(),
+		Lost:        say.FootLost,
+		Unsure:      say.Unsure,
+		Copy:        say.ErrCopy,
+		Query:       r.URL.Query().Get("q"),
+		SpaceAction: spaceAction(key, r),
 	}
 }
 
@@ -192,26 +228,7 @@ func (s *Server) page(key string) http.HandlerFunc {
 //
 // The transcript page brings its own view; the other pages bring the view of
 // the pieces the event stream swaps.
-//
-// The person and the space come with it: they are read from the request
-// once, and the page and the view of the pieces need the same ones.
-func (s *Server) draw(w http.ResponseWriter, key string, v view, tr *transcriptView, person, sp string) {
-	data := pageData{
-		Token:      s.deps.Token,
-		Page:       key,
-		Person:     person,
-		Space:      sp,
-		Tabs:       tabs,
-		Search:     say.SearchPlaceholder,
-		House:      say.SpaceHousehold,
-		Keep:       say.KeepIt,
-		Uploading:  uploadingPattern(),
-		Lost:       say.FootLost,
-		Unsure:     say.Unsure,
-		Copy:       say.ErrCopy,
-		View:       v,
-		Transcript: tr,
-	}
+func (s *Server) draw(w http.ResponseWriter, data pageData) {
 	var buf bytes.Buffer
 	if err := s.tpl.ExecuteTemplate(&buf, "layout.html", data); err != nil {
 		http.Error(w, say.ErrPageFailed, http.StatusInternalServerError)
@@ -219,6 +236,22 @@ func (s *Server) draw(w http.ResponseWriter, key string, v view, tr *transcriptV
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(buf.Bytes())
+}
+
+// spaceAction is where the switch of the bar submits to: the path of the
+// page the reader is on, so that picking the household does not carry them
+// away from the page they are on.
+//
+// The tab pages have their own path. A page that is not a tab, the
+// transcript page, has the path it was asked for, so that the switch keeps
+// the reader on it.
+func spaceAction(key string, r *http.Request) string {
+	for _, t := range tabs {
+		if t.Key == key {
+			return t.Href
+		}
+	}
+	return r.URL.Path
 }
 
 // refuse answers with a sentence and nothing else. The body is text, so

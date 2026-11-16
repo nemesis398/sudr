@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import {
   THRESHOLD,
   GAP,
+  centiseconds,
   formatTime,
   joinWords,
   tapeBlocks,
@@ -61,6 +62,18 @@ test('formatTime', () => {
   assert.equal(formatTime(-0.5), '00:00.00');
   assert.equal(formatTime(-1), '00:00.00');
   assert.equal(formatTime(-3600), '00:00.00');
+});
+
+// The hundredths of a second that name a line of a transcript. The Go side
+// rounds the same way, so that the link of a hit finds the line. A time below
+// zero is zero, so a broken answer does not put a minus into the id.
+test('centiseconds', () => {
+  assert.equal(centiseconds(0), 0);
+  assert.equal(centiseconds(4.12), 412);
+  assert.equal(centiseconds(12.5), 1250);
+  assert.equal(centiseconds(59.999), 6000);
+  assert.equal(centiseconds(-0.5), 0);
+  assert.equal(centiseconds(-1), 0);
 });
 
 // The words list of the engine holds tokens, not words. A token that starts

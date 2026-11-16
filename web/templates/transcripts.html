@@ -1,0 +1,24 @@
+{{/* The transcripts: the ones the reader may see, or the hits of a search.
+     The results are drawn by the server, because the index marks the hits
+     and the marks have to become HTML after the line is escaped
+     (spec §4.8). */}}
+{{define "transcripts"}}
+<div id="transcripts">
+<div class="sec"><b>{{.Count}}</b><span class="rule"></span></div>
+{{if .Rows}}<table class="q">
+<colgroup><col><col class="c-ln"><col class="c-lg"><col class="c-wd"><col class="c-t"><col class="c-a"></colgroup>
+<thead><tr><th>name</th><th>length</th><th>language</th><th class="r">words</th><th>when</th><th></th></tr></thead>
+<tbody>
+{{range .Rows}}<tr class="row" data-transcript="{{.ID}}"{{if .Owner}} data-owner="{{.Owner}}"{{end}}>
+<td class="jn">{{.Name}}{{if .Owner}} <span class="owner">{{.Owner}}</span>{{end}}</td>
+<td class="ln">{{.Length}}</td>
+<td class="lg">{{.Language}}</td>
+<td class="wd r">{{.Words}}</td>
+<td class="jt">{{.When}}</td>
+<td class="ja"><a class="btn sm" href="/transcript/{{.ID}}">open</a></td>
+</tr>
+{{if .Lines}}<tr class="hits"><td colspan="6">{{range .Lines}}<a class="hit" href="{{.Href}}"><span class="time">{{.Time}}</span> {{.Text}}</a>{{end}}</td></tr>{{end}}
+{{end}}</tbody>
+</table>
+{{else}}<div class="empty">{{.Empty}}</div>{{end}}
+</div>{{end}}

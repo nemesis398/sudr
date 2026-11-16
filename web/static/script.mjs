@@ -25,14 +25,25 @@ export function escapeHTML(s) {
     .replaceAll("'", '&#39;');
 }
 
+// centiseconds are the hundredths of a second that name a line of a
+// transcript. The seconds are rounded to whole hundredths, so the last two
+// digits do not flicker between two values. The Go side rounds the same way,
+// so both have to be changed together.
+//
+// A time below zero is zero, so a broken answer does not put a minus into
+// the id of a line.
+export function centiseconds(seconds) {
+  const s = seconds < 0 ? 0 : seconds;
+  return Math.round(s * 100);
+}
+
 // formatTime formats seconds the way the script of a transcript is timed:
 // mm:ss.dd under an hour, h:mm:ss.dd from an hour on. The seconds are
 // rounded to whole hundredths first, so the last two digits do not flicker
 // between two values. The Go side formats the same way, so both have to be
 // changed together.
 export function formatTime(seconds) {
-  const s = seconds < 0 ? 0 : seconds;
-  const cs = Math.round(s * 100);
+  const cs = centiseconds(seconds);
   if (cs < 360000) {
     return `${pad(cs / 6000)}:${pad((cs / 100) % 60)}.${pad(cs % 100)}`;
   }
@@ -82,7 +93,7 @@ export function renderScript(answer, opts = {}) {
   const unsure = opts.unsure ?? '';
   const parts = [];
   for (const seg of answer.segments ?? []) {
-    parts.push(`<div class="line" id="t-${Math.round(seg.start * 100)}">`);
+    parts.push(`<div class="line" id="t-${centiseconds(seg.start)}">`);
     parts.push(`<span class="time">${formatTime(seg.start)}</span>`);
     parts.push(`<span class="text">${lineText(seg, threshold, unsure)}</span>`);
     parts.push('</div>');

@@ -163,11 +163,17 @@ func createJob(t *testing.T, w *world, owner, name string, seconds float64) int6
 }
 
 // saveTranscript gives a recording its transcript, so that it is done.
-func saveTranscript(t *testing.T, w *world, id int64, seconds float64, words int) {
+//
+// The segments are the text of the transcript. A recording that gets none
+// gets the text of the test, so that the pages have something to show.
+func saveTranscript(t *testing.T, w *world, id int64, seconds float64, words int, segs ...store.Segment) {
 	t.Helper()
+	if len(segs) == 0 {
+		segs = []store.Segment{{Start: 0, Text: "Guten Tag"}}
+	}
 	err := w.store.SaveTranscript(context.Background(), id,
 		store.TranscriptRow{Language: "german", Duration: seconds, Words: words},
-		[]store.Segment{{Start: 0, Text: "Guten Tag"}}, 1)
+		segs, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

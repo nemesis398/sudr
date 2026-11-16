@@ -93,6 +93,27 @@ func TestTime(t *testing.T) {
 	}
 }
 
+// TestCentiseconds are the hundredths of a second that name a line of a
+// transcript. A time below zero is zero, so that a broken answer does not
+// put a minus into the link of the line.
+func TestCentiseconds(t *testing.T) {
+	for _, tc := range []struct {
+		seconds float64
+		want    int64
+	}{
+		{0, 0},
+		{4.12, 412},
+		{12.5, 1250},
+		{59.999, 6000},
+		{-0.5, 0},
+		{-1, 0},
+	} {
+		if got := Centiseconds(tc.seconds); got != tc.want {
+			t.Errorf("Centiseconds(%v) = %d, want %d", tc.seconds, got, tc.want)
+		}
+	}
+}
+
 // TestGzRoundTrip writes an answer, reads it back and reads it with a plain
 // gzip reader, the way the browser does.
 func TestGzRoundTrip(t *testing.T) {

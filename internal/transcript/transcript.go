@@ -57,20 +57,31 @@ func (a Answer) Words() int {
 	return len(strings.Fields(a.Text))
 }
 
+// Centiseconds are the hundredths of a second a time is written in.
+//
+// The seconds are rounded to whole hundredths, so the last two digits do not
+// flicker between two values. The browser rounds the same way, so both have
+// to be changed together.
+//
+// A time below zero is zero, so a broken answer does not put a minus into a
+// transcript.
+func Centiseconds(seconds float64) int64 {
+	if seconds < 0 {
+		seconds = 0
+	}
+	return int64(math.Round(seconds * 100))
+}
+
 // Time formats seconds the way the script of a transcript is timed:
 // mm:ss.dd under an hour, h:mm:ss.dd from an hour on.
 //
 // The seconds are rounded to whole hundredths first, so the last two digits
-// do not flicker between two values. The browser formats the same way, so
-// both have to be changed together.
+// do not flicker between two values.
 //
 // A time below zero is shown as zero, so a broken answer does not put a
 // minus into a transcript.
 func Time(seconds float64) string {
-	if seconds < 0 {
-		seconds = 0
-	}
-	cs := int64(math.Round(seconds * 100))
+	cs := Centiseconds(seconds)
 	if cs < 360000 {
 		return fmt.Sprintf("%02d:%02d.%02d", cs/6000, cs/100%60, cs%100)
 	}
