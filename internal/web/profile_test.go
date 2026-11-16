@@ -53,7 +53,7 @@ func TestTheProfileRenamesThePerson(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rec := w.post(t, "/profile/name", url.Values{"name": {"Alice E."}}.Encode())
+	rec := w.post(t, "/profile/name", url.Values{"name": {"Alice B."}}.Encode())
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the save answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
@@ -61,8 +61,8 @@ func TestTheProfileRenamesThePerson(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("the account is not there: ok=%v err=%v", ok, err)
 	}
-	if account.DisplayName != "Alice E." {
-		t.Errorf("the display name is %q, want Alice E.", account.DisplayName)
+	if account.DisplayName != "Alice B." {
+		t.Errorf("the display name is %q, want Alice B.", account.DisplayName)
 	}
 
 	// A name that is empty is refused.

@@ -36,15 +36,29 @@ SMB or a WebDAV folder, or it is deleted.
   with the times in the accent of the house.
 - **Archive:** a recording whose transcript is saved is moved to the SMB or
   WebDAV folder of its owner, or deleted when there is no archive.
+- **Profile:** every person has a page of their own: the name the interface
+  shows, the numbers of their recordings, their archive, their password, and
+  the sign-out.
+- **Household:** the accounts of the house are a list, and the transcripts
+  that others share are among the reader's own.
+- **Admin panel:** an admin sees the accounts, the state of the service, and
+  the jobs that need a person.
 
 Nobody sees the recordings of somebody else. A transcript reaches the household
 only when its owner shares it, and then read-only.
 
 ## 🔑 The sign-in
 
-súðr sits behind an OpenID Connect provider, Authelia in the house. The
-provider names the person, and the session cookie that holds the name is
+súðr knows a person by an account: a username, a display name, and two flags,
+one that says whether the person is an admin and one that says whether the
+person may come in at all. The session cookie holds the username and is
 signed with a key of the state directory. A session lasts fourteen days.
+
+There are two doors. An OpenID Connect provider, Authelia or the like, names
+the person, and the account is made on the first sign-in. The password of an
+account is the second door, and it is the only one of an installation without
+a provider. The two may be linked: the profile links the house's sign-in to
+the account.
 
 Every write carries a token in the header `X-Sudr-Token`, and the answer of
 every request carries a `Content-Security-Policy` that lets the page load
@@ -88,7 +102,9 @@ that a secret never goes through a command line.
 
 One JSON file, given with `-config`. Every key has to be there, and a
 configuration that would not run as it is written is refused with the name of
-the field that caused it.
+the field that caused it. The provider is optional: an installation without
+one has the accounts of the house and their own passwords, and its first
+account is made on a first-run page.
 
 | Key | Meaning |
 | --- | --- |
@@ -99,6 +115,7 @@ the field that caused it.
 | `oidc.issuer` | The provider the sign-in goes through. It speaks TLS, unless it is the loopback, which is the fake provider of the development. |
 | `oidc.client_id` | The name of the client at the provider. |
 | `oidc.client_secret_file` | The file the client secret is in. A relative path is taken from the directory of the configuration file. |
+| `admins` | The accounts that get the admin flag when they are made. The flag is set on the account and only then: after that the panel owns it. |
 
 The state directory holds the database, the uploads waiting for the engine, the
 answers of the engine and three secrets: the client secret is not in there,
