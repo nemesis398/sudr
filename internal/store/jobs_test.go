@@ -320,6 +320,46 @@ func TestClaimAtomic(t *testing.T) {
 	}
 }
 
+// A cancel of a recording that waits is one write, and it does not touch a
+// recording that a worker took in the meantime (spec §5.2).
+func TestCancelWaiting(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	taken := create(t, s, "alice", "taken")
+	if _, err := s.Claim(ctx); err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	waiting := create(t, s, "alice", "waiting")
+
+	// The recording that waits is canceled.
+	canceled, err := s.CancelWaiting(ctx, waiting.ID)
+	if err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if !canceled {
+		t.Error("the waiting recording was not canceled")
+	}
+	if got, err := s.Job(ctx, waiting.ID); err != nil {
+		t.Fatal(err)
+	} else if got.State != StateCanceled {
+		t.Errorf("the state of the waiting recording is %q, want %q", got.State, StateCanceled)
+	}
+
+	// The recording that a worker took is not: it is at the engine.
+	canceled, err = s.CancelWaiting(ctx, taken.ID)
+	if err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if canceled {
+		t.Error("the recording at the engine was canceled")
+	}
+	if got, err := s.Job(ctx, taken.ID); err != nil {
+		t.Fatal(err)
+	} else if got.State != StateRunning {
+		t.Errorf("the state of the recording at the engine is %q, want %q", got.State, StateRunning)
+	}
+}
+
 func TestRequeue(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()

@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Package queue works the recordings of the household through the engines
+// (spec §5.2).
+//
+// One worker works one engine instance. A worker takes the recording whose
+// owner waited longest, turns it into 16 kHz mono FLAC, sends it to its
+// instance and stores what comes back. When an instance does not answer, the
+// worker waits before it tries it again. When it stops on the same recording
+// three times, the recording fails.
+package queue
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/nemesis398/sudr/internal/store"
+	"github.com/nemesis398/sudr/internal/whisper"
+)
+
+// MaxAttempts is how often the engine may stop on the same recording before
+// the recording fails (spec §5.2).
+const MaxAttempts = 3
+
+// ErrCancelTimeout is a recording that did not stop at the engine in the time
+// a cancel waits for it. The caller turns it into a sentence, so the text
+// stays inside the package and repeats none of the sentences the interface
+// shows.
+var ErrCancelTimeout = errors.New("queue: the recording did not stop in time")
+
+// defaultBackoff is how long a worker waits before it tries an instance that
+// did not answer again: 30 s, then 1, 2 and 4 minutes, and from then on every
+// 5 minutes (spec §5.2).
+var defaultBackoff = []time.Duration{
+	30 * time.Second,
+	time.Minute,
+	2 * time.Minute,
+	4 * time.Minute,
+	5 * time.Minute,
+}
+
+// cancelWait is how long a cancel waits for the worker to close the
+// connection to the engine, and cancelPoll is how often it looks.
+const (
+	cancelWait = 5 * time.Second
+	cancelPoll = 5 * time.Millisecond
+)
+
+// Engine is the engine a worker talks to. The interface is the contract of
+// the plan: the client of the package whisper is the implementation the
+// service uses, and the plan's own fake engine stands behind it in the
+// tests. The queue asks for a transcript and knows nothing about http.
+type Engine interface {
+	Transcribe(ctx context.Context, r whisper.Request) ([]byte, error)
+}
+
+// Archiver is what happens to a recording once its transcript is saved: it
+// goes to the archive of its owner, or it is deleted. The queue does not
+// know how, so the interface is the contract of the plan and the mover of
+// the archive is its implementation.
+type Archiver interface {
+	AfterDone(ctx context.Context, j store.Job)
+}
+
+// Options is how the queue is built.
+type Options struct {
+	// Store holds the recordings and their transcripts.
+	Store *store.Store
+	// Instances are the engines to work on, one worker each.
+	Instances []string
+	// StateDir is where the work files and the transcripts live (spec §5.4).
+	StateDir string
+	// Engine builds the client of an instance. A nil Engine takes the
+	// client of the package whisper, which is what the service uses, so
+	// that the service has one thing to name and the tests have another.
+	Engine func(base string) Engine
+	// Archive is told about every recording that is done. A nil Archive
+	// leaves the recording where it is.
+	Archive Archiver
+	// Notify is called after every change of state.
+	Notify func()
+	// Backoff is how long a worker waits before it tries an instance that did
+	// not answer again. The last value repeats. A nil Backoff is the wait of
+	// spec §5.2. It is an option because the tests need a wait of
+	// milliseconds and the service needs the wait of the spec.
+	Backoff []time.Duration
+}
+
+// InstanceStatus is what the footer shows about an instance: whether its
+// worker is busy, when it is tried again and what it said the last time.
+type InstanceStatus struct {
+	Base      string
+	Busy      bool
+	DownUntil time.Time
+	LastError string
+}
+
+// Queue works the recordings of the household through the engines. It is safe
+// for concurrent use.
+type Queue struct {
+	store    *store.Store
+	stateDir string
+	engines  []Engine
+	bases    []string
+	archive  Archiver
+	notify   func()
+	backoff  []time.Duration
+
+	mu sync.Mutex
+	// instances are the engines and what their workers know about them.
+	instances []instance
+	// running holds the recordings that are at the engine, by their number.
+	running map[int64]*running
+}
+
+// instance is one engine and what its worker knows about it. The fields that
+// change while the queue runs are guarded by the lock of the queue.
+type instance struct {
+	// base is the address of the engine.
+	base string
+	// engine talks to it.
+	engine Engine
+	// wake tells the worker that there is something to do.
+	wake chan struct{}
+
+	// busy says the worker holds a recording.
+	busy bool
+	// downUntil is when the worker tries the instance again.
+	downUntil time.Time
+	// lastError is what the instance did the last time it did not answer.
+	lastError string
+	// step is the backoff step: how often the instance did not answer.
+	step int
+}
+
+// New builds the queue.
+func New(o Options) *Queue {
+	q := &Queue{
+		store:    o.Store,
+		stateDir: o.StateDir,
+		archive:  o.Archive,
+		notify:   o.Notify,
+		backoff:  o.Backoff,
+		running:  map[int64]*running{},
+	}
+	if len(q.backoff) == 0 {
+		q.backoff = defaultBackoff
+	}
+	build := o.Engine
+	if build == nil {
+		build = func(base string) Engine { return whisper.New(base, nil) }
+	}
+	for _, base := range o.Instances {
+		q.instances = append(q.instances, instance{
+			base:   base,
+			engine: build(base),
+			wake:   make(chan struct{}, 1),
+		})
+	}
+	return q
+}
+
+// Run recovers the recordings that were running when the service stopped and
+// then works the queue, one worker per instance, until ctx ends.
+func (q *Queue) Run(ctx context.Context) {
+	// The work directory holds the sound of the recordings that are running.
+	if err := os.MkdirAll(filepath.Join(q.stateDir, "work"), 0o700); err != nil {
+		slog.Error("the work directory could not be made", "error", err)
+	}
+	q.recover(ctx)
+	// The recordings that wait are taken right away: nobody has to wake the
+	// workers for them.
+	q.Wake()
+
+	var wg sync.WaitGroup
+	for i := range q.instances {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			q.worker(ctx, i)
+		}(i)
+	}
+	wg.Wait()
+}
+
+// recover puts the recordings that were running when the service stopped back
+// into the queue of their person and deletes their work files (spec §5.2).
+func (q *Queue) recover(ctx context.Context) {
+	jobs, err := q.store.Recover(ctx)
+	if err != nil {
+		slog.Error("the recordings that were running could not be recovered", "error", err)
+		return
+	}
+	for _, j := range jobs {
+		q.remove(q.workPath(j.ID))
+	}
+	if len(jobs) > 0 {
+		q.changed()
+	}
+}
+
+// Wake tells the workers that there is something to do.
+func (q *Queue) Wake() {
+	for _, in := range q.instances {
+		select {
+		case in.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// Status is what the workers know about the instances.
+func (q *Queue) Status() []InstanceStatus {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := make([]InstanceStatus, 0, len(q.instances))
+	for _, in := range q.instances {
+		out = append(out, InstanceStatus{
+			Base:      in.base,
+			Busy:      in.busy,
+			DownUntil: in.downUntil,
+			LastError: in.lastError,
+		})
+	}
+	return out
+}
+
+// Cancel stops a recording. A recording that waits is canceled right away and
+// its file is deleted; a recording that is at the engine has its connection
+// closed (spec §5.2).
+//
+// Only the owner may cancel a recording, and only one that is not finished: a
+// recording of somebody else is not there, and a finished one cannot be
+// canceled.
+func (q *Queue) Cancel(ctx context.Context, owner string, id int64) error {
+	job, err := q.store.Own(ctx, owner, id)
+	if err != nil {
+		return err
+	}
+	switch job.State {
+	case store.StateDone, store.StateFailed, store.StateCanceled:
+		return store.ErrState
+	case store.StateQueued, store.StatePaused:
+		// The cancel is one write with the state in it: a recording that
+		// a worker takes in the meantime is at the engine, and the cancel
+		// has to stop it there.
+		canceled, err := q.store.CancelWaiting(ctx, id)
+		if err != nil {
+			return err
+		}
+		if canceled {
+			q.remove(job.UploadPath)
+			q.changed()
+			return nil
+		}
+		// The worker took the recording in the meantime, so the cancel
+		// goes the other way around.
+	}
+
+	// The recording is at the engine: the worker closes the connection and
+	// deletes the files. Wait for it, so that the recording is canceled when
+	// the caller comes back.
+	deadline := time.Now().Add(cancelWait)
+	for {
+		q.cancelRunning(id)
+		now, err := q.store.Job(ctx, id)
+		if err != nil {
+			return err
+		}
+		switch now.State {
+		case store.StateCanceled:
+			return nil
+		case store.StateDone, store.StateFailed:
+			// The recording ended while the cancel was on its way: the
+			// caller is told the state it has (spec §5.2).
+			return store.ErrState
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if time.Now().After(deadline) {
+			return ErrCancelTimeout
+		}
+		time.Sleep(cancelPoll)
+	}
+}
+
+// cancelRunning tells the worker of a recording that the person wants it to
+// stop. It does nothing when the worker has not taken the recording yet.
+func (q *Queue) cancelRunning(id int64) {
+	q.mu.Lock()
+	run, ok := q.running[id]
+	q.mu.Unlock()
+	if ok {
+		run.cancelByUser()
+	}
+}
+
+// setBusy says whether the worker of an instance holds a recording.
+func (q *Queue) setBusy(index int, busy bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.instances[index].busy = busy
+}
+
+// down remembers that an instance did not answer: the worker waits before it
+// tries it again, and the footer says when (spec §5.2).
+func (q *Queue) down(index int, err error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	s := &q.instances[index]
+	step := s.step
+	if step >= len(q.backoff) {
+		step = len(q.backoff) - 1
+	}
+	s.downUntil = time.Now().Add(q.backoff[step])
+	s.lastError = err.Error()
+	s.step++
+}
+
+// answered forgets that an instance did not answer: it answers again, so the
+// wait is over and the step of the backoff starts at the beginning.
+func (q *Queue) answered(index int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	s := &q.instances[index]
+	s.downUntil = time.Time{}
+	s.lastError = ""
+	s.step = 0
+}
+
+// isDown says whether the worker of an instance is waiting for it.
+func (q *Queue) isDown(index int) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return !q.instances[index].downUntil.IsZero()
+}
+
+// workPath is where the sound of a recording waits for the engine
+// (spec §5.4).
+func (q *Queue) workPath(id int64) string {
+	return filepath.Join(q.stateDir, "work", fmt.Sprintf("%d.flac", id))
+}
+
+// transcriptPath is where the answer of the engine is stored (spec §5.4).
+func (q *Queue) transcriptPath(job store.Job) string {
+	return filepath.Join(q.stateDir, "transcripts", job.Owner, fmt.Sprintf("%d.json.gz", job.ID))
+}
+
+// remove deletes a file. A file that is not there is not an error.
+func (q *Queue) remove(path string) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Error("the file could not be deleted", "path", path, "error", err)
+	}
+}
+
+// changed says that something changed.
+func (q *Queue) changed() {
+	if q.notify != nil {
+		q.notify()
+	}
+}

@@ -452,6 +452,26 @@ func (s *Store) MarkCanceled(ctx context.Context, id int64) error {
 	return s.finish(ctx, id, StateCanceled, "")
 }
 
+// CancelWaiting marks a recording that waits as canceled and says whether it
+// did it. A recording that a worker took in the meantime is at the engine and
+// does not wait any more, so the cancel has to stop it there (spec §5.2).
+//
+// The write is one statement with the state in it, so that a worker cannot
+// take the recording between the reading of the state and this write.
+func (s *Store) CancelWaiting(ctx context.Context, id int64) (bool, error) {
+	res, err := s.w.ExecContext(ctx,
+		`UPDATE job SET state = ?, error = '', finished_at = ? WHERE id = ? AND state IN (`+inLine+`)`,
+		StateCanceled, stamp(s.moment()), id)
+	if err != nil {
+		return false, fmt.Errorf("store: cancel the recording %d: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: cancel the recording %d: %w", id, err)
+	}
+	return n > 0, nil
+}
+
 // finish ends a recording: the state, the reason and the moment it ended.
 func (s *Store) finish(ctx context.Context, id int64, state, msg string) error {
 	res, err := s.w.ExecContext(ctx,
