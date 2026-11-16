@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+// The script and the tape of a transcript are drawn by the browser from the
+// answer of the engine (spec §4.5 and §4.6).
+import { plainText, renderScript, renderTape } from './script.mjs';
+
 // The clock in the bar shows the time in Berlin, the timezone the service
 // keeps its times in (spec §4.2).
 const clock = document.getElementById('clock');
@@ -20,12 +24,14 @@ if (clock) {
 // The browser's part of the overview: the upload, the queue and the stream
 // of changes (spec §4.4 and §5.3).
 //
-// Every write carries the token, and the three sentences the browser writes
-// itself come from the body, so that they are written in one place.
+// Every write carries the token, and the sentences the browser writes itself
+// come from the body, so that they are written in one place.
 const body = document.body;
 const token = document.querySelector('meta[name="sudr-token"]')?.content ?? '';
 const uploading = body.dataset.uploading ?? '';
 const lost = body.dataset.lost ?? '';
+const unsure = body.dataset.unsure ?? '';
+const copyFailed = body.dataset.copy ?? '';
 
 // The space the reader looks at, and the page the reader is on.
 const space = () => document.getElementById('space')?.value ?? 'own';
@@ -73,8 +79,13 @@ const swap = (html) => {
 // post sends a write to the service. The token goes with it, and the answer
 // is a piece of the page that is put in place. A refusal is a sentence and
 // goes into the footer.
+//
+// The promise it gives back says whether the write went through: false when
+// the server refused it or when the answer never arrived. A caller that
+// leaves the page waits for that, so that a refusal is read and not a page
+// that is gone.
 const post = (path, body) => {
-  fetch(path, {
+  return fetch(path, {
     method: 'POST',
     headers: { 'X-Sudr-Token': token },
     body: body ?? null,
@@ -83,18 +94,20 @@ const post = (path, body) => {
     .then(({ res, text }) => {
       if (res.ok) {
         swap(text);
-        return;
+        return true;
       }
       if (text.trimStart().startsWith('<')) {
         swap(text);
-        return;
+        return false;
       }
       ownText = text;
       paintFoot();
+      return false;
     })
     .catch(() => {
       ownText = lost;
       paintFoot();
+      return false;
     });
 };
 
@@ -222,6 +235,81 @@ document.getElementById('dlg-yes')?.addEventListener('click', () => {
   const action = pending;
   pending = null;
   if (action) action();
+});
+
+// The transcript page: the answer of the engine, the script and the tape
+// drawn from it (spec §4.4 and §4.6).
+//
+// The server sends the answer as it is stored and the browser unpacks it, so
+// that the server's part of the work is a file read and a copy.
+const tr = document.getElementById('tr');
+let answer = null;
+
+if (tr?.dataset.src) {
+  fetch(tr.dataset.src)
+    .then((res) => (res.ok ? res.json() : null))
+    .then((a) => {
+      if (!a) return;
+      answer = a;
+      const tape = document.getElementById('tape');
+      if (tape) tape.innerHTML = renderTape(a);
+      const script = document.getElementById('script');
+      if (script) script.innerHTML = renderScript(a, { unsure: unsure });
+      // There is something to copy now, so the copy button comes out of
+      // its hiding.
+      const copy = document.getElementById('tr-copy');
+      if (copy) copy.hidden = false;
+      // A line of the transcript can be linked to: the search links to the
+      // line a word is in.
+      if (location.hash) {
+        const line = document.getElementById(location.hash.slice(1));
+        if (line) line.scrollIntoView();
+      }
+    })
+    .catch(() => {
+      ownText = lost;
+      paintFoot();
+    });
+}
+
+// The copy button puts the transcript on the clipboard, in the shape of the
+// Markdown export. A clipboard that refuses the text says so in the footer.
+document.getElementById('tr-copy')?.addEventListener('click', () => {
+  if (!answer) return;
+  navigator.clipboard.writeText(plainText(answer)).catch(() => {
+    ownText = copyFailed;
+    paintFoot();
+  });
+});
+
+// The share of a transcript. The answer swaps the button, so the click is
+// watched on the document and not on the button itself.
+document.addEventListener('click', (e) => {
+  const button = e.target.closest?.('[data-share]');
+  if (!button) return;
+  const shared = button.dataset.share === '1' ? '0' : '1';
+  post(`/transcript/${button.dataset.id}/share`, new URLSearchParams({ shared: shared }));
+});
+
+// The delete of the transcript page. The recording is gone afterwards, so
+// the reader goes back to the overview.
+//
+// The reader goes back only when the delete went through: a refusal (the
+// recording is at the engine, or it is not there) is a sentence in the
+// footer, and the recording is still there.
+document.addEventListener('click', (e) => {
+  const button = e.target.closest?.('[data-tr-delete]');
+  if (!button) return;
+  const id = button.dataset.trDelete;
+  const run = () => post(`/jobs/${id}/delete${spaceQuery()}`).then((ok) => {
+    if (!ok) return;
+    location.href = '/' + spaceQuery();
+  });
+  if (button.dataset.confirm) {
+    ask(button, run);
+    return;
+  }
+  run();
 });
 
 // A row is dragged by its grip, and the drop writes the new order.

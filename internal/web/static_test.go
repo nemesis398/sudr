@@ -11,7 +11,7 @@ import (
 // The static files are served as they are, with the type the browser expects,
 // and nothing else of the tree is.
 func TestStatic(t *testing.T) {
-	h := testServer().Handler()
+	h := testServer(t).Handler()
 	for _, tc := range []struct {
 		path, wantType string
 		want           int
@@ -43,7 +43,7 @@ func TestStatic(t *testing.T) {
 // The static files are the ones the tree holds, and the guard covers them
 // like every other answer.
 func TestStaticIsGuarded(t *testing.T) {
-	h := testServer().Handler()
+	h := testServer(t).Handler()
 	rec := do(h, "GET", "/static/sudr.css", "evil.example", nil)
 	if rec.Code != 403 {
 		t.Errorf("status %d, want 403", rec.Code)

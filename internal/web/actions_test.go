@@ -159,7 +159,7 @@ func TestCancelFinishedIsQuiet(t *testing.T) {
 
 // A delete takes the files of the recording away: the upload of the person
 // and the transcript of the engine.
-func TestDeleteRemovesFiles(t *testing.T) {
+func TestDeleteActionRemovesTheFiles(t *testing.T) {
 	w := newWorld(t, "alice")
 	id := createJob(t, w, "alice", "gone.wav", 10)
 

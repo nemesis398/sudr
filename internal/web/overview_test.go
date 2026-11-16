@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -115,9 +116,16 @@ func newWorldWith(t *testing.T, person string, limits Limits) *world {
 // context.
 func (w *world) handler(t *testing.T) http.Handler {
 	t.Helper()
+	return w.as(t, w.person)
+}
+
+// as is the service behind the request guard, with another person in the
+// context.
+func (w *world) as(t *testing.T, person string) http.Handler {
+	t.Helper()
 	mux := http.NewServeMux()
 	w.server.routes(mux)
-	return asPerson(Guard(staticFirst(mux), testHost, testOrigin, testToken), w.person)
+	return asPerson(Guard(staticFirst(mux), testHost, testOrigin, testToken), person)
 }
 
 // asPerson puts a person into the context of every request.
@@ -347,16 +355,19 @@ func TestOverviewShowsTheFoot(t *testing.T) {
 // there, so the button loses its text and the fragment appears twice.
 func TestPageCarriesNoIDTwice(t *testing.T) {
 	w := newWorld(t, "alice")
-	rec := w.get(t, "/")
-	if rec.Code != 200 {
-		t.Fatalf("GET /: status %d", rec.Code)
-	}
-	seen := map[string]bool{}
-	for _, m := range regexp.MustCompile(`\bid="([^"]+)"`).FindAllStringSubmatch(rec.Body.String(), -1) {
-		if seen[m[1]] {
-			t.Errorf("the page carries the id %q twice", m[1])
+	id, _ := doneJob(t, w, "alice", "interview.wav", 412)
+	for _, path := range []string{"/", "/transcript/" + strconv.FormatInt(id, 10)} {
+		rec := w.get(t, path)
+		if rec.Code != 200 {
+			t.Fatalf("GET %s: status %d", path, rec.Code)
 		}
-		seen[m[1]] = true
+		seen := map[string]bool{}
+		for _, m := range regexp.MustCompile(`\bid="([^"]+)"`).FindAllStringSubmatch(rec.Body.String(), -1) {
+			if seen[m[1]] {
+				t.Errorf("the page %s carries the id %q twice", path, m[1])
+			}
+			seen[m[1]] = true
+		}
 	}
 }
 
@@ -388,5 +399,21 @@ func TestOverviewSaysWhenNothingWaits(t *testing.T) {
 	}
 	if !strings.Contains(body, "meeting.m4a") {
 		t.Error("the overview does not hold the recording of the queue")
+	}
+}
+
+// The pieces of a page without a queue are the counter and the footer: the
+// pages that show no recording do not draw the queue (spec §7).
+func TestFragmentsOfAPageWithoutAQueue(t *testing.T) {
+	w := newWorld(t, "alice")
+	createJob(t, w, "alice", "waiting.wav", 10)
+	pieces := w.server.fragments("alice", "own", "other")
+	for _, name := range []string{"need", "foot"} {
+		if _, ok := pieces[name]; !ok {
+			t.Errorf("the pieces of the page lack %q", name)
+		}
+	}
+	if _, ok := pieces["queue"]; ok {
+		t.Error("the pieces of a page without a queue carry the queue")
 	}
 }

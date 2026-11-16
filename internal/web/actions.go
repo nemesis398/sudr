@@ -4,16 +4,15 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
+	"github.com/nemesis398/sudr/internal/transcript"
 )
 
 // action does one of the things a row of the queue offers.
@@ -99,7 +98,7 @@ func (s *Server) removeFiles(j store.Job) {
 		remove(j.UploadPath)
 	}
 	// The transcript lies where the queue wrote it (spec §5.4).
-	remove(filepath.Join(s.deps.StateDir, "transcripts", j.Owner, fmt.Sprintf("%d.json.gz", j.ID)))
+	remove(transcript.Path(s.deps.StateDir, j.Owner, j.ID))
 }
 
 // answerAction writes the piece of the page that changed: the queue when the

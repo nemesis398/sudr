@@ -1,0 +1,41 @@
+{{/* The transcript page: the name of the recording, the line under it, the
+     tape, the script and the things a reader can do with it (spec §4.4).
+     The tape and the script are drawn by the browser from the answer of the
+     engine, so the server sends the answer and gets out of the way. */}}
+{{define "transcript"}}
+<div id="tr"{{if .DataSrc}} data-src="{{.DataSrc}}"{{end}}>
+<div class="tr-head">
+<b class="tr-name">{{.Name}}</b>
+{{if .Realtime}}<span class="tr-rt">{{.Realtime}}</span>{{end}}
+</div>
+{{if .Done}}
+<div class="tr-meta">{{.Language}} · {{.Length}} · {{.Words}} · {{.When}}</div>
+{{if .NoSpeech}}<p class="tr-empty">{{.NoSpeech}}</p>
+{{else}}
+<div id="tape" class="tape"></div>
+<div id="script" class="script"></div>
+{{end}}
+{{else}}
+<div class="tr-meta"><span class="tr-state">{{.State}}</span>{{if .Error}} · {{.Error}}{{end}}</div>
+<p class="tr-back"><a href="/">{{.Overview}}</a></p>
+{{end}}
+<div class="tr-acts">
+{{if .Done}}
+<a class="btn" href="/transcript/{{.ID}}/export/json">JSON</a>
+<a class="btn" href="/transcript/{{.ID}}/export/md">Markdown</a>
+<a class="btn" href="/transcript/{{.ID}}/export/pdf">PDF</a>
+{{/* The copy button waits for the answer of the engine: the browser shows
+     it when there is something to copy. */}}
+<button type="button" class="btn" id="tr-copy" hidden>copy</button>
+{{end}}
+{{if .CanShare}}{{template "share" .}}{{end}}
+{{if .CanDelete}}
+<button type="button" class="btn" id="tr-delete" data-tr-delete="{{.ID}}" data-confirm-title="{{.ConfirmTitle}}" data-confirm="{{.Confirm}}">delete</button>
+{{end}}
+</div>
+</div>
+{{end}}
+
+{{/* The share of a transcript: the button that shares it with the
+     household and the button that takes it back. */}}
+{{define "share"}}<div id="share">{{if .Shared}}<button type="button" class="btn" id="tr-share" data-share="1" data-id="{{.ID}}">unshare</button>{{else}}<button type="button" class="btn" id="tr-share" data-share="0" data-id="{{.ID}}">share</button>{{end}}</div>{{end}}

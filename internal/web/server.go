@@ -106,10 +106,14 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 	mux.Handle("GET /{$}", s.gate(s.page("overview")))
 	mux.Handle("GET /transcripts", s.gate(s.page("transcripts")))
-	mux.Handle("GET /transcript/{id}", s.gate(s.page("transcript")))
 	mux.Handle("GET /vocabulary", s.gate(s.page("vocabulary")))
 	mux.Handle("GET /settings", s.gate(s.page("settings")))
 	mux.Handle("GET /events", s.gate(http.HandlerFunc(s.events)))
+
+	mux.Handle("GET /transcript/{id}", s.gate(http.HandlerFunc(s.transcript)))
+	mux.Handle("GET /transcript/{id}/data", s.gate(http.HandlerFunc(s.transcriptData)))
+	mux.Handle("GET /transcript/{id}/export/{format}", s.gate(http.HandlerFunc(s.transcriptExport)))
+	mux.Handle("POST /transcript/{id}/share", s.gate(http.HandlerFunc(s.share)))
 
 	mux.Handle("POST /jobs", s.gate(http.HandlerFunc(s.upload)))
 	mux.Handle("POST /jobs/reorder", s.gate(http.HandlerFunc(s.reorder)))
@@ -144,13 +148,17 @@ type pageData struct {
 	House  string
 	// Keep is the label of the button that closes the dialog.
 	Keep string
-	// Uploading, Lost and Unsure are the sentences the browser writes
+	// Uploading, Lost, Unsure and Copy are the sentences the browser writes
 	// itself. They come from say, so that they are written in one place.
 	Uploading string
 	Lost      string
 	Unsure    string
+	Copy      string
 	// View is what the pieces of the page draw.
 	View view
+	// Transcript is what the transcript page draws. It is nil on the other
+	// pages.
+	Transcript *transcriptView
 }
 
 // tab is one of the bar's pages.
@@ -176,28 +184,41 @@ func (s *Server) page(key string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		person := auth.FromContext(r.Context())
 		sp := space(r)
-		data := pageData{
-			Token:     s.deps.Token,
-			Page:      key,
-			Person:    person,
-			Space:     sp,
-			Tabs:      tabs,
-			Search:    say.SearchPlaceholder,
-			House:     say.SpaceHousehold,
-			Keep:      say.KeepIt,
-			Uploading: uploadingPattern(),
-			Lost:      say.FootLost,
-			Unsure:    say.Unsure,
-			View:      s.viewOf(r.Context(), person, sp),
-		}
-		var buf bytes.Buffer
-		if err := s.tpl.ExecuteTemplate(&buf, "layout.html", data); err != nil {
-			http.Error(w, say.ErrPageFailed, http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(buf.Bytes())
+		s.draw(w, key, s.viewOf(r.Context(), person, sp), nil, person, sp)
 	}
+}
+
+// draw writes the page: the bar and the footer around what the page shows.
+//
+// The transcript page brings its own view; the other pages bring the view of
+// the pieces the event stream swaps.
+//
+// The person and the space come with it: they are read from the request
+// once, and the page and the view of the pieces need the same ones.
+func (s *Server) draw(w http.ResponseWriter, key string, v view, tr *transcriptView, person, sp string) {
+	data := pageData{
+		Token:      s.deps.Token,
+		Page:       key,
+		Person:     person,
+		Space:      sp,
+		Tabs:       tabs,
+		Search:     say.SearchPlaceholder,
+		House:      say.SpaceHousehold,
+		Keep:       say.KeepIt,
+		Uploading:  uploadingPattern(),
+		Lost:       say.FootLost,
+		Unsure:     say.Unsure,
+		Copy:       say.ErrCopy,
+		View:       v,
+		Transcript: tr,
+	}
+	var buf bytes.Buffer
+	if err := s.tpl.ExecuteTemplate(&buf, "layout.html", data); err != nil {
+		http.Error(w, say.ErrPageFailed, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(buf.Bytes())
 }
 
 // refuse answers with a sentence and nothing else. The body is text, so

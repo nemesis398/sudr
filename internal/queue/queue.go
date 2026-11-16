@@ -348,11 +348,6 @@ func (q *Queue) workPath(id int64) string {
 	return filepath.Join(q.stateDir, "work", fmt.Sprintf("%d.flac", id))
 }
 
-// transcriptPath is where the answer of the engine is stored (spec §5.4).
-func (q *Queue) transcriptPath(job store.Job) string {
-	return filepath.Join(q.stateDir, "transcripts", job.Owner, fmt.Sprintf("%d.json.gz", job.ID))
-}
-
 // remove deletes a file. A file that is not there is not an error.
 func (q *Queue) remove(path string) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {

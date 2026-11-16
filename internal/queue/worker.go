@@ -195,7 +195,7 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 		q.fail(ctx, job, fmt.Sprintf(say.ErrEngine, err))
 		return
 	}
-	if err := transcript.WriteGz(q.transcriptPath(job), answer); err != nil {
+	if err := transcript.WriteGz(transcript.Path(q.stateDir, job.Owner, job.ID), answer); err != nil {
 		q.answered(index)
 		q.fail(ctx, job, err.Error())
 		return

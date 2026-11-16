@@ -77,6 +77,16 @@ func Time(seconds float64) string {
 	return fmt.Sprintf("%d:%02d:%02d.%02d", cs/360000, cs/6000%60, cs/100%60, cs%100)
 }
 
+// Path is where the answer of the engine of a recording is stored
+// (spec §5.4): the transcripts of the person, the number of the recording
+// and the .json.gz of the answer.
+//
+// The queue writes the file and the web reads it and deletes it, so the
+// layout of the state directory is written in one place.
+func Path(stateDir, owner string, id int64) string {
+	return filepath.Join(stateDir, "transcripts", owner, fmt.Sprintf("%d.json.gz", id))
+}
+
 // WriteGz writes the answer of the engine compressed to path.
 //
 // The file is written to a temporary file in the same directory and renamed

@@ -7,7 +7,7 @@
 <title>súðr</title>
 <link rel="stylesheet" href="/static/sudr.css">
 </head>
-<body data-page="{{.Page}}" data-uploading="{{.Uploading}}" data-lost="{{.Lost}}" data-unsure="{{.Unsure}}">
+<body data-page="{{.Page}}" data-uploading="{{.Uploading}}" data-lost="{{.Lost}}" data-unsure="{{.Unsure}}" data-copy="{{.Copy}}">
 <div class="app">
   <nav class="bar">
     <div class="brand">súðr</div>
@@ -26,7 +26,7 @@
     <time id="clock" class="clock"></time>
   </nav>
 
-  <main id="main">{{if eq .Page "overview"}}{{template "overview" .View}}{{end}}</main>
+  <main id="main">{{if eq .Page "overview"}}{{template "overview" .View}}{{else if eq .Page "transcript"}}{{template "transcript" .Transcript}}{{end}}</main>
 
   <footer>{{template "foot" .View}}</footer>
 </div>

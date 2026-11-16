@@ -197,3 +197,12 @@ func gunzip(t *testing.T, path string) []byte {
 	}
 	return b
 }
+
+// The answer of the engine of a recording lies where the queue writes it and
+// where the web reads it and deletes it (spec §5.4).
+func TestPath(t *testing.T) {
+	want := filepath.Join("/var/lib/sudr", "transcripts", "alice", "12.json.gz")
+	if got := Path("/var/lib/sudr", "alice", 12); got != want {
+		t.Errorf("the path is %q, want %q", got, want)
+	}
+}

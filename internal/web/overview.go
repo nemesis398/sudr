@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"net/url"
 	"sort"
@@ -167,15 +168,11 @@ func (s *Server) viewOf(ctx context.Context, viewer, sp string) view {
 		return v
 	}
 	for _, l := range recent {
-		seconds := l.Transcript.Duration
-		if seconds == 0 {
-			seconds = l.Job.AudioSeconds
-		}
 		row := recentRow{
 			ID:       l.Job.ID,
 			Name:     l.Job.Name,
 			State:    l.Job.State,
-			Length:   length(seconds),
+			Length:   length(durationOf(l.Transcript, l.Job)),
 			Language: l.Transcript.Language,
 			Words:    l.Transcript.Words,
 			When:     when(l.Job.FinishedAt, now),
@@ -208,16 +205,45 @@ func (s *Server) viewOf(ctx context.Context, viewer, sp string) view {
 	}
 
 	// The recordings that want the reader.
+	v.Need, v.NeedHref = s.needOf(ctx, viewer)
+	return v
+}
+
+// barOf draws what the bar and the footer show on a page that has no queue:
+// the counter of the recordings that want the reader and what the engines do.
+//
+// The transcript page shows neither the queue nor the last transcripts, so
+// it does not read them (spec §7).
+func (s *Server) barOf(ctx context.Context, viewer string) view {
+	v := view{Foot: s.foot()}
+	if s.deps.Store == nil {
+		return v
+	}
+	v.Need, v.NeedHref = s.needOf(ctx, viewer)
+	return v
+}
+
+// needOf is the counter in the bar: how many recordings want the reader and
+// the first of them (spec §4.4). Nothing is shown when there are none.
+func (s *Server) needOf(ctx context.Context, viewer string) (string, string) {
 	count, first, err := s.deps.Store.Attention(ctx, viewer)
 	if err != nil {
 		slog.Error("the recordings that want attention could not be read", "error", err)
-		return v
+		return "", ""
 	}
-	if count > 0 {
-		v.Need = needGlyph + " " + strconv.Itoa(count)
-		v.NeedHref = "/transcript/" + strconv.FormatInt(first, 10)
+	if count == 0 {
+		return "", ""
 	}
-	return v
+	return needGlyph + " " + strconv.Itoa(count), "/transcript/" + strconv.FormatInt(first, 10)
+}
+
+// durationOf is how long a recording is: the length of its transcript, and
+// the length of the recording itself when the transcript has none.
+func durationOf(row store.TranscriptRow, job store.Job) float64 {
+	if row.Duration == 0 {
+		return job.AudioSeconds
+	}
+	return row.Duration
 }
 
 // The pieces of the page that the event stream sends. The queue and the
@@ -231,10 +257,15 @@ var (
 // fragments draws the pieces of a page for the event stream. The hub calls
 // it for every subscriber.
 func (s *Server) fragments(viewer, sp, page string) map[string]string {
-	v := s.viewOf(context.Background(), viewer, sp)
+	ctx := context.Background()
 	pieces := overviewPieces
-	if page != "overview" {
+	var v view
+	if page == "overview" {
+		v = s.viewOf(ctx, viewer, sp)
+	} else {
+		// The pages without a queue show the counter and the footer only.
 		pieces = barPieces
+		v = s.barOf(ctx, viewer)
 	}
 	out := map[string]string{}
 	for _, name := range pieces {
@@ -245,8 +276,16 @@ func (s *Server) fragments(viewer, sp, page string) map[string]string {
 
 // piece draws one piece of the page.
 func (s *Server) piece(name string, v view) []byte {
+	return drawPiece(s.tpl, name, v)
+}
+
+// drawPiece draws one piece of the page with the data it needs.
+//
+// The data is typed, so that a piece that is drawn with the wrong view does
+// not go unnoticed.
+func drawPiece[T any](tpl *template.Template, name string, data T) []byte {
 	var buf bytes.Buffer
-	if err := s.tpl.ExecuteTemplate(&buf, name, v); err != nil {
+	if err := tpl.ExecuteTemplate(&buf, name, data); err != nil {
 		slog.Error("a piece of the page could not be drawn", "piece", name, "error", err)
 		return nil
 	}

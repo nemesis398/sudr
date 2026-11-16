@@ -3,6 +3,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/config"
 	"github.com/nemesis398/sudr/internal/say"
+	"github.com/nemesis398/sudr/internal/store"
 )
 
 const (
@@ -49,14 +51,30 @@ func testSessions() auth.Sessions {
 	return auth.Sessions{Key: []byte("the key of the web tests, 32 bytes!"), Now: time.Now}
 }
 
-// testServer is a server with the site's configuration.
-func testServer() *Server {
+// testServer is a server with the site's configuration and a store that
+// holds one recording of the reader, so that the page of a transcript is
+// there.
+func testServer(t *testing.T) *Server {
+	t.Helper()
+	st, err := store.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	if _, err := st.CreateJob(context.Background(), store.NewJob{
+		Owner:    "alice",
+		Name:     "interview.wav",
+		Language: "auto",
+	}); err != nil {
+		t.Fatal(err)
+	}
 	return New(config.Config{
 		Listen:    "192.0.2.10:8090",
 		PublicURL: "https://transcribe.example.com",
 		StateDir:  "/var/lib/sudr",
 		Instances: []string{"http://127.0.0.1:8081"},
 	}, Deps{
+		Store: st,
 		Token: testToken,
 		OIDC: &auth.OIDC{
 			Issuer:       "http://127.0.0.1:18400",
@@ -179,6 +197,9 @@ func TestGuardWithoutATokenRefusesEveryWrite(t *testing.T) {
 // The token is a secret, so the comparison takes the same time whatever it
 // compares. The check is in the source, so the test reads the source: the
 // block that reads the token and refuses the write, not the whole file.
+//
+// The source says how the comparison is written, not what it does: the
+// behaviour is pinned by the test below it.
 func TestGuardComparesTheTokenInConstantTime(t *testing.T) {
 	source, err := os.ReadFile("guard.go")
 	if err != nil {
@@ -195,10 +216,25 @@ func TestGuardComparesTheTokenInConstantTime(t *testing.T) {
 	}
 }
 
+// A write with a token of the right length but the wrong bytes is refused,
+// and a write with the right token goes through.
+func TestGuardRefusesAWrongTokenOfTheRightLength(t *testing.T) {
+	h := guarded(testToken)
+	wrong := strings.Repeat("x", len(testToken))
+	rec := do(h, "POST", "/x", testHost, map[string]string{"X-Sudr-Token": wrong})
+	if rec.Code != 403 {
+		t.Errorf("a write with a wrong token of the right length: status %d, want 403", rec.Code)
+	}
+	rec = do(h, "POST", "/x", testHost, map[string]string{"X-Sudr-Token": testToken})
+	if rec.Code != 200 {
+		t.Errorf("a write with the right token: status %d, want 200", rec.Code)
+	}
+}
+
 // The pages are the ones the guard lets another site link to, and the ones
 // the bar offers.
 func TestServerServesThePages(t *testing.T) {
-	h := testServer().Handler()
+	h := testServer(t).Handler()
 	session := sessionCookie(t)
 	for _, path := range []string{"/", "/transcripts", "/transcript/1", "/vocabulary", "/settings"} {
 		t.Run(path, func(t *testing.T) {
@@ -225,7 +261,7 @@ func TestServerServesThePages(t *testing.T) {
 
 // The health check of the server answers ok.
 func TestServerHealthCheck(t *testing.T) {
-	rec := do(testServer().Handler(), "GET", "/healthz", "192.0.2.10:8090", nil)
+	rec := do(testServer(t).Handler(), "GET", "/healthz", "192.0.2.10:8090", nil)
 	if rec.Code != 200 || rec.Body.String() != "ok" {
 		t.Errorf("status %d, body %q", rec.Code, rec.Body.String())
 	}

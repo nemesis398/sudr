@@ -111,9 +111,36 @@ td.st.run { color:var(--mauve); }
 td.owner { color:var(--overlay1); font-weight:400; }
 th.r { text-align:right; }
 
+/* the transcript page: the name, the line under it, the tape, the script and
+   the things a reader can do with it */
+#tr { margin:0.462rem 1.231rem 0; }
+.tr-head { display:flex; align-items:baseline; gap:0.923rem; }
+.tr-name { font-size:1.077rem; overflow-wrap:anywhere; }
+.tr-rt { margin-left:auto; color:var(--mauve); font-weight:700; }
+.tr-meta { color:var(--subtext0); margin-top:0.231rem; }
+.tr-empty { color:var(--overlay1); padding:0.615rem 0; }
+.tr-back { margin-top:0.231rem; }
+.tr-acts { display:flex; gap:2px; margin:0.923rem 0; flex-wrap:wrap; }
+
+/* the tape: one row of blocks, the silences in one colour and the speech in
+   another */
+.tape { height:1.231rem; margin:0.615rem 0; background:var(--surface0); }
+.tape svg { display:block; width:100%; height:100%; }
+.tape .silence { fill:var(--surface0); }
+.tape .speech { fill:var(--surface1); }
+
+/* the script: a fixed column of times on the left and the text on the right,
+   so that the eye reads down a column of times and a column of words */
+.script { margin:0.615rem 0; }
+.script .line { display:flex; }
+.script .time { flex:0 0 10ch; width:10ch; color:var(--mauve); }
+.script .text { flex:1; min-width:0; overflow-wrap:anywhere; }
+
 /* one breakpoint: the queue becomes one column, the timestamp of a
    transcript goes above its text, and the clock is gone */
 @media (max-width: 760px) {
   .tiles { grid-template-columns:1fr; }
   .bar .clock { display:none; }
+  .script .line { display:block; }
+  .script .time { width:auto; }
 }

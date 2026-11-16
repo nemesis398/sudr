@@ -23,6 +23,10 @@ const (
 	Counter        = "%d queued · %d running"
 	OthersWaiting  = "%s · %d waiting"
 
+	// The line under the name of a recording (spec §4.4).
+	Realtime = "%.1fx realtime"
+	Words    = "%d words"
+
 	FootEngineOK   = "the engine answers · %d of %d workers busy"
 	FootEngineDown = "the engine at %s does not answer: %s · trying again at %s"
 	FootLost       = "lost the connection to súðr · reconnecting"
@@ -58,6 +62,7 @@ const (
 	SignInAgain        = "sign in again"
 	NoSpeech           = "no speech found in this recording"
 	Unsure             = "the model was unsure"
+	ErrCopy            = "the transcript could not be put on the clipboard"
 	AppPassword        = "Nextcloud app password, not the account password"
 
 	// The sentences of the server's own failures. They are visible as well:
