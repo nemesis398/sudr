@@ -77,6 +77,13 @@ make build         builds the binary into ./sudr
 `make integration` also runs the tests that need a Samba share, in a container
 of its own.
 
+The acceptance against the live site runs in a browser of its own, with a
+debug port: the content security policy of the pages lets a page talk to
+nothing but itself, and the headless browser of the tools has no clipboard,
+so a password would end up in the transcript. `dev/drive.mjs` drives that
+browser over the protocol and puts what is in the clipboard into a field, so
+that a secret never goes through a command line.
+
 ## ⚙️ Configuration
 
 One JSON file, given with `-config`. Every key has to be there, and a
