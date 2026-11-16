@@ -353,8 +353,12 @@ func (s *Store) PendingFor(ctx context.Context, owner string) ([]Job, error) {
 
 // pendingArchive are the recordings that wait for the archive. An empty
 // owner means everybody's.
+//
+// Only a finished recording waits for the archive: a recording whose
+// transcript is not saved yet stays on the server (spec §5.5).
 func (s *Store) pendingArchive(ctx context.Context, owner string) ([]Job, error) {
-	query := `SELECT ` + jobColumns + ` FROM job WHERE audio_state = '` + AudioPending + `'`
+	query := `SELECT ` + jobColumns + ` FROM job WHERE audio_state = '` + AudioPending +
+		`' AND state = '` + StateDone + `'`
 	args := []any{}
 	if owner != "" {
 		query += ` AND owner = ?`

@@ -1,4 +1,4 @@
-.PHONY: build test jstest run
+.PHONY: build test jstest run samba-up samba-down integration
 
 build:
 	go build -o sudr ./cmd/sudr
@@ -15,3 +15,14 @@ jstest:
 
 run:
 	go run ./cmd/sudr -config dev/sudr.json
+
+# integration runs the tests that need the Samba container. The container is
+# started first, so that the share is there.
+integration: samba-up
+	go test -tags integration ./...
+
+samba-up:
+	./dev/samba.sh up
+
+samba-down:
+	./dev/samba.sh down

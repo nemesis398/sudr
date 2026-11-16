@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+FROM registry.fedoraproject.org/fedora:44
+
+RUN dnf -y install samba && dnf clean all
+
+# The person of the test: alice, with the share personal_folder. The share is
+# her own one, the way a share on the NAS is the personal folder of a person.
+RUN useradd --create-home alice && \
+    mkdir -p /srv/personal_folder && \
+    chown alice:alice /srv/personal_folder && \
+    printf 'alice-pass-1\nalice-pass-1\n' | smbpasswd -s -a alice
+
+COPY smb.conf /etc/samba/smb.conf
+
+EXPOSE 445
+
+CMD ["smbd", "--foreground", "--no-process-group"]

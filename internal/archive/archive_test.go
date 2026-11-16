@@ -1,0 +1,355 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package archive
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/nemesis398/sudr/internal/archive/davtest"
+)
+
+// day is the day the recordings of the tests were uploaded on.
+var day = time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
+
+// httptestServer puts a handler behind a server and gives its address back.
+func httptestServer(t *testing.T, h http.Handler) string {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// TestFileName checks the name a recording gets in an archive: the day, the
+// name of the recording and the number when the name is taken.
+func TestFileName(t *testing.T) {
+	cases := []struct {
+		name string
+		n    int
+		want string
+	}{
+		{"interview.m4a", 1, "2026-11-15 interview.m4a"},
+		{"interview.m4a", 2, "2026-11-15 interview (2).m4a"},
+		{"a:b?.m4a", 1, "2026-11-15 a-b-.m4a"},
+		{"noext", 3, "2026-11-15 noext (3)"},
+		// Every character that a file system or SMB forbids becomes a dash.
+		{`a\b/c:d*e?f"g<h>i|j.m4a`, 1, "2026-11-15 a-b-c-d-e-f-g-h-i-j.m4a"},
+	}
+	for _, c := range cases {
+		got := FileName(day, c.name, c.n)
+		if got != c.want {
+			t.Errorf("FileName(%q, %d) = %q, want %q", c.name, c.n, got, c.want)
+		}
+	}
+}
+
+// TestParseUNC checks the address of a share.
+func TestParseUNC(t *testing.T) {
+	host, port, share, err := ParseUNC(`\\192.0.2.20\personal_folder`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host != "192.0.2.20" || port != 445 || share != "personal_folder" {
+		t.Errorf("got %s %d %s, want 192.0.2.20 445 personal_folder", host, port, share)
+	}
+
+	host, port, share, err = ParseUNC("//127.0.0.1:1445/personal_folder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host != "127.0.0.1" || port != 1445 || share != "personal_folder" {
+		t.Errorf("got %s %d %s, want 127.0.0.1 1445 personal_folder", host, port, share)
+	}
+
+	for _, bad := range []string{`\\host`, "http://x"} {
+		if _, _, _, err := ParseUNC(bad); err == nil {
+			t.Errorf("ParseUNC(%q) did not fail", bad)
+		}
+	}
+}
+
+// TestOpenRefuses checks that a place that is not safe is not opened: a
+// WebDAV place over plain http carries the password of a person over the
+// wire, and a kind nobody knows is no place at all.
+func TestOpenRefuses(t *testing.T) {
+	if _, err := Open(Config{Kind: "webdav", Address: "http://cloud.example/"}); err == nil {
+		t.Error("a webdav place over http was opened")
+	}
+	if _, err := Open(Config{}); err == nil {
+		t.Error("an archive without a kind was opened")
+	}
+}
+
+// TestWebDAV checks the WebDAV place: it makes the folder, it never writes
+// over a file, and a wrong password is refused.
+func TestWebDAV(t *testing.T) {
+	ctx := context.Background()
+	dav := davtest.New("alice", "alice-pass-1")
+	srv := httptestServer(t, dav)
+
+	st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := "the sound of the recording"
+	where, err := st.Put(ctx, "2026-11-15 interview.m4a", strings.NewReader(body), int64(len(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if where != "sudr/2026-11-15 interview.m4a" {
+		t.Errorf("where = %q, want sudr/2026-11-15 interview.m4a", where)
+	}
+	files := dav.Files()
+	got, ok := files["sudr/2026-11-15 interview.m4a"]
+	if !ok {
+		t.Fatalf("the archive holds %v, want the recording", files)
+	}
+	if string(got) != body {
+		t.Errorf("the archive holds %q, want %q", got, body)
+	}
+
+	// The same name a second time gets the next number, so that nothing is
+	// ever written over.
+	where, err = st.Put(ctx, "2026-11-15 interview.m4a", strings.NewReader(body), int64(len(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if where != "sudr/2026-11-15 interview (2).m4a" {
+		t.Errorf("where = %q, want sudr/2026-11-15 interview (2).m4a", where)
+	}
+
+	// A check says whether the place can be written in, and it leaves
+	// nothing behind.
+	if err := st.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if files := dav.Files(); len(files) != 2 {
+		t.Errorf("the archive holds %v, want the two recordings", files)
+	}
+
+	// A wrong password is refused, and the answer names the status.
+	wrong, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "wrong"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = wrong.Put(ctx, "2026-11-15 x.m4a", strings.NewReader("x"), 1)
+	if err == nil {
+		t.Fatal("the archive took a wrong password")
+	}
+	if !strings.Contains(err.Error(), "401") {
+		t.Errorf("the error does not name the status: %v", err)
+	}
+}
+
+// TestConfigFile checks the file a person's archive is in: it holds the
+// password, so it is written with mode 0600, and a person without an archive
+// has no file.
+func TestConfigFile(t *testing.T) {
+	dir := t.TempDir()
+	c := Config{Kind: "webdav", Address: "https://cloud.example/dav", User: "carol", Password: "a-secret"}
+
+	if err := Save(dir, "carol", c); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "archive", "carol.conf")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o600 {
+		t.Errorf("mode = %o, want 600", mode)
+	}
+
+	got, ok, err := Load(dir, "carol")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Fatal("the archive of carol is not there")
+	}
+	if got != c {
+		t.Errorf("got %+v, want %+v", got, c)
+	}
+
+	// A person without an archive has no file, and that is not an error.
+	if _, ok, err := Load(dir, "bob"); err != nil {
+		t.Fatal(err)
+	} else if ok {
+		t.Error("bob has an archive")
+	}
+
+	if err := Remove(dir, "carol"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := Load(dir, "carol"); err != nil {
+		t.Fatal(err)
+	} else if ok {
+		t.Error("the archive of carol is still there")
+	}
+}
+
+// TestWebDAVPutsABodyThatCannotBeRewound checks that a body which may not
+// be read twice still gets the next number when the name is taken: the
+// recording is never written over, and it does not stay on the server
+// either.
+func TestWebDAVPutsABodyThatCannotBeRewound(t *testing.T) {
+	ctx := context.Background()
+	dav := davtest.New("alice", "alice-pass-1")
+	srv := httptestServer(t, dav)
+
+	st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "the sound of the recording"
+	put := func() (string, error) {
+		// A body that cannot be rewound: it is not a seeker.
+		return st.Put(ctx, "2026-11-15 interview.m4a", io.NopCloser(strings.NewReader(body)), int64(len(body)))
+	}
+
+	where, err := put()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if where != "sudr/2026-11-15 interview.m4a" {
+		t.Errorf("where = %q, want sudr/2026-11-15 interview.m4a", where)
+	}
+
+	where, err = put()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if where != "sudr/2026-11-15 interview (2).m4a" {
+		t.Errorf("where = %q, want sudr/2026-11-15 interview (2).m4a", where)
+	}
+}
+
+// TestWebDAVPutIsBounded checks that a place which answers nothing does not
+// hold the caller: the put gives up.
+func TestWebDAVPutIsBounded(t *testing.T) {
+	old := writeBudgetMin
+	writeBudgetMin = 200 * time.Millisecond
+	t.Cleanup(func() { writeBudgetMin = old })
+
+	block := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-block
+	}))
+	t.Cleanup(func() {
+		close(block)
+		srv.Close()
+	})
+
+	st, err := Open(Config{Kind: "webdav", Address: srv.URL, User: "alice", Password: "alice-pass-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if _, err := st.Put(context.Background(), "x.m4a", strings.NewReader("hello"), 5); err == nil {
+		t.Fatal("the put did not give up")
+	}
+	if d := time.Since(start); d > 30*time.Second {
+		t.Errorf("the put took %s, want it to give up", d)
+	}
+}
+
+// TestWebDAVRemovesTheRefusedFile checks that a file the place did not take
+// is gone again: the name has to be free for the retry.
+func TestWebDAVRemovesTheRefusedFile(t *testing.T) {
+	var deleted atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case "MKCOL":
+			w.WriteHeader(http.StatusCreated)
+		case http.MethodPut:
+			_, _ = io.Copy(io.Discard, r.Body)
+			// The place falls over after it has written the file.
+			w.WriteHeader(http.StatusInternalServerError)
+		case http.MethodDelete:
+			deleted.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	st, err := Open(Config{Kind: "webdav", Address: srv.URL, User: "alice", Password: "alice-pass-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Put(context.Background(), "2026-11-15 interview.m4a", strings.NewReader("hello"), 5); err == nil {
+		t.Fatal("the put did not fail")
+	}
+	if deleted.Load() != 1 {
+		t.Errorf("the place was asked to delete the file %d times, want once", deleted.Load())
+	}
+}
+
+// TestWebDAVRefusesPlainRedirect checks that the password of a person does
+// not go over the wire in clear text: a redirect from https to plain http
+// is refused.
+func TestWebDAVRefusesPlainRedirect(t *testing.T) {
+	var got atomic.Value
+	got.Store("")
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got.Store(r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(plain.Close)
+
+	front := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/dav", http.StatusFound)
+	}))
+	t.Cleanup(front.Close)
+
+	client := front.Client()
+	client.CheckRedirect = noDowngrade
+	u, err := url.Parse(front.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &webdav{base: u, user: "alice", pass: "alice-pass-1", client: client}
+
+	if _, err := st.Put(context.Background(), "x.m4a", strings.NewReader("hello"), 5); err == nil {
+		t.Fatal("the put followed the redirect to plain http")
+	}
+	if auth, _ := got.Load().(string); auth != "" {
+		t.Errorf("the password went over plain http: %q", auth)
+	}
+}
+
+// TestOpenRefusesCredentials checks that an address may not carry a name
+// and a password: they have fields of their own, and the address is shown
+// on the page of a person.
+func TestOpenRefusesCredentials(t *testing.T) {
+	_, err := Open(Config{
+		Kind:     "webdav",
+		Address:  "https://alice:secret@cloud.example/dav",
+		User:     "alice",
+		Password: "secret",
+	})
+	if err == nil {
+		t.Fatal("an address with a password in it was opened")
+	}
+}
+
+// TestWriteBudget checks that the budget of a write grows with the
+// recording: a big recording needs more time than a small one.
+func TestWriteBudget(t *testing.T) {
+	if got := writeBudget(1024); got != writeBudgetMin {
+		t.Errorf("the budget of a small recording = %s, want %s", got, writeBudgetMin)
+	}
+	big := writeBudget(4 << 30)
+	if big <= writeBudgetMin {
+		t.Errorf("the budget of four gigabytes = %s, want more than %s", big, writeBudgetMin)
+	}
+}

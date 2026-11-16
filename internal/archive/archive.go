@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Package archive moves a recording off the server: into the archive of its
+// person, or into nothing (spec §5.5 and §5.7).
+//
+// A person's archive is a place to put a file. There are two kinds of it, an
+// SMB share and a WebDAV folder, and both are behind one small interface:
+// both need a way in, a name, and a way to say whether it worked.
+//
+// The rule is the one of the spec: a recording stays on the server until its
+// transcript is saved. Then it goes to the archive of its person, or it is
+// deleted. A recording that waits for an archive is never lost: it stays on
+// the server, and the rule tries again.
+package archive
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Store is a place recordings are kept once they leave the server.
+type Store interface {
+	// Put writes size bytes from r under name, never over an existing
+	// file, and returns where it landed.
+	Put(ctx context.Context, name string, r io.Reader, size int64) (string, error)
+	// Check says whether the place is reachable and writable.
+	Check(ctx context.Context) error
+	// Describe is what the interface calls this place.
+	Describe() string
+}
+
+// writeSpeed is the slowest a place may be, in bytes per second. The
+// budget of a write is the size of the recording divided by it: a big
+// recording needs more time than a small one.
+const writeSpeed = 8 << 20 // 8 MiB/s
+
+// writeBudgetMin is the shortest a write may take.
+//
+// It is a variable and not a constant, so that the tests do not have to
+// wait a minute for a place that answers nothing.
+var writeBudgetMin = 60 * time.Second
+
+// writeBudget is how long the writing of a recording may take.
+//
+// The budget grows with the recording: a recording of four gigabytes takes
+// longer than a minute even at a decent speed. It is a bound and not a
+// promise: a place that is slower than writeSpeed fails the write.
+func writeBudget(size int64) time.Duration {
+	d := time.Duration(size/writeSpeed) * time.Second
+	if d < writeBudgetMin {
+		return writeBudgetMin
+	}
+	return d
+}
+
+// Config is where a person's archive is and how to get in.
+//
+// The kind is "smb" or "webdav". The address is a share for SMB
+// (\\host\share) and a URL for WebDAV. The name and the password are the
+// person's own.
+type Config struct {
+	Kind     string `json:"kind"`
+	Address  string `json:"address"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+}
+
+// Open opens the place a person keeps their recordings in.
+func Open(c Config) (Store, error) {
+	switch c.Kind {
+	case "smb":
+		host, port, share, err := ParseUNC(c.Address)
+		if err != nil {
+			return nil, err
+		}
+		return &smb{host: host, port: port, share: share, user: c.User, pass: c.Password}, nil
+	case "webdav":
+		return openWebDAV(c)
+	default:
+		return nil, fmt.Errorf("%q is not a kind of archive", c.Kind)
+	}
+}
+
+// ParseUNC reads the address of a share: \\host\share or //host/share, with
+// a port after the host for the tests. The port is 445 when the address
+// carries none.
+//
+// An address that names no share is refused: a share without a share is no
+// place to put anything in.
+func ParseUNC(addr string) (host string, port int, share string, err error) {
+	s := strings.TrimSpace(addr)
+	if !strings.HasPrefix(s, `\\`) && !strings.HasPrefix(s, "//") {
+		return "", 0, "", fmt.Errorf("%q is not the address of a share", addr)
+	}
+	s = strings.ReplaceAll(s, `\`, "/")
+	s = strings.TrimPrefix(s, "//")
+	parts := strings.SplitN(s, "/", 2)
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", 0, "", fmt.Errorf("%q names no share", addr)
+	}
+	host, port = parts[0], 445
+	if h, p, splitErr := net.SplitHostPort(host); splitErr == nil {
+		n, convErr := strconv.Atoi(p)
+		if convErr != nil || n < 1 || n > 65535 {
+			return "", 0, "", fmt.Errorf("%q has no port", addr)
+		}
+		host, port = h, n
+	}
+	return host, port, parts[1], nil
+}
+
+// FileName is the name a recording gets in an archive: the day it was
+// uploaded, a space, the name of the recording, and the number when the name
+// is taken (spec §5.7).
+//
+// The name is safe as a file name: every character that a file system or SMB
+// forbids becomes a dash.
+func FileName(day time.Time, name string, n int) string {
+	return day.Format("2006-01-02") + " " + numbered(safeName(name), n)
+}
+
+// safeName makes a name safe as a file name: every character that a file
+// system or SMB forbids becomes a dash.
+func safeName(name string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case '\\', '/', ':', '*', '?', '"', '<', '>', '|':
+			return '-'
+		}
+		return r
+	}, name)
+}
+
+// numbered puts the number of a try in front of the extension: the second
+// recording of "interview.m4a" is "interview (2).m4a" and the second of
+// "noext" is "noext (2)".
+func numbered(name string, n int) string {
+	if n <= 1 {
+		return name
+	}
+	i := strings.LastIndex(name, ".")
+	if i <= 0 || i == len(name)-1 {
+		return fmt.Sprintf("%s (%d)", name, n)
+	}
+	return fmt.Sprintf("%s (%d)%s", name[:i], n, name[i:])
+}
+
+// The file a person's archive is in, under the state directory.
+func confPath(stateDir, person string) string {
+	return filepath.Join(stateDir, "archive", person+".conf")
+}
+
+// Load reads the archive of a person. The second answer is false when the
+// person has no archive, which is not an error: a person without an archive
+// uses everything but the archive.
+func Load(stateDir, person string) (Config, bool, error) {
+	path := confPath(stateDir, person)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Config{}, false, nil
+	}
+	if err != nil {
+		return Config{}, false, fmt.Errorf("read %s: %w", path, err)
+	}
+	var c Config
+	if err := json.Unmarshal(data, &c); err != nil {
+		return Config{}, false, fmt.Errorf("read %s: %w", path, err)
+	}
+	return c, true, nil
+}
+
+// Save writes the archive of a person.
+//
+// The file holds the password of a person, so it is written with mode 0600.
+// It is written in a temporary file in the same directory and renamed into
+// place, so that a reader never sees half of it.
+func Save(stateDir, person string, c Config) error {
+	dir := filepath.Join(stateDir, "archive")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("make %s: %w", dir, err)
+	}
+	// MkdirAll applies the umask and leaves an existing directory alone.
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return fmt.Errorf("restrict %s: %w", dir, err)
+	}
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return fmt.Errorf("write the archive of %s: %w", person, err)
+	}
+	data = append(data, '\n')
+
+	path := confPath(stateDir, person)
+	tmp, err := os.CreateTemp(dir, ".conf-*")
+	if err != nil {
+		return fmt.Errorf("create a temporary file in %s: %w", dir, err)
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return fmt.Errorf("restrict %s: %w", name, err)
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return fmt.Errorf("write %s: %w", name, err)
+	}
+	if err := errors.Join(tmp.Sync(), tmp.Close()); err != nil {
+		return fmt.Errorf("write %s: %w", name, err)
+	}
+	if err := os.Rename(name, path); err != nil {
+		return fmt.Errorf("rename %s: %w", name, err)
+	}
+	return nil
+}
+
+// Remove takes the archive of a person away. A person without an archive has
+// nothing to remove, which is not an error.
+func Remove(stateDir, person string) error {
+	path := confPath(stateDir, person)
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove %s: %w", path, err)
+	}
+	return nil
+}
+
+// loopback says whether a host is the machine itself. A place on the
+// machine itself may be reached over plain http, because the traffic never
+// leaves it.
+func loopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}

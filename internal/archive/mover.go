@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package archive
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/nemesis398/sudr/internal/say"
+	"github.com/nemesis398/sudr/internal/store"
+)
+
+// retryEvery is how long the wait is before the recordings that wait for an
+// archive are tried again (spec §5.7).
+const retryEvery = 15 * time.Minute
+
+// Mover moves the recording of a finished job off the server: into the
+// archive of its person, or into nothing (spec §5.5).
+type Mover struct {
+	// Store is the database the recordings are in.
+	Store *store.Store
+	// StateDir is the state directory; the archive of a person is a file in
+	// it.
+	StateDir string
+	// Notify tells the browser that something changed.
+	Notify func()
+	// Open opens the place a recording goes into. It is the package's Open
+	// unless the caller gives its own.
+	Open func(Config) (Store, error)
+
+	once sync.Once
+	wake chan struct{}
+}
+
+// AfterDone is called when a job is done. The recording of a done job goes
+// into the archive of its person, or is deleted when the person has no
+// archive.
+//
+// A job that is not done keeps its recording: a failed job has no
+// transcript to stand in for it, and a canceled one has none either.
+func (m *Mover) AfterDone(ctx context.Context, j store.Job) {
+	if j.State != store.StateDone {
+		return
+	}
+	if err := m.move(ctx, j); err != nil {
+		// The recording waits for its archive: the retry loop takes it up
+		// again.
+		m.wakeUp()
+	}
+}
+
+// RetryPending tries again the recordings that wait to be written into an
+// archive (spec §5.7).
+func (m *Mover) RetryPending(ctx context.Context) {
+	list, err := m.Store.PendingArchive(ctx)
+	if err != nil {
+		slog.Error("the recordings that wait for an archive could not be read", "error", err)
+		return
+	}
+	for _, j := range list {
+		m.move(ctx, j)
+	}
+}
+
+// DropPending takes the recordings of a person that wait for an archive off
+// the server. It is what happens when the person takes their archive away
+// (spec §5.5). The number of recordings that were waiting is given back.
+func (m *Mover) DropPending(ctx context.Context, owner string) (int, error) {
+	list, err := m.Store.PendingFor(ctx, owner)
+	if err != nil {
+		return 0, fmt.Errorf("the recordings that wait for an archive could not be read: %w", err)
+	}
+	n := 0
+	for _, j := range list {
+		if err := os.Remove(j.UploadPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return n, fmt.Errorf("the recording %d could not be removed: %w", j.ID, err)
+		}
+		if err := m.Store.SetAudio(ctx, j.ID, store.AudioDeleted, "", ""); err != nil {
+			return n, fmt.Errorf("the recording %d could not be marked: %w", j.ID, err)
+		}
+		n++
+	}
+	if n > 0 {
+		m.notify()
+	}
+	return n, nil
+}
+
+// Run tries again the recordings that wait for an archive: once when the
+// service starts, after every job that left one waiting, and every 15
+// minutes while one waits (spec §5.7).
+//
+// The clock runs only while something waits, so that the service does not
+// poll for nothing.
+func (m *Mover) Run(ctx context.Context) {
+	m.once.Do(func() { m.wake = make(chan struct{}, 1) })
+	m.RetryPending(ctx)
+	for {
+		// The clock is armed only while a recording waits for an archive.
+		var (
+			timer *time.Timer
+			tick  <-chan time.Time
+		)
+		if m.waiting(ctx) {
+			timer = time.NewTimer(retryEvery)
+			tick = timer.C
+		}
+		select {
+		case <-ctx.Done():
+			if timer != nil {
+				timer.Stop()
+			}
+			return
+		case <-m.wake:
+			if timer != nil {
+				timer.Stop()
+			}
+			m.RetryPending(ctx)
+		case <-tick:
+			m.RetryPending(ctx)
+		}
+	}
+}
+
+// move puts the recording of a job into the archive of its person, or takes
+// it off the server when the person has no archive. The error is what kept
+// the recording on the server.
+func (m *Mover) move(ctx context.Context, j store.Job) error {
+	c, ok, err := Load(m.StateDir, j.Owner)
+	if err != nil {
+		slog.Error("the archive could not be read", "owner", j.Owner, "error", err)
+		// The recording waits for its archive: the retry loop takes it
+		// up again, and the page says why it stays.
+		m.keep(ctx, j, err)
+		return err
+	}
+	if !ok {
+		m.remove(ctx, j)
+		return nil
+	}
+	st, err := m.open(c)
+	if err != nil {
+		m.keep(ctx, j, err)
+		return err
+	}
+	where, err := m.put(ctx, st, j)
+	if err != nil {
+		m.keep(ctx, j, err)
+		return err
+	}
+	// The write has been said to have worked, so the local copy may go.
+	if err := os.Remove(j.UploadPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// The recording is in the archive, so it is not written there a
+		// second time. The local copy stays, and that is worth knowing.
+		slog.Error("the recording could not be removed", "job", j.ID, "error", err)
+	}
+	m.setAudio(ctx, j.ID, store.AudioArchived, where, "")
+	return nil
+}
+
+// put writes the recording of a job into the place and gives the place of the
+// file back.
+func (m *Mover) put(ctx context.Context, st Store, j store.Job) (string, error) {
+	// The name is the day of the upload and the name of the recording.
+	name := FileName(j.CreatedAt.Local(), j.Name, 1)
+	f, err := os.Open(j.UploadPath)
+	if err != nil {
+		return "", fmt.Errorf("the recording %d could not be read: %w", j.ID, err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", fmt.Errorf("the recording %d could not be read: %w", j.ID, err)
+	}
+	where, err := st.Put(ctx, name, f, info.Size())
+	if err != nil {
+		return "", err
+	}
+	return st.Describe() + "/" + where, nil
+}
+
+// remove takes the recording of a job off the server. The transcript stays.
+func (m *Mover) remove(ctx context.Context, j store.Job) {
+	if err := os.Remove(j.UploadPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Error("the recording could not be removed", "job", j.ID, "error", err)
+		m.setAudio(ctx, j.ID, store.AudioKept, "", "")
+		return
+	}
+	m.setAudio(ctx, j.ID, store.AudioDeleted, "", "")
+}
+
+// keep leaves the recording on the server and says why.
+func (m *Mover) keep(ctx context.Context, j store.Job, err error) {
+	slog.Error("the archive refused the recording", "job", j.ID, "owner", j.Owner, "error", err)
+	m.setAudio(ctx, j.ID, store.AudioPending, "", fmt.Sprintf(say.ErrArchiveRefused, err))
+}
+
+// setAudio says where the recording of a job is and tells the browser.
+func (m *Mover) setAudio(ctx context.Context, id int64, state, where, reason string) {
+	if err := m.Store.SetAudio(ctx, id, state, where, reason); err != nil {
+		slog.Error("the recording could not be marked", "job", id, "error", err)
+		return
+	}
+	m.notify()
+}
+
+// open opens the place a recording goes into.
+func (m *Mover) open(c Config) (Store, error) {
+	if m.Open != nil {
+		return m.Open(c)
+	}
+	return Open(c)
+}
+
+// notify tells the browser that something changed.
+func (m *Mover) notify() {
+	if m.Notify != nil {
+		m.Notify()
+	}
+}
+
+// waiting says whether a recording waits for an archive.
+func (m *Mover) waiting(ctx context.Context) bool {
+	list, err := m.Store.PendingArchive(ctx)
+	if err != nil {
+		slog.Error("the recordings that wait for an archive could not be read", "error", err)
+		return false
+	}
+	return len(list) > 0
+}
+
+// wakeUp tells the retry loop that a recording waits for an archive.
+func (m *Mover) wakeUp() {
+	m.once.Do(func() { m.wake = make(chan struct{}, 1) })
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
