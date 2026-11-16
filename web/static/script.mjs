@@ -154,7 +154,7 @@ function lineText(seg, threshold, unsure) {
   let out = '';
   for (const word of words) {
     const space = word.text.startsWith(' ') ? ' ' : '';
-    const rest = space ? word.text.slice(1) : word.text;
+    const rest = word.text.slice(space.length);
     out += space;
     if (word.p < threshold) {
       out += `<span class="unsure"${title}>${escapeHTML(rest)}</span>`;

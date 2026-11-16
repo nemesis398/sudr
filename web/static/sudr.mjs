@@ -8,14 +8,17 @@ import { plainText, renderScript, renderTape } from './script.mjs';
 // keeps its times in (spec §4.2).
 const clock = document.getElementById('clock');
 
+// The format of the clock is the same every minute, so it is made once.
+const clockFormat = new Intl.DateTimeFormat('de-DE', {
+  timeZone: 'Europe/Berlin',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
 if (clock) {
   const tick = () => {
-    clock.textContent = new Intl.DateTimeFormat('de-DE', {
-      timeZone: 'Europe/Berlin',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(new Date());
+    clock.textContent = clockFormat.format(new Date());
   };
   tick();
   setInterval(tick, 60000);
@@ -33,24 +36,13 @@ const lost = body.dataset.lost ?? '';
 const unsure = body.dataset.unsure ?? '';
 const copyFailed = body.dataset.copy ?? '';
 
-// The space the reader looks at, and the page the reader is on.
-const space = () => document.getElementById('space')?.value ?? 'own';
+// The page the reader is on.
 const page = () => body.dataset.page || 'overview';
 // The query is what the reader searched for. The list of the transcripts
 // page is the hits of the search, and the stream draws it.
 const query = () => document.getElementById('search')?.value ?? '';
 // The language the engine is to hear.
 const language = () => document.getElementById('language')?.value ?? 'auto';
-
-// The switch of the space draws the page of that space: it navigates to it.
-document.getElementById('space')?.addEventListener('change', (e) => {
-  e.target.form?.submit();
-});
-
-// The writes carry the space the reader is in: the answer is drawn in that
-// view, and a household page that answered with the own queue would lose the
-// rows of the others.
-const spaceQuery = () => `?space=${encodeURIComponent(space())}`;
 
 // The footer shows what the browser has to say and what the stream says. The
 // browser's own words come first.
@@ -60,6 +52,12 @@ let serverText = '';
 const paintFoot = () => {
   const foot = document.getElementById('foot');
   if (foot) foot.textContent = ownText || serverText;
+};
+
+// own writes the sentence the browser says itself into the foot.
+const own = (text) => {
+  ownText = text;
+  paintFoot();
 };
 
 // parse reads a piece of HTML into a fragment, so that the piece can be
@@ -93,31 +91,28 @@ const swap = (html) => {
 // the server refused it or when the answer never arrived. A caller that
 // leaves the page waits for that, so that a refusal is read and not a page
 // that is gone.
-const post = (path, body) => {
-  return fetch(path, {
-    method: 'POST',
-    headers: { 'X-Sudr-Token': token },
-    body: body ?? null,
-  })
-    .then((res) => res.text().then((text) => ({ res, text })))
-    .then(({ res, text }) => {
-      if (res.ok) {
-        swap(text);
-        return true;
-      }
-      if (text.trimStart().startsWith('<')) {
-        swap(text);
-        return false;
-      }
-      ownText = text;
-      paintFoot();
-      return false;
-    })
-    .catch(() => {
-      ownText = lost;
-      paintFoot();
-      return false;
+const post = async (path, payload) => {
+  try {
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: { 'X-Sudr-Token': token },
+      body: payload ?? null,
     });
+    const text = await res.text();
+    if (res.ok) {
+      swap(text);
+      return true;
+    }
+    if (text.trimStart().startsWith('<')) {
+      swap(text);
+      return false;
+    }
+    own(text);
+    return false;
+  } catch {
+    own(lost);
+    return false;
+  }
 };
 
 // The upload. XMLHttpRequest is used and not fetch, so that the progress of
@@ -133,21 +128,17 @@ const upload = (file, mode) => {
     const percent = Math.floor((e.loaded / e.total) * 100);
     // The placeholders are filled in one go: a name that holds "%d" must not
     // eat the number.
-    ownText = uploading.replace(/%[sd]/g, (m) => (m === '%s' ? file.name : String(percent)));
-    paintFoot();
+    own(uploading.replace(/%[sd]/g, (m) => (m === '%s' ? file.name : String(percent))));
   };
   xhr.onload = () => {
-    ownText = '';
     if (xhr.status >= 200 && xhr.status < 300) {
-      paintFoot();
+      own('');
       return;
     }
-    ownText = xhr.responseText;
-    paintFoot();
+    own(xhr.responseText);
   };
   xhr.onerror = () => {
-    ownText = lost;
-    paintFoot();
+    own(lost);
   };
   xhr.send(form);
 };
@@ -156,13 +147,19 @@ const upload = (file, mode) => {
 const chooser = document.getElementById('file');
 let mode = 'queue';
 
+// sendFile puts a file on its way and puts the mode back: a recording that
+// goes to the engine directly does not make the next one do the same.
+const sendFile = (file) => {
+  upload(file, mode);
+  mode = 'queue';
+};
+
 if (chooser) {
   chooser.addEventListener('change', () => {
     const file = chooser.files?.[0];
     chooser.value = '';
     if (!file) return;
-    upload(file, mode);
-    mode = 'queue';
+    sendFile(file);
   });
 }
 
@@ -199,8 +196,7 @@ if (zone) {
     zone.classList.remove('over');
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
-    upload(file, mode);
-    mode = 'queue';
+    sendFile(file);
   });
 }
 
@@ -211,11 +207,7 @@ document.addEventListener('click', (e) => {
   if (!button) return;
   const act = button.dataset.act;
   const id = button.dataset.job;
-  if (button.dataset.confirm) {
-    ask(button, () => post(`/jobs/${id}/${act}${spaceQuery()}`));
-    return;
-  }
-  post(`/jobs/${id}/${act}${spaceQuery()}`);
+  confirmOr(button, () => post(`/jobs/${id}/${act}`));
 });
 
 // The dialog stands before a write that loses something.
@@ -234,15 +226,29 @@ const ask = (button, action) => {
   dialog.hidden = false;
 };
 
-document.getElementById('dlg-no')?.addEventListener('click', () => {
+// confirmOr opens the dialog when the button carries a confirmation, and
+// does the thing when it does not.
+const confirmOr = (button, action) => {
+  if (button?.dataset.confirm) {
+    ask(button, action);
+    return;
+  }
+  action();
+};
+
+// closeDialog hides the dialog and forgets what it was going to do.
+const closeDialog = () => {
   if (dialog) dialog.hidden = true;
   pending = null;
+};
+
+document.getElementById('dlg-no')?.addEventListener('click', () => {
+  closeDialog();
 });
 
 document.getElementById('dlg-yes')?.addEventListener('click', () => {
-  if (dialog) dialog.hidden = true;
   const action = pending;
-  pending = null;
+  closeDialog();
   if (action) action();
 });
 
@@ -276,8 +282,7 @@ if (tr?.dataset.src) {
       }
     })
     .catch(() => {
-      ownText = lost;
-      paintFoot();
+      own(lost);
     });
 }
 
@@ -286,8 +291,7 @@ if (tr?.dataset.src) {
 document.getElementById('tr-copy')?.addEventListener('click', () => {
   if (!answer) return;
   navigator.clipboard.writeText(plainText(answer)).catch(() => {
-    ownText = copyFailed;
-    paintFoot();
+    own(copyFailed);
   });
 });
 
@@ -310,15 +314,11 @@ document.addEventListener('click', (e) => {
   const button = e.target.closest?.('[data-tr-delete]');
   if (!button) return;
   const id = button.dataset.trDelete;
-  const run = () => post(`/jobs/${id}/delete${spaceQuery()}`).then((ok) => {
+  const run = () => post(`/jobs/${id}/delete`).then((ok) => {
     if (!ok) return;
-    location.href = '/' + spaceQuery();
+    location.href = '/';
   });
-  if (button.dataset.confirm) {
-    ask(button, run);
-    return;
-  }
-  run();
+  confirmOr(button, run);
 });
 
 // A row is dragged by its grip, and the drop writes the new order.
@@ -351,7 +351,7 @@ document.addEventListener('drop', (e) => {
   if (at < 0 || to < 0 || at === to) return;
   ids.splice(at, 1);
   ids.splice(to, 0, from);
-  post(`/jobs/reorder${spaceQuery()}`, new URLSearchParams({ ids: ids.join(',') }));
+  post('/jobs/reorder', new URLSearchParams({ ids: ids.join(',') }));
 });
 
 // A drag that is given up leaves no row dragged: the next drag of anything
@@ -366,13 +366,12 @@ let stream = null;
 
 const openStream = () => {
   if (stream) return;
-  stream = new EventSource(`/events?page=${page()}&space=${space()}&q=${encodeURIComponent(query())}`);
+  stream = new EventSource(`/events?page=${page()}&q=${encodeURIComponent(query())}`);
   for (const name of ['queue', 'recent', 'transcripts', 'need', 'foot']) {
     stream.addEventListener(name, (e) => swap(e.data));
   }
   stream.onerror = () => {
-    ownText = lost;
-    paintFoot();
+    own(lost);
   };
 };
 
@@ -402,25 +401,20 @@ document.addEventListener('submit', (e) => {
   e.preventDefault();
   const button = form.querySelector('button[type=submit]');
   // A button that carries a confirmation opens the dialog first.
-  if (button?.dataset.confirm) {
-    ask(button, () => send(form));
-    return;
-  }
-  send(form);
+  confirmOr(button, () => send(form));
 });
 
 // send writes a form to the service and shows what the service said.
 const send = async (form) => {
-  const body = new URLSearchParams(new FormData(form));
+  const params = new URLSearchParams(new FormData(form));
   try {
     const res = await fetch(form.dataset.post, {
       method: 'POST',
       headers: { 'X-Sudr-Token': token },
-      body,
+      body: params,
     });
     const text = await res.text();
-    ownText = text.trim();
-    paintFoot();
+    own(text.trim());
     if (!res.ok) return;
     // The browser goes to another page: the sign-out ends the session,
     // and the danger zone takes the numbers of the person with it.
@@ -430,8 +424,7 @@ const send = async (form) => {
     }
     await draw(form.dataset.page, form.closest('section')?.id);
   } catch {
-    ownText = lost;
-    paintFoot();
+    own(lost);
   }
 };
 
@@ -446,9 +439,9 @@ const draw = async (page, id) => {
   const old = document.getElementById(id);
   if (fresh && old) old.replaceWith(fresh);
   // The bar shows the name of the person, and a rename has to reach it.
-  const name = doc.querySelector('.bar .space');
+  const drawn = doc.querySelector('.bar .space');
   const bar = document.querySelector('.bar .space');
-  if (name && bar) bar.textContent = name.textContent;
+  if (drawn && bar) bar.textContent = drawn.textContent;
 };
 
 // The password of a WebDAV place is an app password. Both texts are in the

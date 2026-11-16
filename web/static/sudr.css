@@ -93,9 +93,7 @@ footer span { color:var(--subtext0); }
 
 /* the rows of the queue and of the last transcripts */
 table.q col.c-grip { width:1.846rem; }
-table.q col.c-st { width:6.154rem; }
-table.q col.c-ln { width:6.154rem; }
-table.q col.c-lg { width:6.154rem; }
+table.q col.c-st, table.q col.c-ln, table.q col.c-lg { width:6.154rem; }
 table.q col.c-wd { width:4.615rem; }
 table.q col.c-t { width:7.692rem; }
 table.q col.c-a { width:13.846rem; }
