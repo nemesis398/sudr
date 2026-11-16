@@ -4,7 +4,6 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -158,8 +157,10 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	page := r.URL.Query().Get("page")
 	q := r.URL.Query().Get("q")
+	// The pieces of a page do not change while the stream runs.
+	names := piecesOf(page)
 	for pieces := range s.deps.Hub.Subscribe(r.Context(), person, page, q) {
-		for _, name := range piecesOf(page) {
+		for _, name := range names {
 			html, ok := pieces[name]
 			if !ok {
 				continue
@@ -182,7 +183,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 func writeEvent(w http.ResponseWriter, event, html string) error {
 	html = lineBreaks.Replace(html)
 	var b strings.Builder
-	fmt.Fprintf(&b, "event: %s\n", event)
+	b.WriteString("event: " + event + "\n")
 	for _, line := range strings.Split(html, "\n") {
 		b.WriteString("data: " + line + "\n")
 	}

@@ -187,8 +187,6 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 type pageData struct {
 	Token string
 	Page  string
-	// Person is the name of the reader. It comes with the session.
-	Person string
 	// DisplayName is the name the bar shows: the display name of the
 	// account of the reader.
 	DisplayName string
@@ -234,22 +232,22 @@ var tabs = []tab{
 // fill them.
 func (s *Server) page(key string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		person := auth.FromContext(r.Context())
-		v := s.viewOf(r.Context(), person)
+		ctx := r.Context()
+		person := auth.FromContext(ctx)
+		v := s.viewOf(ctx, person)
+		data := s.barData(key, r, person)
 		// The pages that are not the overview show their own thing.
 		switch key {
 		case "vocabulary":
 			v.Vocabulary = s.vocabularyOf(person)
 		case "profile":
-			v.Profile = s.profileOf(r.Context(), person)
+			v.Profile = s.profileOf(ctx, person)
 		case "admin":
-			v.Admin = s.adminOf(r.Context())
+			v.Admin = s.adminOf(ctx)
+		case "transcripts":
+			data.Transcripts = s.transcriptsOf(ctx, person, data.Query)
 		}
-		data := s.barData(key, r, person)
 		data.View = v
-		if key == "transcripts" {
-			data.Transcripts = s.transcriptsOf(r.Context(), person, data.Query)
-		}
 		s.draw(w, data)
 	}
 }
@@ -262,12 +260,11 @@ func (s *Server) barData(key string, r *http.Request, person string) pageData {
 	return pageData{
 		Token:       s.deps.Token,
 		Page:        key,
-		Person:      person,
 		DisplayName: s.displayName(r.Context(), person),
 		Tabs:        tabs,
 		Search:      say.SearchPlaceholder,
 		Keep:        say.KeepIt,
-		Uploading:   uploadingPattern(),
+		Uploading:   uploadingPattern,
 		Lost:        say.FootLost,
 		Unsure:      say.Unsure,
 		Copy:        say.ErrCopy,
@@ -343,10 +340,18 @@ func answer(w http.ResponseWriter, text string) {
 	refuse(w, http.StatusOK, text)
 }
 
+// answerHTML writes a piece of a page as the whole answer.
+//
+// The answer of a write is a piece of the page and not a sentence: the
+// browser puts it in place of the piece it replaces.
+func answerHTML(w http.ResponseWriter, status int, html []byte) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	w.Write(html)
+}
+
 // uploadingPattern is the pattern of the footer while a file is on its way.
 //
 // The browser fills the placeholders itself, so the escaped percent of the
-// Go format string is one percent here.
-func uploadingPattern() string {
-	return strings.ReplaceAll(say.FootUploading, "%%", "%")
-}
+// Go format string is one percent here. It never changes, so it is made once.
+var uploadingPattern = strings.ReplaceAll(say.FootUploading, "%%", "%")

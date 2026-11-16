@@ -61,9 +61,6 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case err == nil:
-		if act == "delete" {
-			s.removeFiles(deleted)
-		}
 	case errors.Is(err, store.ErrNotFound):
 		refuse(w, http.StatusNotFound, say.ErrNoSuch)
 		return
@@ -85,6 +82,9 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if act == "delete" {
+		s.removeFiles(deleted)
+	}
 	s.answerAction(w, r, id)
 	// The other pages see the change too: two tabs look at the same queue.
 	s.notify()
@@ -104,16 +104,16 @@ func (s *Server) removeFiles(j store.Job) {
 // answerAction writes the piece of the page that changed: the queue when the
 // recording waits, the last transcripts when it is finished.
 func (s *Server) answerAction(w http.ResponseWriter, r *http.Request, id int64) {
-	person := auth.FromContext(r.Context())
-	v := s.viewOf(r.Context(), person)
+	ctx := r.Context()
+	person := auth.FromContext(ctx)
+	v := s.viewOf(ctx, person)
 	name := "queue"
-	job, err := s.deps.Store.Job(r.Context(), id)
+	job, err := s.deps.Store.Job(ctx, id)
 	if err == nil && (job.State == store.StateDone || job.State == store.StateFailed ||
 		job.State == store.StateCanceled) {
 		name = "recent"
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(s.piece(name, v))
+	answerHTML(w, http.StatusOK, s.piece(name, v))
 }
 
 // reorder puts the recordings of the queue of the person in a new order.
@@ -154,17 +154,15 @@ func (s *Server) reorder(w http.ResponseWriter, r *http.Request) {
 	}
 
 	v := s.viewOf(ctx, person)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(s.piece("queue", v))
+	answerHTML(w, http.StatusOK, s.piece("queue", v))
 	s.notify()
 }
 
 // answerStale answers a reorder with the queue as it is now.
 func (s *Server) answerStale(w http.ResponseWriter, r *http.Request) {
-	person := auth.FromContext(r.Context())
-	v := s.viewOf(r.Context(), person)
+	ctx := r.Context()
+	person := auth.FromContext(ctx)
+	v := s.viewOf(ctx, person)
 	v.Message = say.ErrQueueChanged
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusConflict)
-	w.Write(s.piece("queue", v))
+	answerHTML(w, http.StatusConflict, s.piece("queue", v))
 }
