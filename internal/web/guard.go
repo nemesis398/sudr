@@ -25,6 +25,13 @@ const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 
 // to the site's own origin; an empty token lets no write through, since an
 // empty header would match it.
 //
+// The sign-in and the first-run page are the two writes that carry no token:
+// they are written without a session, and the token reaches the browser only
+// through the layout of a page that has one. Handing the token out on the
+// sign-in page would make it public and take away its protection of every
+// other write, so the guard exempts these two paths by name and keeps the
+// other rules for them (spec §3.5).
+//
 // A request that the browser marks as coming from another site
 // (Sec-Fetch-Site of cross-site or same-site) is refused unless it is a
 // navigation to one of the pages, so another site can link to a tab but
@@ -58,10 +65,12 @@ func Guard(next http.Handler, publicHost, publicOrigin, token string) http.Handl
 				http.Error(w, "forbidden: unexpected origin", http.StatusForbidden)
 				return
 			}
-			got := r.Header.Get("X-Sudr-Token")
-			if token == "" || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
-				http.Error(w, "forbidden: missing or wrong token", http.StatusForbidden)
-				return
+			if !openWrite(r.URL.Path) {
+				got := r.Header.Get("X-Sudr-Token")
+				if token == "" || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+					http.Error(w, "forbidden: missing or wrong token", http.StatusForbidden)
+					return
+				}
 			}
 		default:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -69,6 +78,18 @@ func Guard(next http.Handler, publicHost, publicOrigin, token string) http.Handl
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// openWrite tells whether a path is one of the writes that carry no token.
+//
+// The list is short and named: the sign-in and the first-run page. Every
+// other write needs the token of the session.
+func openWrite(path string) bool {
+	switch path {
+	case "/signin", "/signin/first":
+		return true
+	}
+	return false
 }
 
 // crossSite reports whether the browser says the request comes from another

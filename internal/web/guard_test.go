@@ -231,6 +231,61 @@ func TestGuardRefusesAWrongTokenOfTheRightLength(t *testing.T) {
 	}
 }
 
+// The sign-in and the first-run page are written without a session, so they
+// carry no token: the token reaches the browser only through the layout of a
+// page that has one, and handing it out on the sign-in page would make it
+// public and take away its protection of every other write (spec §3.5).
+//
+// Every other write still needs the token, and a write from another site is
+// still refused.
+func TestTheSignInNeedsNoToken(t *testing.T) {
+	h := guarded(testToken)
+
+	for _, path := range []string{"/signin", "/signin/first"} {
+		rec := do(h, "POST", path, testHost, nil)
+		if rec.Code != 200 {
+			t.Errorf("POST %s without a token: status %d, want 200", path, rec.Code)
+		}
+	}
+
+	// Every other write still needs it.
+	rec := do(h, "POST", "/vocabulary", testHost, nil)
+	if rec.Code != 403 {
+		t.Errorf("POST /vocabulary without a token: status %d, want 403", rec.Code)
+	}
+	rec = do(h, "POST", "/vocabulary", testHost, map[string]string{"X-Sudr-Token": testToken})
+	if rec.Code != 200 {
+		t.Errorf("POST /vocabulary with the token: status %d, want 200", rec.Code)
+	}
+}
+
+// The sign-in keeps the other two rules of the guard: the Host must be the
+// site's own, and a write from another site is refused.
+func TestTheSignInKeepsTheOtherRules(t *testing.T) {
+	h := guarded(testToken)
+
+	rec := do(h, "POST", "/signin", "elsewhere.example", nil)
+	if rec.Code != 403 {
+		t.Errorf("the sign-in with a wrong host: status %d, want 403", rec.Code)
+	}
+
+	rec = do(h, "POST", "/signin", testHost, map[string]string{"Origin": "https://elsewhere.example"})
+	if rec.Code != 403 {
+		t.Errorf("the sign-in from another site: status %d, want 403", rec.Code)
+	}
+
+	rec = do(h, "POST", "/signin", testHost, map[string]string{"Sec-Fetch-Site": "cross-site"})
+	if rec.Code != 403 {
+		t.Errorf("the sign-in from another site: status %d, want 403", rec.Code)
+	}
+
+	// The site's own origin goes through.
+	rec = do(h, "POST", "/signin", testHost, map[string]string{"Origin": testOrigin})
+	if rec.Code != 200 {
+		t.Errorf("the sign-in from the site itself: status %d, want 200", rec.Code)
+	}
+}
+
 // The pages are the ones the guard lets another site link to, and the ones
 // the bar offers.
 func TestServerServesThePages(t *testing.T) {
