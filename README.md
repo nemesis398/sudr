@@ -121,10 +121,14 @@ Each one is a test in `internal/web/budget_test.go`, run by `make integration`.
 | An export | p95 under 50 ms, p99 under 200 ms | about 16 ms |
 | The upload of a 500 MB file | p95 under 2 s | about 0.6 s |
 | Page, style and script together | under 200 KB | 45 KB |
+| Resident memory, idle | under 100 MB | about 2 MB |
 
 The page is measured with the overview full: ten rows in the queue and twenty
 transcripts in the list. The search is measured over 128 transcripts, and the
-export is the PDF of a one-hour recording with 9,000 words.
+export is the PDF of a one-hour recording with 9,000 words. The memory is
+measured after the pages have been served and the heap has gone back to the
+system, so it is what the service holds and not what it needed at its
+busiest.
 
 ## ⚠️ Known limits
 

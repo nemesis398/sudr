@@ -16,6 +16,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -358,4 +360,59 @@ func actionRequest(id int64, act string) *http.Request {
 	req.Host = testHost
 	req.Header.Set("X-Sudr-Token", testToken)
 	return req
+}
+
+// retained is the heap memory the process holds from the system, whether it
+// is in use or not: what shows as resident.
+func retained() int64 {
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	return int64(ms.HeapSys - ms.HeapReleased)
+}
+
+// TestTheIdleMemory holds the idle service to the memory budget of the spec
+// §7.
+//
+// The service has worked before the measurement, so that the caches are warm
+// and the number is of a service that has been used. The memory goes back to
+// the system before the measurement, so that the number is what the service
+// holds and not what it needed at its busiest.
+func TestTheIdleMemory(t *testing.T) {
+	w := newWorld(t, "alice")
+
+	// The shape of the spec: the overview with ten rows in the queue and
+	// twenty transcripts in the list, and a transcript of an hour.
+	for i := range 20 {
+		id := createJob(t, w, "alice", fmt.Sprintf("transcript%02d.wav", i), 2520)
+		saveTranscript(t, w, id, 2520, 412)
+	}
+	id := oneHourJob(t, w, "alice", "one-hour.wav", oneHourAnswer(t))
+	for i := range 10 {
+		createJob(t, w, "alice", fmt.Sprintf("waiting%02d.wav", i), 2520)
+	}
+	h := w.handler(t)
+
+	// The pages of the spec are served once: the overview, a transcript of
+	// an hour and a search.
+	for _, p := range []string{
+		"/",
+		"/transcript/" + strconv.FormatInt(id, 10),
+		"/transcripts?q=Vergangenheit",
+	} {
+		req := httptest.NewRequest("GET", p, nil)
+		req.Host = testHost
+		req.Header.Set("Accept", "text/html")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s answered %d", p, rec.Code)
+		}
+	}
+
+	debug.FreeOSMemory()
+	kept := retained()
+	t.Logf("the idle service holds %d MB", kept>>20)
+	if kept >= 100<<20 {
+		t.Errorf("the idle service holds %d MB, budget 100 MB", kept>>20)
+	}
 }
