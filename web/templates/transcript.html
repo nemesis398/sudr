@@ -10,6 +10,9 @@
 </div>
 {{if .Done}}
 <div class="tr-meta">{{.Language}} · {{.Length}} · {{.Words}} · {{.When}}</div>
+{{/* The archive of the person refused the recording: the reason stands on
+     its own line, because it wants the reader (spec §5.7). */}}
+{{if .Error}}<p class="tr-warn">{{.Error}}</p>{{end}}
 {{if .NoSpeech}}<p class="tr-empty">{{.NoSpeech}}</p>
 {{else}}
 <div id="tape" class="tape"></div>

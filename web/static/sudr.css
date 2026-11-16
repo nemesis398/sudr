@@ -110,6 +110,9 @@ th.r { text-align:right; }
 .tr-rt { margin-left:auto; color:var(--mauve); font-weight:700; }
 .tr-meta { color:var(--subtext0); margin-top:0.231rem; }
 .tr-empty { color:var(--overlay1); padding:0.615rem 0; }
+/* the reason why the archive refused the recording wants the reader, so it
+   is peach, like the message over the queue */
+.tr-warn { color:var(--peach); margin:0.231rem 0 0; }
 .tr-back { margin-top:0.231rem; }
 .tr-acts { display:flex; gap:2px; margin:0.923rem 0; flex-wrap:wrap; }
 

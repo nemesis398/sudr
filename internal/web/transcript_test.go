@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -216,6 +218,53 @@ func TestPageStates(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page does not hold %q: %s", want, body)
 		}
+	}
+}
+
+// A transcript that cannot be read is an error and not a recording without
+// speech: the page must not say that a recording has no speech when nobody
+// knows what it holds (spec §4.9).
+func TestTranscriptThatCannotBeReadIsAnError(t *testing.T) {
+	w := newWorld(t, "alice")
+	id, _ := doneJob(t, w, "alice", "interview.wav", 412)
+
+	// The row of the transcript is gone: the database says the recording is
+	// done, and it holds nothing about it.
+	db, err := sql.Open("sqlite", filepath.Join(w.state, "db", "sudr.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("DELETE FROM transcript WHERE job_id = ?", id); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := w.get(t, "/transcript/"+strconv.FormatInt(id, 10))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("the page answered %d, want 500: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), say.NoSpeech) {
+		t.Errorf("the page says that there was no speech: %s", rec.Body.String())
+	}
+}
+
+// A recording whose archive refused it says so on its page: the reason is
+// the only thing the person can act on (spec §5.7).
+func TestTheArchiveRefusalReachesThePage(t *testing.T) {
+	w := newWorld(t, "alice")
+	id, _ := doneJob(t, w, "alice", "interview.wav", 412)
+	reason := fmt.Sprintf(say.ErrArchiveRefused, "the folder is gone")
+	if err := w.store.SetAudio(context.Background(), id, store.AudioPending, "", reason); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := w.get(t, "/transcript/"+strconv.FormatInt(id, 10))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the page answered %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	main := mainOf(rec.Body.String())
+	if !strings.Contains(main, "the archive refused it") {
+		t.Errorf("the page does not say that the archive refused the recording: %s", main)
 	}
 }
 

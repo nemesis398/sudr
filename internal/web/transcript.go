@@ -103,7 +103,10 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 	}
 	if job.State == store.StateDone {
 		row, err := s.deps.Store.Transcript(ctx, job.ID)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
+		if err != nil {
+			// A transcript that cannot be read is an error and not an
+			// empty transcript: the page must not say that a recording has
+			// no speech when nobody knows what it holds (spec §4.9).
 			return v, err
 		}
 		v.Done = true
@@ -125,6 +128,10 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 		} else {
 			v.DataSrc = "/transcript/" + strconv.FormatInt(job.ID, 10) + "/data"
 		}
+		// The archive of the person refused the recording: the reason is
+		// the only thing the person can act on, so it stands on the page
+		// (spec §5.7).
+		v.Error = job.ArchiveError
 	} else {
 		v.Error = job.Error
 	}
