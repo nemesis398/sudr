@@ -213,10 +213,7 @@ func message(answer []byte) string {
 	if err := json.Unmarshal(answer, &failure); err == nil && failure.Error != "" {
 		return failure.Error
 	}
-	if len(answer) > 200 {
-		return string(cut(answer, 200))
-	}
-	return string(answer)
+	return string(cut(answer, 200))
 }
 
 // cut gives the first n bytes of b. The cut is at a byte boundary, and if

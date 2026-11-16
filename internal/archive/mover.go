@@ -91,7 +91,7 @@ func (m *Mover) DropPending(ctx context.Context, owner string) (int, error) {
 	}
 	n := 0
 	for _, j := range list {
-		if err := os.Remove(j.UploadPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := removeFile(j.UploadPath); err != nil {
 			return n, fmt.Errorf("the recording %d could not be removed: %w", j.ID, err)
 		}
 		if err := m.Store.SetAudio(ctx, j.ID, store.AudioDeleted, "", ""); err != nil {
@@ -168,7 +168,7 @@ func (m *Mover) move(ctx context.Context, j store.Job) error {
 		return err
 	}
 	// The write has been said to have worked, so the local copy may go.
-	if err := os.Remove(j.UploadPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := removeFile(j.UploadPath); err != nil {
 		// The recording is in the archive, so it is not written there a
 		// second time. The local copy stays, and the database says so: the
 		// recording is still on the server.
@@ -201,9 +201,19 @@ func (m *Mover) put(ctx context.Context, st Store, j store.Job) (string, error) 
 	return st.Describe() + "/" + where, nil
 }
 
+// removeFile takes a file away and says whether it went.
+//
+// A file that is not there is not an error: it is gone either way.
+func removeFile(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // remove takes the recording of a job off the server. The transcript stays.
 func (m *Mover) remove(ctx context.Context, j store.Job) {
-	if err := os.Remove(j.UploadPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := removeFile(j.UploadPath); err != nil {
 		slog.Error("the recording could not be removed", "job", j.ID, "error", err)
 		m.setAudio(ctx, j.ID, store.AudioKept, "", "")
 		return

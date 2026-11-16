@@ -131,18 +131,12 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 	jobCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	run := &running{cancel: cancel}
-	q.mu.Lock()
-	q.running[job.ID] = run
-	q.mu.Unlock()
-	defer func() {
-		q.mu.Lock()
-		delete(q.running, job.ID)
-		q.mu.Unlock()
-	}()
+	q.setRunning(job.ID, run)
+	defer q.clearRunning(job.ID)
 
 	// The work file goes whatever happens (spec §5.2).
 	work := q.workPath(job.ID)
-	defer q.remove(work)
+	defer remove(work)
 	// The work file is made with the mode the files of the state directory
 	// have (spec §5.4): ffmpeg writes over the file and keeps the mode.
 	if err := makeWork(work); err != nil {
@@ -203,9 +197,9 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 		q.fail(ctx, job, say.ErrWriteFailed)
 		return
 	}
-	indexed := make([]store.Segment, 0, len(parsed.Segments))
-	for _, s := range parsed.Segments {
-		indexed = append(indexed, store.Segment{Start: s.Start, Text: s.Text})
+	indexed := make([]store.Segment, len(parsed.Segments))
+	for i, s := range parsed.Segments {
+		indexed[i] = store.Segment{Start: s.Start, Text: s.Text}
 	}
 	save, stop := saving(ctx)
 	defer stop()
@@ -289,12 +283,13 @@ func (q *Queue) engineFailed(ctx context.Context, index int, job store.Job, run 
 		q.requeue(ctx, job, true)
 		q.down(index, err)
 	default:
+		msg := err.Error()
 		var engineErr *whisper.EngineError
-		if !errors.As(err, &engineErr) {
-			engineErr = &whisper.EngineError{Message: err.Error()}
+		if errors.As(err, &engineErr) {
+			msg = engineErr.Message
 		}
 		q.answered(index)
-		q.fail(ctx, job, fmt.Sprintf(say.ErrEngine, engineErr.Message))
+		q.fail(ctx, job, fmt.Sprintf(say.ErrEngine, msg))
 	}
 }
 
@@ -366,7 +361,7 @@ func (q *Queue) canceled(ctx context.Context, job store.Job) {
 			"recording", job.ID, "error", err)
 		return
 	}
-	q.remove(job.UploadPath)
+	remove(job.UploadPath)
 	q.changed()
 }
 

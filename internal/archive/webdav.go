@@ -252,9 +252,9 @@ func (w *webdav) url(where string) string {
 //
 // A body that can be rewound is used as it is. Every other body is copied
 // into a temporary file, which is read again for the next name.
-func rewindable(r io.Reader, size int64) (io.Reader, func(), error) {
-	if _, ok := r.(io.Seeker); ok {
-		return r, func() {}, nil
+func rewindable(r io.Reader, size int64) (io.ReadSeeker, func(), error) {
+	if s, ok := r.(io.ReadSeeker); ok {
+		return s, func() {}, nil
 	}
 	f, err := os.CreateTemp("", "sudr-body-*")
 	if err != nil {
@@ -278,11 +278,9 @@ func rewindable(r io.Reader, size int64) (io.Reader, func(), error) {
 
 // rewind puts the body back to the start, so that the next name can be
 // tried.
-func rewind(r io.Reader) error {
-	s, ok := r.(io.Seeker)
-	if !ok {
-		return fmt.Errorf("the body cannot be read twice")
-	}
+//
+// The body is one that can be rewound: rewindable gives back nothing else.
+func rewind(s io.Seeker) error {
 	if _, err := s.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("the body cannot be read twice: %w", err)
 	}

@@ -181,10 +181,10 @@ func (q *Queue) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	for i := range q.instances {
 		wg.Add(1)
-		go func(i int) {
+		go func() {
 			defer wg.Done()
 			q.worker(ctx, i)
-		}(i)
+		}()
 	}
 	wg.Wait()
 }
@@ -198,7 +198,7 @@ func (q *Queue) recover(ctx context.Context) {
 		return
 	}
 	for _, j := range jobs {
-		q.remove(q.workPath(j.ID))
+		remove(q.workPath(j.ID))
 	}
 	if len(jobs) > 0 {
 		q.changed()
@@ -255,7 +255,7 @@ func (q *Queue) Cancel(ctx context.Context, owner string, id int64) error {
 			return err
 		}
 		if canceled {
-			q.remove(job.UploadPath)
+			remove(job.UploadPath)
 			q.changed()
 			return nil
 		}
@@ -324,16 +324,28 @@ func (q *Queue) setBusy(index int, busy bool) {
 	q.instances[index].busy = busy
 }
 
+// setRunning remembers the recording that is at the engine, so that it can
+// be canceled from the outside.
+func (q *Queue) setRunning(id int64, run *running) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.running[id] = run
+}
+
+// clearRunning forgets a recording that is not at the engine any more.
+func (q *Queue) clearRunning(id int64) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	delete(q.running, id)
+}
+
 // down remembers that an instance did not answer: the worker waits before it
 // tries it again, and the footer says when (spec §5.2).
 func (q *Queue) down(index int, err error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	s := &q.instances[index]
-	step := s.step
-	if step >= len(q.backoff) {
-		step = len(q.backoff) - 1
-	}
+	step := min(s.step, len(q.backoff)-1)
 	s.downUntil = time.Now().Add(q.backoff[step])
 	s.lastError = err.Error()
 	s.step++
@@ -364,7 +376,7 @@ func (q *Queue) workPath(id int64) string {
 }
 
 // remove deletes a file. A file that is not there is not an error.
-func (q *Queue) remove(path string) {
+func remove(path string) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.Error("the file could not be deleted", "path", path, "error", err)
 	}
