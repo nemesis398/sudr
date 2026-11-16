@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/auth"
@@ -240,13 +241,23 @@ func (s *Server) barData(key string, r *http.Request, person, sp string) pageDat
 // The transcript page brings its own view; the other pages bring the view of
 // the pieces the event stream swaps.
 func (s *Server) draw(w http.ResponseWriter, data pageData) {
-	var buf bytes.Buffer
-	if err := s.tpl.ExecuteTemplate(&buf, "layout.html", data); err != nil {
+	buf := pageBuffers.Get().(*bytes.Buffer)
+	buf.Reset()
+	// The buffer goes back into the pool when the page is written, so that a
+	// page does not allocate one every time: the overview is about 15 KB, and
+	// the collector would run every few pages over them (spec §7).
+	defer pageBuffers.Put(buf)
+	if err := s.tpl.ExecuteTemplate(buf, "layout.html", data); err != nil {
 		http.Error(w, say.ErrPageFailed, http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write(buf.Bytes())
+}
+
+// pageBuffers are the buffers the pages are drawn in.
+var pageBuffers = sync.Pool{
+	New: func() any { return new(bytes.Buffer) },
 }
 
 // spaceAction is where the switch of the bar submits to: the path of the

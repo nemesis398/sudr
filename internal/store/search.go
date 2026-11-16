@@ -145,12 +145,8 @@ type segment struct {
 // word that matched with the two private-use characters, and the server turns
 // them into <mark> and </mark> later (spec §4.8).
 func (s *Store) searchSegments(ctx context.Context, viewer string, household bool, query string) ([]segment, error) {
-	where, args := visibleScope(viewer, household, "'"+StateDone+"'")
-	rows, err := s.r.QueryContext(ctx, `
-		SELECT s.job_id, s.start, highlight(segment_fts, 2, char(57344), char(57345))
-		FROM segment_fts s JOIN job j ON j.id = s.job_id
-		WHERE segment_fts MATCH ? AND `+where+`
-		ORDER BY j.finished_at DESC, s.start`, append([]any{query}, args...)...)
+	args := append([]any{query}, searchScope(viewer, household)...)
+	rows, err := s.segments.QueryContext(ctx, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: search the transcripts: %w", err)
 	}
@@ -173,11 +169,7 @@ func (s *Store) searchSegments(ctx context.Context, viewer string, household boo
 // searched as text, so the characters that LIKE reads as syntax are escaped
 // (spec §4.8).
 func (s *Store) searchNames(ctx context.Context, viewer string, household bool, query string) ([]int64, error) {
-	where, args := visibleScope(viewer, household, "'"+StateDone+"'")
-	rows, err := s.r.QueryContext(ctx, `
-		SELECT j.id FROM job j
-		WHERE `+where+` AND j.name LIKE '%' || ? || '%' ESCAPE '\'
-		ORDER BY j.finished_at DESC, j.id DESC`, append(args, likeEscape(query))...)
+	rows, err := s.names.QueryContext(ctx, append(searchScope(viewer, household), likeEscape(query))...)
 	if err != nil {
 		return nil, fmt.Errorf("store: search the names: %w", err)
 	}
@@ -206,34 +198,23 @@ func (s *Store) listedOf(ctx context.Context, ids []int64) (map[int64]Listed, er
 	// written into the query.
 	placeholders, args := boundIDs(ids)
 	rows, err := s.r.QueryContext(ctx,
-		`SELECT `+jobColumns+` FROM job WHERE id IN (`+placeholders+`)`, args...)
+		`SELECT `+jobColumns+`, t.language, t.duration, t.words
+		 FROM job j LEFT JOIN transcript t ON t.job_id = j.id
+		 WHERE j.id IN (`+placeholders+`)`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the recordings: %w", err)
 	}
 	defer rows.Close()
+	reader := newListedReader()
 	for rows.Next() {
-		j, err := scanJob(rows)
+		l, err := scanListed(reader, rows)
 		if err != nil {
 			return nil, fmt.Errorf("store: read the recordings: %w", err)
 		}
-		out[j.ID] = Listed{Job: j}
+		out[l.Job.ID] = l
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: read the recordings: %w", err)
-	}
-
-	// The transcripts of the recordings.
-	trs, err := s.transcriptsOf(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	for id, t := range trs {
-		l, ok := out[id]
-		if !ok {
-			continue
-		}
-		l.Transcript = t
-		out[id] = l
 	}
 	return out, nil
 }
@@ -257,4 +238,22 @@ var markReplacer = strings.NewReplacer(MarkOpen, "", MarkClose, "")
 // results (spec §4.8).
 func stripMarks(s string) string {
 	return markReplacer.Replace(s)
+}
+
+// searchScope is the scope of a search: the viewer, the states of the scope,
+// the household and the state of a shared recording.
+//
+// The scope binds three states, so that one statement serves the lists and the
+// searches, and a scope of one state binds it three times.
+func searchScope(viewer string, household bool) []any {
+	return []any{viewer, StateDone, StateDone, StateDone, householdFlag(household), StateDone}
+}
+
+// householdFlag is the household of a query as a number, so that one
+// statement serves both views.
+func householdFlag(household bool) int {
+	if household {
+		return 1
+	}
+	return 0
 }

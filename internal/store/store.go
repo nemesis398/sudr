@@ -101,6 +101,87 @@ type Store struct {
 	// r is the read pool, which WAL lets work while the writer is busy.
 	r   *sql.DB
 	now func() time.Time
+	// The statements of the reads that the pages do. They are prepared once,
+	// at the start, because the driver parses the SQL of every query it is
+	// given: before them, a fifth of the time of a page went into the
+	// parser of SQLite (spec §7).
+	queue     *sql.Stmt
+	attention *sql.Stmt
+	listOwn   *sql.Stmt
+	listHouse *sql.Stmt
+	segments  *sql.Stmt
+	names     *sql.Stmt
+}
+
+// The rule of what a person may see: the viewer's own recordings in the
+// given states, and in the household view the ones that others shared and
+// that are done.
+//
+// It is written once, so that the lists and the searches cannot drift apart
+// and show one person's recording to another (spec §5.4). The states are
+// bound, so that one statement serves the last transcripts of the overview,
+// the transcripts of the transcripts page and the searches.
+const (
+	scopeOwn    = `(j.owner = ? AND j.state IN (?,?,?))`
+	scopeShared = `(j.shared = 1 AND j.state = ?)`
+	// scopeHouse is the household view of a list.
+	scopeHouse = `(` + scopeOwn + ` OR ` + scopeShared + `)`
+	// scopeSearch is the view of a search, which takes the household as a
+	// number: the index drives the search, so the rule does not cost the
+	// index of the owner.
+	scopeSearch = `(` + scopeOwn + ` OR (? AND ` + scopeShared + `))`
+)
+
+// The SQL of the reads that the pages do.
+//
+// The limit of a list is bound as well, and a negative limit is no limit in
+// SQLite.
+const (
+	queueSQL = `SELECT ` + jobColumns + ` FROM job j WHERE j.owner = ? AND j.state IN (` + inWaiting + `)
+		ORDER BY CASE state WHEN 'running' THEN 0 ELSE 1 END, position`
+
+	attentionSQL = `SELECT COUNT(*), MIN(id) FROM job WHERE owner = ? AND (state = ? OR audio_state = ?)`
+
+	listOwnSQL = `SELECT ` + jobColumns + `, t.language, t.duration, t.words
+		FROM job j LEFT JOIN transcript t ON t.job_id = j.id
+		WHERE ` + scopeOwn + ` ORDER BY j.finished_at DESC, j.id DESC LIMIT ?`
+
+	listHouseSQL = `SELECT ` + jobColumns + `, t.language, t.duration, t.words
+		FROM job j LEFT JOIN transcript t ON t.job_id = j.id
+		WHERE ` + scopeHouse + ` ORDER BY j.finished_at DESC, j.id DESC LIMIT ?`
+
+	segmentsSQL = `SELECT s.job_id, s.start, highlight(segment_fts, 2, char(57344), char(57345))
+		FROM segment_fts s JOIN job j ON j.id = s.job_id
+		WHERE segment_fts MATCH ? AND ` + scopeSearch + `
+		ORDER BY j.finished_at DESC, s.start`
+
+	namesSQL = `SELECT j.id FROM job j
+		WHERE ` + scopeSearch + ` AND j.name LIKE '%' || ? || '%' ESCAPE '\'
+		ORDER BY j.finished_at DESC, j.id DESC`
+)
+
+// The statements are prepared on the read pool, so that the writer is not
+// held while they are prepared.
+func (s *Store) prepare() error {
+	for _, p := range []struct {
+		name  string
+		query string
+		dest  **sql.Stmt
+	}{
+		{"the queue", queueSQL, &s.queue},
+		{"the recordings that want attention", attentionSQL, &s.attention},
+		{"the list of a person", listOwnSQL, &s.listOwn},
+		{"the list of the household", listHouseSQL, &s.listHouse},
+		{"the segments of a search", segmentsSQL, &s.segments},
+		{"the names of a search", namesSQL, &s.names},
+	} {
+		stmt, err := s.r.Prepare(p.query)
+		if err != nil {
+			return fmt.Errorf("store: prepare %s: %w", p.name, err)
+		}
+		*p.dest = stmt
+	}
+	return nil
 }
 
 // migrations[i] takes the schema from version i to i+1. The version lives in
@@ -183,11 +264,23 @@ func Open(dir string, now func() time.Time) (*Store, error) {
 	// the number of open files small.
 	r.SetMaxOpenConns(8)
 
-	return &Store{w: w, r: r, now: now}, nil
+	s := &Store{w: w, r: r, now: now}
+	if err := s.prepare(); err != nil {
+		s.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 // Close closes the database.
 func (s *Store) Close() error {
+	// The statements are closed first: they hold the connections of the
+	// read pool.
+	for _, stmt := range []*sql.Stmt{s.queue, s.attention, s.listOwn, s.listHouse, s.segments, s.names} {
+		if stmt != nil {
+			stmt.Close()
+		}
+	}
 	if err := s.r.Close(); err != nil {
 		s.w.Close()
 		return err
@@ -249,47 +342,83 @@ func parseMoment(s string) (time.Time, error) {
 	return t, nil
 }
 
-// jobColumns are the columns of the job table, in the order scanJob reads
-// them.
-const jobColumns = `id, owner, name, state, position, bytes, upload_path, language, vocabulary, ` +
-	`audio_seconds, created_at, started_at, finished_at, elapsed, attempts, error, audio_state, ` +
-	`archived_to, archive_error, shared`
+// jobColumns are the columns of the job table, in the order the reader reads
+// them. The table is named in front of them, so that a query that joins the
+// transcript table says which column it means.
+const jobColumns = `j.id, j.owner, j.name, j.state, j.position, j.bytes, j.upload_path, j.language, ` +
+	`j.vocabulary, j.audio_seconds, j.created_at, j.started_at, j.finished_at, j.elapsed, j.attempts, ` +
+	`j.error, j.audio_state, j.archived_to, j.archive_error, j.shared`
 
 // scanner reads the columns of a job row, be it one row or many.
 type scanner interface {
 	Scan(dest ...any) error
 }
 
-// scanJob reads one row of the job table.
-func scanJob(row scanner) (Job, error) {
-	var (
-		j        Job
-		created  string
-		started  sql.NullString
-		finished sql.NullString
-		elapsed  sql.NullFloat64
-		shared   int
-	)
-	err := row.Scan(&j.ID, &j.Owner, &j.Name, &j.State, &j.Position, &j.Bytes, &j.UploadPath,
-		&j.Language, &j.Vocabulary, &j.AudioSeconds, &created, &started, &finished, &elapsed,
-		&j.Attempts, &j.Error, &j.AudioState, &j.ArchivedTo, &j.ArchiveError, &shared)
-	if err != nil {
+// A jobReader reads the rows of a query into recordings.
+//
+// It keeps the places the columns are read into, so that a list of thirty
+// recordings does not allocate them again for every row: the pages read
+// thirty rows at a time, and the collector would otherwise run every few
+// pages over them (spec §7).
+type jobReader struct {
+	job      Job
+	created  string
+	started  sql.NullString
+	finished sql.NullString
+	elapsed  sql.NullFloat64
+	shared   int
+	// The three columns of the transcript, when the query brings them.
+	language sql.NullString
+	duration sql.NullFloat64
+	words    sql.NullInt64
+	dest     []any
+}
+
+// newJobReader is a reader for a query about recordings.
+func newJobReader() *jobReader {
+	r := &jobReader{}
+	r.dest = jobPlaces(r)
+	return r
+}
+
+// newListedReader is a reader for a query that brings the transcript of a
+// recording behind the columns of the recording.
+func newListedReader() *jobReader {
+	r := &jobReader{}
+	r.dest = append(jobPlaces(r), &r.language, &r.duration, &r.words)
+	return r
+}
+
+// jobPlaces are the places the columns of a recording are read into.
+func jobPlaces(r *jobReader) []any {
+	return []any{&r.job.ID, &r.job.Owner, &r.job.Name, &r.job.State, &r.job.Position,
+		&r.job.Bytes, &r.job.UploadPath, &r.job.Language, &r.job.Vocabulary,
+		&r.job.AudioSeconds, &r.created, &r.started, &r.finished, &r.elapsed,
+		&r.job.Attempts, &r.job.Error, &r.job.AudioState, &r.job.ArchivedTo,
+		&r.job.ArchiveError, &r.shared}
+}
+
+// scan reads one row of the job table and gives the recording back.
+func (r *jobReader) scan(row scanner) (Job, error) {
+	r.job = Job{}
+	if err := row.Scan(r.dest...); err != nil {
 		return Job{}, err
 	}
-	if j.CreatedAt, err = parseMoment(created); err != nil {
+	var err error
+	if r.job.CreatedAt, err = parseMoment(r.created); err != nil {
 		return Job{}, err
 	}
-	if started.Valid {
-		if j.StartedAt, err = parseMoment(started.String); err != nil {
+	if r.started.Valid {
+		if r.job.StartedAt, err = parseMoment(r.started.String); err != nil {
 			return Job{}, err
 		}
 	}
-	if finished.Valid {
-		if j.FinishedAt, err = parseMoment(finished.String); err != nil {
+	if r.finished.Valid {
+		if r.job.FinishedAt, err = parseMoment(r.finished.String); err != nil {
 			return Job{}, err
 		}
 	}
-	j.Elapsed = elapsed.Float64
-	j.Shared = shared != 0
-	return j, nil
+	r.job.Elapsed = r.elapsed.Float64
+	r.job.Shared = r.shared != 0
+	return r.job, nil
 }

@@ -22,8 +22,8 @@ const inLine = "'" + StateQueued + "','" + StatePaused + "'"
 
 // Job reads one recording by its number.
 func (s *Store) Job(ctx context.Context, id int64) (Job, error) {
-	row := s.r.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM job WHERE id = ?`, id)
-	j, err := scanJob(row)
+	row := s.r.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.id = ?`, id)
+	j, err := newJobReader().scan(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, ErrNotFound
 	}
@@ -119,15 +119,15 @@ func nextPosition(ctx context.Context, tx *sql.Tx, owner string, front bool) (in
 // Queue is the waiting list of one person: the recording at the engine
 // first, then the ones in line, in their order (spec §5.2).
 func (s *Store) Queue(ctx context.Context, owner string) ([]Job, error) {
-	rows, err := s.r.QueryContext(ctx, `SELECT `+jobColumns+` FROM job WHERE owner = ? AND state IN (`+
-		inWaiting+`) ORDER BY CASE state WHEN 'running' THEN 0 ELSE 1 END, position`, owner)
+	rows, err := s.queue.QueryContext(ctx, owner)
 	if err != nil {
 		return nil, fmt.Errorf("store: the queue of %s: %w", owner, err)
 	}
 	defer rows.Close()
-	var out []Job
+	reader := newJobReader()
+	out := make([]Job, 0, MaxWaiting)
 	for rows.Next() {
-		j, err := scanJob(rows)
+		j, err := reader.scan(rows)
 		if err != nil {
 			return nil, fmt.Errorf("store: the queue of %s: %w", owner, err)
 		}
@@ -588,9 +588,7 @@ func (s *Store) Attention(ctx context.Context, owner string) (int, int64, error)
 		count int
 		first sql.NullInt64
 	)
-	err := s.r.QueryRowContext(ctx,
-		`SELECT COUNT(*), MIN(id) FROM job WHERE owner = ? AND (state = ? OR audio_state = ?)`,
-		owner, StateFailed, AudioPending).Scan(&count, &first)
+	err := s.attention.QueryRowContext(ctx, owner, StateFailed, AudioPending).Scan(&count, &first)
 	if err != nil {
 		return 0, 0, fmt.Errorf("store: count the recordings that want attention: %w", err)
 	}

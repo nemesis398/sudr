@@ -1,0 +1,22 @@
+[Unit]
+Description=súðr, the transcription interface
+After=network-online.target whisper@8081.service whisper@8082.service
+Wants=network-online.target
+
+[Service]
+User=sudr
+Group=sudr
+ExecStart=/usr/local/bin/sudr -config /etc/sudr/sudr.json
+StateDirectory=sudr
+StateDirectoryMode=0700
+Environment=TZ=Europe/Berlin
+UMask=0077
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

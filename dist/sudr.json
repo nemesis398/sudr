@@ -1,0 +1,11 @@
+{
+  "listen": "192.0.2.10:8090",
+  "public_url": "https://transcribe.example.com",
+  "state_dir": "/var/lib/sudr",
+  "instances": ["http://127.0.0.1:8081", "http://127.0.0.1:8082"],
+  "oidc": {
+    "issuer": "https://auth.example.com",
+    "client_id": "transcribe",
+    "client_secret_file": "/etc/sudr/oidc-secret"
+  }
+}

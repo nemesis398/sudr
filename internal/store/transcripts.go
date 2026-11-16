@@ -130,101 +130,79 @@ func (s *Store) Visible(ctx context.Context, viewer string, id int64) (Job, erro
 // n limits the list. A number of zero or less gives all of them.
 func (s *Store) Recent(ctx context.Context, viewer string, household bool, n int) ([]Listed, error) {
 	return s.list(ctx, viewer, household, n,
-		"'"+StateDone+"','"+StateFailed+"','"+StateCanceled+"'")
+		[]string{StateDone, StateFailed, StateCanceled})
 }
 
 // Transcripts is the list of the transcripts a person may see: the done ones
 // of the viewer, and in the household view the done ones that others shared.
 // The newest is first.
 func (s *Store) Transcripts(ctx context.Context, viewer string, household bool) ([]Listed, error) {
-	return s.list(ctx, viewer, household, 0, "'"+StateDone+"'")
+	return s.list(ctx, viewer, household, 0, doneOnly)
 }
 
-// visibleScope is the rule of what a person may see: the viewer's own
-// recordings in the given states, and in the household view the ones that
-// others shared and that are done. The rule is written once, so that the
-// lists and the searches cannot drift apart and show one person's recording
-// to another (spec §5.4).
-func visibleScope(viewer string, household bool, states string) (string, []any) {
-	where := `j.owner = ? AND j.state IN (` + states + `)`
-	if household {
-		where += ` OR (j.shared = 1 AND j.state = '` + StateDone + `')`
-	}
-	return `(` + where + `)`, []any{viewer}
-}
+// doneOnly are the states of a list that holds only the finished recordings.
+// The statement of a list binds three states, so that one statement serves
+// both lists, and a list of one state binds it three times.
+var doneOnly = []string{StateDone, StateDone, StateDone}
 
 // list is the recordings of one view with their transcripts. The states are
-// the ones the list holds.
-func (s *Store) list(ctx context.Context, viewer string, household bool, n int, states string) ([]Listed, error) {
-	where, args := visibleScope(viewer, household, states)
-	query := `SELECT ` + jobColumns + ` FROM job j WHERE ` + where +
-		` ORDER BY j.finished_at DESC, j.id DESC`
-	if n > 0 {
-		query += ` LIMIT ?`
-		args = append(args, n)
+// the ones the list holds, and n limits the list: a number of zero or less
+// gives all of them.
+func (s *Store) list(ctx context.Context, viewer string, household bool, n int, states []string) ([]Listed, error) {
+	stmt := s.listOwn
+	args := []any{viewer, states[0], states[1], states[2], limitOf(n)}
+	if household {
+		stmt = s.listHouse
+		args = []any{viewer, states[0], states[1], states[2], StateDone, limitOf(n)}
 	}
 
-	rows, err := s.r.QueryContext(ctx, query, args...)
+	rows, err := stmt.QueryContext(ctx, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the list: %w", err)
 	}
 	defer rows.Close()
-	var out []Listed
-	var ids []int64
+	reader := newListedReader()
+	out := make([]Listed, 0, n)
 	for rows.Next() {
-		j, err := scanJob(rows)
+		l, err := scanListed(reader, rows)
 		if err != nil {
 			return nil, fmt.Errorf("store: read the list: %w", err)
 		}
-		out = append(out, Listed{Job: j})
-		ids = append(ids, j.ID)
+		out = append(out, l)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: read the list: %w", err)
 	}
-
-	// The transcripts of the recordings in the list.
-	trs, err := s.transcriptsOf(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	for i := range out {
-		out[i].Transcript = trs[out[i].Job.ID]
-	}
 	return out, nil
 }
 
-// transcriptsOf are the transcripts of the recordings with these numbers. A
-// recording without a transcript, which is one that is not done, is not in
-// the map.
-func (s *Store) transcriptsOf(ctx context.Context, ids []int64) (map[int64]TranscriptRow, error) {
-	out := map[int64]TranscriptRow{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	// One question mark per number, so that the numbers are bound and not
-	// written into the query.
-	placeholders, args := boundIDs(ids)
-	rows, err := s.r.QueryContext(ctx,
-		`SELECT job_id, language, duration, words FROM transcript WHERE job_id IN (`+placeholders+`)`, args...)
+// scanListed reads a recording with its transcript from a row of a list.
+//
+// The transcript of a recording that is not done is not there, and its
+// columns are empty.
+func scanListed(reader *jobReader, row scanner) (Listed, error) {
+	j, err := reader.scan(row)
 	if err != nil {
-		return nil, fmt.Errorf("store: read the transcripts: %w", err)
+		return Listed{}, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			id int64
-			t  TranscriptRow
-		)
-		if err := rows.Scan(&id, &t.Language, &t.Duration, &t.Words); err != nil {
-			return nil, fmt.Errorf("store: read the transcripts: %w", err)
+	l := Listed{Job: j}
+	if reader.language.Valid {
+		l.Transcript = TranscriptRow{
+			Language: reader.language.String,
+			Duration: reader.duration.Float64,
+			Words:    int(reader.words.Int64),
 		}
-		out[id] = t
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: read the transcripts: %w", err)
+	return l, nil
+}
+
+// limitOf is the limit of a list: the number of recordings, or -1 for all of
+// them, which is no limit in SQLite.
+func limitOf(n int) int {
+	if n > 0 {
+		return n
 	}
-	return out, nil
+	return -1
 }
 
 // boundIDs are the question marks for a list of numbers and the numbers
@@ -249,8 +227,8 @@ func (s *Store) Delete(ctx context.Context, owner string, id int64) (Job, error)
 	}
 	defer tx.Rollback()
 
-	row := tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM job WHERE id = ?`, id)
-	j, err := scanJob(row)
+	row := tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.id = ?`, id)
+	j, err := newJobReader().scan(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, ErrNotFound
 	}
@@ -357,7 +335,7 @@ func (s *Store) PendingFor(ctx context.Context, owner string) ([]Job, error) {
 // Only a finished recording waits for the archive: a recording whose
 // transcript is not saved yet stays on the server (spec §5.5).
 func (s *Store) pendingArchive(ctx context.Context, owner string) ([]Job, error) {
-	query := `SELECT ` + jobColumns + ` FROM job WHERE audio_state = '` + AudioPending +
+	query := `SELECT ` + jobColumns + ` FROM job j WHERE j.audio_state = '` + AudioPending +
 		`' AND state = '` + StateDone + `'`
 	args := []any{}
 	if owner != "" {
@@ -371,9 +349,10 @@ func (s *Store) pendingArchive(ctx context.Context, owner string) ([]Job, error)
 		return nil, fmt.Errorf("store: read the recordings that wait for the archive: %w", err)
 	}
 	defer rows.Close()
+	reader := newJobReader()
 	var out []Job
 	for rows.Next() {
-		j, err := scanJob(rows)
+		j, err := reader.scan(rows)
 		if err != nil {
 			return nil, fmt.Errorf("store: read the recordings that wait for the archive: %w", err)
 		}
