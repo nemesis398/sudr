@@ -282,6 +282,7 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 		Username:     username,
 		DisplayName:  display,
 		ProviderName: id.Provider,
+		IsAdmin:      s.isFirstAdmin(username),
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrAccountExists) {
@@ -296,6 +297,21 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 
 	s.deps.Sessions.Issue(w, account.Username)
 	http.Redirect(w, r, id.Next, http.StatusSeeOther)
+}
+
+// isFirstAdmin tells whether the configuration names an account as one of the
+// first admins.
+//
+// The flag is set when the account is made and only then: after that the
+// panel owns it, so that an admin who takes the flag away does not get it
+// back with the next restart (spec §6).
+func (s *Server) isFirstAdmin(username string) bool {
+	for _, name := range s.cfg.Admins {
+		if name == username {
+			return true
+		}
+	}
+	return false
 }
 
 // linkProvider writes the provider's name onto the account that is signed

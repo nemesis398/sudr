@@ -484,3 +484,54 @@ func TestTheSignInPageHasNoToken(t *testing.T) {
 		t.Error("the sign-in page carries a token")
 	}
 }
+
+// The configuration names the first admins: the flag is set when the account
+// is made, and only then.
+func TestTheConfigurationNamesTheFirstAdmins(t *testing.T) {
+	st := storeWith(t)
+	srv, fake := providerServer(t, st, "alice", "Alice Example")
+	srv.cfg.Admins = []string{"alice"}
+	h := srv.Handler()
+
+	dance(t, h, fake, "/login/provider")
+	account, ok, err := st.Account(context.Background(), "alice")
+	if err != nil || !ok {
+		t.Fatalf("the account was not made: ok=%v err=%v", ok, err)
+	}
+	if !account.IsAdmin {
+		t.Error("the account is not an admin")
+	}
+
+	// An account that the configuration does not name is not one.
+	other := storeWith(t)
+	srv2, fake2 := providerServer(t, other, "bob", "Bob")
+	srv2.cfg.Admins = []string{"alice"}
+	dance(t, srv2.Handler(), fake2, "/login/provider")
+	account, ok, err = other.Account(context.Background(), "bob")
+	if err != nil || !ok {
+		t.Fatalf("the account was not made: ok=%v err=%v", ok, err)
+	}
+	if account.IsAdmin {
+		t.Error("the account is an admin, and the configuration does not name it")
+	}
+}
+
+// A switched-off account cannot come in through the provider either.
+func TestTheSwitchedOffAccountCannotSignInWithTheProvider(t *testing.T) {
+	st := storeWith(t, store.Account{
+		Username:     "alice",
+		DisplayName:  "Alice Example",
+		ProviderName: "alice",
+		IsDisabled:   true,
+	})
+	srv, fake := providerServer(t, st, "alice", "Alice Example")
+	h := srv.Handler()
+
+	rec := dance(t, h, fake, "/login/provider")
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("the sign-in answered %d, want 401: %s", rec.Code, rec.Body.String())
+	}
+	if cookieOf(rec, "sudr") != nil {
+		t.Error("the switched-off account leaves a session behind")
+	}
+}

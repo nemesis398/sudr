@@ -23,6 +23,9 @@ type Config struct {
 	StateDir  string   `json:"state_dir"`
 	Instances []string `json:"instances"`
 	OIDC      OIDC     `json:"oidc"`
+	// Admins are the accounts that get the admin flag when they are made.
+	// After that the panel owns the flag (spec §6).
+	Admins []string `json:"admins"`
 }
 
 // OIDC is the identity provider the sign-in goes through.
@@ -72,7 +75,21 @@ func (c Config) check() error {
 	if err := c.checkInstances(); err != nil {
 		return err
 	}
+	if err := c.checkAdmins(); err != nil {
+		return err
+	}
 	return c.checkOIDC()
+}
+
+// checkAdmins refuses an admin without a name. The name is the account's
+// username, and the flag is set when the account is made.
+func (c Config) checkAdmins() error {
+	for _, name := range c.Admins {
+		if strings.TrimSpace(name) == "" {
+			return errors.New("admins: one of them has no name")
+		}
+	}
+	return nil
 }
 
 // checkListen refuses an address that is not one address to listen on. The

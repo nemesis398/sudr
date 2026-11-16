@@ -134,6 +134,25 @@ func TestLoadWithoutAProvider(t *testing.T) {
 	}
 }
 
+// The configuration names the first admins, and a name without a letter is
+// refused.
+func TestLoadTheAdmins(t *testing.T) {
+	body := `{
+		"listen": "127.0.0.1:8090",
+		"public_url": "http://127.0.0.1:8090",
+		"state_dir": "/var/lib/sudr",
+		"instances": ["http://127.0.0.1:8081"],
+		"admins": ["alice"]
+	}`
+	cfg, err := Load(writeConfig(t, body))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(cfg.Admins) != 1 || cfg.Admins[0] != "alice" {
+		t.Errorf("Admins = %v, want [alice]", cfg.Admins)
+	}
+}
+
 // The production configuration is the one of the container.
 func TestLoadProduction(t *testing.T) {
 	body := `{
@@ -188,6 +207,7 @@ func TestLoadRefuses(t *testing.T) {
 		{"an instance that is not http", map[string]any{"instances": []string{"ftp://127.0.0.1:8081"}}, "instances"},
 		{"an instance that is not on the loopback", map[string]any{"instances": []string{"https://evil.example"}}, "instances"},
 		{"an instance with a path", map[string]any{"instances": []string{"http://127.0.0.1:8081/inference"}}, "instances"},
+		{"an admin without a name", map[string]any{"admins": []string{""}}, "admins"},
 		{"an empty oidc field", map[string]any{"oidc.issuer": ""}, "oidc"},
 		{"a provider without an issuer", map[string]any{"oidc.issuer": "", "oidc.client_id": ""}, "oidc"},
 		{"a plain http issuer that is not the loopback", map[string]any{"oidc.issuer": "http://auth.example"}, "oidc"},
