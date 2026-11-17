@@ -18,6 +18,7 @@ import {
   escapeHTML,
   renderScript,
   renderTape,
+  uploadMode,
 } from './script.mjs';
 
 const answer = JSON.parse(
@@ -216,4 +217,18 @@ test('the drawing of a one-hour transcript', () => {
     median < 100,
     `the median of 5 runs is ${median.toFixed(1)} ms, the budget is 100 ms`,
   );
+});
+
+// The mode of an upload belongs to one choice of a file. A chooser that is
+// cancelled fires no change, so the mode has to go back on its own, or the
+// next recording goes to the engine instead of into the queue.
+test('the mode resets when the chooser is cancelled', () => {
+  const mode = uploadMode();
+  assert.equal(mode.take(), 'queue');
+  mode.choose('now');
+  mode.cancel();
+  assert.equal(mode.take(), 'queue');
+  mode.choose('now');
+  assert.equal(mode.take(), 'now');
+  assert.equal(mode.take(), 'queue');
 });

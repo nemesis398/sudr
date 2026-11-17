@@ -120,6 +120,28 @@ export function renderTape(answer) {
   return parts.join('');
 }
 
+// uploadMode holds the mode a new recording goes into: "queue" or "now". A
+// mode belongs to one choice of a file. A chooser that is cancelled fires no
+// change, so the page calls cancel then, and take hands the mode over and
+// puts it back, so that a recording that goes to the engine directly does not
+// make the next one do the same.
+export function uploadMode() {
+  let mode = 'queue';
+  return {
+    choose(m) {
+      mode = m;
+    },
+    cancel() {
+      mode = 'queue';
+    },
+    take() {
+      const m = mode;
+      mode = 'queue';
+      return m;
+    },
+  };
+}
+
 // plainText gives the transcript as text, one line per segment: the time in
 // brackets and the text, in the shape of the Markdown export. It is what the
 // copy button puts on the clipboard.

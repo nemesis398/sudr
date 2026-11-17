@@ -2,7 +2,7 @@
 
 // The script and the tape of a transcript are drawn by the browser from the
 // answer of the engine (spec §4.5 and §4.6).
-import { plainText, renderScript, renderTape } from './script.mjs';
+import { plainText, renderScript, renderTape, uploadMode } from './script.mjs';
 
 // The clock in the bar shows the time in Berlin, the timezone the service
 // keeps its times in (spec §4.2).
@@ -145,31 +145,28 @@ const upload = (file, mode) => {
 
 // The chooser of the file, and the mode a new recording goes into.
 const chooser = document.getElementById('file');
-let mode = 'queue';
-
-// sendFile puts a file on its way and puts the mode back: a recording that
-// goes to the engine directly does not make the next one do the same.
-const sendFile = (file) => {
-  upload(file, mode);
-  mode = 'queue';
-};
+const mode = uploadMode();
 
 if (chooser) {
   chooser.addEventListener('change', () => {
     const file = chooser.files?.[0];
     chooser.value = '';
     if (!file) return;
-    sendFile(file);
+    upload(file, mode.take());
+  });
+  // A chooser that is cancelled leaves the mode it was opened with behind.
+  chooser.addEventListener('cancel', () => {
+    mode.cancel();
   });
 }
 
 document.getElementById('now')?.addEventListener('click', () => {
-  mode = 'now';
+  mode.choose('now');
   chooser?.click();
 });
 
 document.getElementById('add')?.addEventListener('click', () => {
-  mode = 'queue';
+  mode.choose('queue');
   chooser?.click();
 });
 
@@ -179,6 +176,7 @@ document.addEventListener('keydown', (e) => {
   const tag = document.activeElement?.tagName ?? '';
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   e.preventDefault();
+  mode.choose('queue');
   chooser?.click();
 });
 
@@ -196,7 +194,9 @@ if (zone) {
     zone.classList.remove('over');
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
-    sendFile(file);
+    // A drop is always for the queue, whatever a cancelled chooser left.
+    mode.cancel();
+    upload(file, 'queue');
   });
 }
 
