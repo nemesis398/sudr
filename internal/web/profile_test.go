@@ -108,7 +108,7 @@ func TestTheProfileSetsThePassword(t *testing.T) {
 		t.Error("the password does not open the door")
 	}
 	// The page says that the account has a password now.
-	if !strings.Contains(w.get(t, "/profile").Body.String(), "your account has a password of its own") {
+	if !strings.Contains(w.get(t, "/profile").Body.String(), "Your account has a password of its own.") {
 		t.Error("the profile does not say that the account has a password")
 	}
 }

@@ -239,7 +239,7 @@ func TestGuardComparesTheTokenInConstantTime(t *testing.T) {
 	}
 	text := string(source)
 	start := strings.Index(text, `r.Header.Get("X-Sudr-Token")`)
-	end := strings.Index(text, "forbidden: missing or wrong token")
+	end := strings.Index(text, "Forbidden: missing or wrong token")
 	if start < 0 || end < start {
 		t.Fatal("the guard does not read the token and refuse a wrong one")
 	}

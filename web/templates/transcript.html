@@ -15,7 +15,7 @@
 {{/* The archive of the person refused the recording: the reason stands on
      its own line, because it wants the reader (spec §5.7). */}}
 {{if .Error}}<p class="tr-warn">{{.Error}}</p>{{end}}
-{{if .NoSpeech}}<p class="tr-empty">no speech found in this recording</p>
+{{if .NoSpeech}}<p class="tr-empty">The engine found no speech in this recording.</p>
 {{else}}
 <div id="tape" class="tape"></div>
 <div id="script" class="script"></div>
@@ -35,7 +35,7 @@
 {{end}}
 {{if .CanShare}}{{template "share" .}}{{end}}
 {{if .CanDelete}}
-<button type="button" class="btn" id="tr-delete" data-tr-delete="{{.ID}}" data-confirm-title="delete this recording?" data-confirm="its transcript goes with it.">delete</button>
+<button type="button" class="btn" id="tr-delete" data-tr-delete="{{.ID}}" data-confirm-title="Delete this recording?" data-confirm="Its transcript goes with it.">delete</button>
 {{end}}
 </div>
 </div>

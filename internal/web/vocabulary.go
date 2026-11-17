@@ -14,12 +14,13 @@ import (
 
 const (
 	vocabCountText    = "vocabulary · %d words"
-	vocabFailedText   = "the vocabulary could not be read: %s"
-	vocabTooLargeText = "%d bytes · the limit is %d"
-	vocabNotUTF8Text  = "the file is not UTF-8"
-	vocabNULText      = "the file holds a NUL byte"
-	vocabSavedText    = "saved the vocabulary · %d words"
-	leftOutText       = "left %d words out of the prompt · the budget is %d tokens"
+	vocabFailedText   = "The vocabulary could not be read."
+	vocabNotSavedText = "The vocabulary could not be saved."
+	vocabTooLargeText = "The vocabulary is %d bytes. The limit is %d."
+	vocabNotUTF8Text  = "The vocabulary is not UTF-8."
+	vocabNULText      = "The vocabulary holds a NUL byte."
+	vocabSavedText    = "Saved the vocabulary with %d words."
+	leftOutText       = "The prompt leaves %d of them out: its budget is %d tokens."
 )
 
 // vocabularyView is what the vocabulary page shows: the file of the reader
@@ -42,9 +43,13 @@ func (s *Server) vocabularyOf(person string) vocabularyView {
 	text, err := vocab.Load(vocab.Path(s.cfg.StateDir, person))
 	if err != nil {
 		slog.Error("the vocabulary could not be read", "person", person, "error", err)
+		msg, ok := vocabReason(err)
+		if !ok {
+			msg = vocabFailedText
+		}
 		return vocabularyView{
 			Count:   fmt.Sprintf(vocabCountText, 0),
-			Message: fmt.Sprintf(vocabFailedText, vocabReason(err)),
+			Message: msg,
 		}
 	}
 	return vocabularyView{
@@ -61,12 +66,18 @@ func (s *Server) vocabularyOf(person string) vocabularyView {
 func (s *Server) saveVocabulary(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, fmt.Sprintf(vocabFailedText, err))
+		slog.Error("the vocabulary form could not be read", "person", person, "error", err)
+		refuse(w, http.StatusBadRequest, vocabFailedText)
 		return
 	}
 	text := r.PostFormValue("text")
 	if err := vocab.Save(vocab.Path(s.cfg.StateDir, person), text); err != nil {
-		refuse(w, http.StatusBadRequest, fmt.Sprintf(vocabFailedText, vocabReason(err)))
+		msg, ok := vocabReason(err)
+		if !ok {
+			slog.Error("the vocabulary could not be saved", "person", person, "error", err)
+			msg = vocabNotSavedText
+		}
+		refuse(w, http.StatusBadRequest, msg)
 		return
 	}
 
@@ -76,22 +87,23 @@ func (s *Server) saveVocabulary(w http.ResponseWriter, r *http.Request) {
 	_, left := vocab.Prompt(terms, langAuto, vocab.Budget)
 	sentence := fmt.Sprintf(vocabSavedText, len(terms))
 	if left > 0 {
-		sentence += " · " + fmt.Sprintf(leftOutText, left, vocab.Budget)
+		sentence += " " + fmt.Sprintf(leftOutText, left, vocab.Budget)
 	}
 	answer(w, sentence)
 }
 
-// vocabReason words why a vocabulary was refused. An error that is not a
-// refusal of the vocab package is the error itself.
-func vocabReason(err error) string {
+// vocabReason words why the vocab package refused a vocabulary. It says
+// false for any other error: its detail can name the server's paths, so the
+// caller logs it and answers a plain sentence.
+func vocabReason(err error) (string, bool) {
 	var big *vocab.TooLargeError
 	switch {
 	case errors.As(err, &big):
-		return fmt.Sprintf(vocabTooLargeText, big.Size, vocab.MaxBytes)
+		return fmt.Sprintf(vocabTooLargeText, big.Size, vocab.MaxBytes), true
 	case errors.Is(err, vocab.ErrNotUTF8):
-		return vocabNotUTF8Text
+		return vocabNotUTF8Text, true
 	case errors.Is(err, vocab.ErrNUL):
-		return vocabNULText
+		return vocabNULText, true
 	}
-	return err.Error()
+	return "", false
 }

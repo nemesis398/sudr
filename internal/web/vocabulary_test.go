@@ -94,8 +94,8 @@ func TestVocabularySave(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("a vocabulary of %d bytes answered %d, want 400", vocab.MaxBytes+1, rec.Code)
 	}
-	if want := strings.TrimSuffix(vocabFailedText, "%s"); !strings.HasPrefix(rec.Body.String(), want) {
-		t.Errorf("the answer is %q, want it to start with %q", rec.Body.String(), want)
+	if want := fmt.Sprintf(vocabTooLargeText, vocab.MaxBytes+1, vocab.MaxBytes); rec.Body.String() != want {
+		t.Errorf("the answer is %q, want %q", rec.Body.String(), want)
 	}
 	got, err = vocab.Load(path)
 	if err != nil {
@@ -146,7 +146,7 @@ func TestVocabularyPageSaysWhy(t *testing.T) {
 		t.Fatalf("the page answered %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	if want := strings.TrimSuffix(vocabFailedText, "%s"); !strings.Contains(body, want) {
+	if want := fmt.Sprintf(vocabTooLargeText, vocab.MaxBytes+1, vocab.MaxBytes); !strings.Contains(body, want) {
 		t.Errorf("the page does not say %q", want)
 	}
 	// The file is empty, so that a new one may be written.
@@ -179,5 +179,23 @@ func TestVocabularyIsOwn(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "Huginn") {
 		t.Error("the page of another person shows the words of the first")
+	}
+}
+
+// A file that cannot be read for another reason says so in a plain sentence:
+// the error names the server's paths, and it goes to the log.
+func TestVocabularyPageHidesTheError(t *testing.T) {
+	w := newWorld(t, "alice")
+	// A directory where the file belongs cannot be read as a file.
+	if err := os.MkdirAll(vocab.Path(w.state, "alice"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	body := w.get(t, "/vocabulary").Body.String()
+	if !strings.Contains(body, vocabFailedText) {
+		t.Errorf("the page does not say %q", vocabFailedText)
+	}
+	if strings.Contains(body, w.state) {
+		t.Errorf("the page shows the path of the state directory: %s", body)
 	}
 }

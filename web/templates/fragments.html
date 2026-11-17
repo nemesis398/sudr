@@ -14,11 +14,11 @@
 <td class="st{{.StateClass}}">{{.State}}</td>
 <td class="ln">{{.Length}}</td>
 <td class="jt">{{.When}}</td>
-<td class="ja">{{if not .Running}}<button type="button" class="btn sm" data-act="up" data-job="{{.ID}}" title="up">↑</button><button type="button" class="btn sm" data-act="down" data-job="{{.ID}}" title="down">↓</button>{{end}}{{if .Paused}}<button type="button" class="btn sm" data-act="resume" data-job="{{.ID}}">resume</button>{{else if not .Running}}<button type="button" class="btn sm" data-act="pause" data-job="{{.ID}}">pause</button>{{end}}<button type="button" class="btn sm" data-act="cancel" data-job="{{.ID}}" data-confirm-title="cancel the transcription?" data-confirm="the engine stops and the recording is deleted.">cancel</button></td>
+<td class="ja">{{if not .Running}}<button type="button" class="btn sm" data-act="up" data-job="{{.ID}}" title="up">↑</button><button type="button" class="btn sm" data-act="down" data-job="{{.ID}}" title="down">↓</button>{{end}}{{if .Paused}}<button type="button" class="btn sm" data-act="resume" data-job="{{.ID}}">resume</button>{{else if not .Running}}<button type="button" class="btn sm" data-act="pause" data-job="{{.ID}}">pause</button>{{end}}<button type="button" class="btn sm" data-act="cancel" data-job="{{.ID}}" data-confirm-title="Cancel the transcription?" data-confirm="The engine stops and the recording is deleted.">cancel</button></td>
 </tr>
 {{end}}</tbody>
 </table>
-{{else}}<div class="empty">nothing is waiting · drop a file above to transcribe it</div>{{end}}
+{{else}}<div class="empty">Nothing is waiting. Drop a file above to transcribe it.</div>{{end}}
 {{if .Others}}<div class="sec"><b>the household</b><span class="rule"></span></div>
 {{range .Others}}<div class="other">{{.}}</div>{{end}}{{end}}
 </div>{{end}}
@@ -42,7 +42,7 @@
 </tr>
 {{end}}</tbody>
 </table>
-{{else}}<div class="empty">no transcript yet</div>{{end}}
+{{else}}<div class="empty">There is no transcript yet.</div>{{end}}
 </div>{{end}}
 
 {{/* The counter in the bar: the recordings that want the reader. */}}

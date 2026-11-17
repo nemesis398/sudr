@@ -21,10 +21,11 @@ import (
 )
 
 const (
-	noSuchText       = "there is no recording with that number"
-	actionFailedText = "the recording could not be changed"
-	pageFailedText   = "the page could not be drawn"
-	sessionEndedText = "your session ended · sign in again"
+	noSuchText       = "There is no recording with that number."
+	actionFailedText = "The recording could not be changed."
+	saveFailedText   = "That could not be saved. Try again."
+	pageFailedText   = "The page could not be drawn."
+	sessionEndedText = "Your session ended. Sign in again."
 )
 
 // Deps holds what the server needs from the rest of the program. Store and

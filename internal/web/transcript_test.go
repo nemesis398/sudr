@@ -184,7 +184,7 @@ func TestPageStates(t *testing.T) {
 		t.Fatalf("the page answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	body = rec.Body.String()
-	if !strings.Contains(body, "no speech found in this recording") {
+	if !strings.Contains(body, "The engine found no speech in this recording.") {
 		t.Errorf("the page does not say that there was no speech: %s", body)
 	}
 	if strings.Contains(body, `id="script"`) {
@@ -245,7 +245,7 @@ func TestTranscriptThatCannotBeReadIsAnError(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("the page answered %d, want 500: %s", rec.Code, rec.Body.String())
 	}
-	if strings.Contains(rec.Body.String(), "no speech found in this recording") {
+	if strings.Contains(rec.Body.String(), "The engine found no speech in this recording.") {
 		t.Errorf("the page says that there was no speech: %s", rec.Body.String())
 	}
 }
@@ -265,7 +265,7 @@ func TestTheArchiveRefusalReachesThePage(t *testing.T) {
 		t.Fatalf("the page answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	main := mainOf(rec.Body.String())
-	if !strings.Contains(main, "the archive refused it") {
+	if !strings.Contains(main, fmt.Sprintf(archiveRefusedText, reason)) {
 		t.Errorf("the page does not say that the archive refused the recording: %s", main)
 	}
 }
@@ -561,7 +561,7 @@ func TestAReaderDoesNotSeeTheOwnersArchiveError(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the shared page answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	if strings.Contains(rec.Body.String(), "nas.example.com") || strings.Contains(rec.Body.String(), "the archive refused it") {
+	if strings.Contains(rec.Body.String(), "nas.example.com") || strings.Contains(rec.Body.String(), "The archive refused") {
 		t.Errorf("the reader sees the archive error of the owner: %s", mainOf(rec.Body.String()))
 	}
 
@@ -577,6 +577,7 @@ func TestFailText(t *testing.T) {
 	for _, tc := range []struct{ stored, want string }{
 		{queue.FailExtract + ": exit status 1", fmt.Sprintf(extractFailedText, "exit status 1")},
 		{queue.FailEngine + ": failed to process audio", fmt.Sprintf(engineFailedText, "failed to process audio")},
+		{queue.FailEngine + ": failed to process audio.", fmt.Sprintf(engineFailedText, "failed to process audio")},
 		{queue.FailStopped, fmt.Sprintf(engineStoppedText, queue.MaxAttempts)},
 		{queue.FailWrite, writeFailedText},
 		{queue.FailStore, storeFailedText},

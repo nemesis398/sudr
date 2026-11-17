@@ -24,9 +24,10 @@ const (
 	realtimeText = "%.1fx"
 	wordsText    = "%d words"
 
-	extractFailedText = "the sound could not be extracted: %s"
-	engineFailedText  = "the engine refused the file: %s"
-	engineStoppedText = "the engine stopped %d times on this recording · it may be damaged"
+	extractFailedText = "The sound could not be extracted: %s."
+	engineFailedText  = "The engine refused the file: %s."
+	engineStoppedText = "The engine stopped %d times on this recording. It may be damaged."
+	notSharableText   = "That recording has no transcript to share yet."
 )
 
 // transcriptView is what the transcript page draws (spec §4.4).
@@ -149,6 +150,8 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 // stored kinds is shown as it is.
 func failText(reason string) string {
 	kind, detail := queue.Failure(reason)
+	// The detail ends the sentence, which brings its own full stop.
+	detail = strings.TrimRight(detail, ".")
 	switch kind {
 	case queue.FailExtract:
 		return fmt.Sprintf(extractFailedText, detail)
@@ -337,7 +340,7 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, store.ErrState):
 		// A recording that is not transcribed has no transcript to share.
-		refuse(w, http.StatusConflict, actionFailedText)
+		refuse(w, http.StatusConflict, notSharableText)
 		return
 	default:
 		slog.Error("the transcript could not be shared", "recording", id, "error", err)

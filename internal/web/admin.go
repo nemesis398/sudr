@@ -21,16 +21,18 @@ import (
 )
 
 const (
-	enginesAskedText   = "asked %d engines"
+	enginesAskedText   = "Asked %d engines."
 	engineAnsweredText = "answered %d"
 	engineNoAnswerText = "no answer: %v"
 	hungText           = "the worker died"
+	archiveReasonText  = "the archive refused it: %s"
 	diskText           = "disk · %s free of %s"
 	memoryText         = "memory · %s"
 	workersText        = "workers · %d of %d busy"
 	jobsText           = "jobs · %d waiting · %d running · %d done"
 	unknownText        = "unknown: %v"
-	notAdminText       = "this page is for the admins"
+	notAdminText       = "This page is for the admins."
+	accountTakenText   = "There is already an account with that name."
 
 	// ownFlagsText refuses a change of the admin's own flags: an admin who
 	// switched themselves off or took their own flag could leave the house
@@ -42,8 +44,9 @@ const (
 	notRunningText = "That recording is not hung, so it was not put back into the queue. Reload the page."
 
 	// notWaitingText refuses a retry of a recording that does not wait for an
-	// archive: the panel showed an old state.
-	notWaitingText = "That recording does not wait for an archive, so nothing was tried again. Reload the page."
+	// archive: the panel showed an old state, or another move of it is under
+	// way.
+	notWaitingText = "That recording does not wait for an archive, or it is being moved right now, so nothing was tried again. Reload the page."
 )
 
 // engineTimeout is how long the check of an engine waits for its answer.
@@ -147,11 +150,15 @@ func (s *Server) houseOf(ctx context.Context) []adminJob {
 		return out
 	}
 	for _, j := range pending {
+		reason := ""
+		if j.ArchiveError != "" {
+			reason = fmt.Sprintf(archiveReasonText, j.ArchiveError)
+		}
 		out = append(out, adminJob{
 			ID:     j.ID,
 			Owner:  j.Owner,
 			State:  j.State,
-			Reason: archiveRefusal(j.ArchiveError),
+			Reason: reason,
 			Action: "retry",
 		})
 	}
@@ -225,11 +232,11 @@ func (s *Server) adminAccount(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrAccountExists) {
-			refuse(w, http.StatusConflict, accountExistsText)
+			refuse(w, http.StatusConflict, accountTakenText)
 			return
 		}
 		slog.Error("the account could not be made", "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
 	answer(w, savedText)
@@ -256,7 +263,7 @@ func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("the sessions could not be ended", "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
 	answer(w, savedText)
@@ -270,7 +277,7 @@ func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
 // cannot be made.
 func (s *Server) accountForm(w http.ResponseWriter, r *http.Request) (string, string, bool) {
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, actionFailedText)
+		refuse(w, http.StatusBadRequest, saveFailedText)
 		return "", "", false
 	}
 	username, ok := slug(r.PostFormValue("username"))
@@ -300,7 +307,7 @@ func (s *Server) adminChange(w http.ResponseWriter, r *http.Request) {
 	username := r.PathValue("username")
 	action := r.PathValue("action")
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, actionFailedText)
+		refuse(w, http.StatusBadRequest, saveFailedText)
 		return
 	}
 	if (action == "admin" || action == "disable") && username == auth.FromContext(r.Context()) {
@@ -334,7 +341,7 @@ func (s *Server) adminChange(w http.ResponseWriter, r *http.Request) {
 		if off {
 			if err := s.endSessions(r.Context(), username); err != nil {
 				slog.Error("the sessions could not be ended", "error", err)
-				refuse(w, http.StatusInternalServerError, actionFailedText)
+				refuse(w, http.StatusInternalServerError, saveFailedText)
 				return
 			}
 		}
@@ -353,7 +360,7 @@ func refuseAccountWrite(w http.ResponseWriter, what string, err error) {
 		return
 	}
 	slog.Error(what, "error", err)
-	refuse(w, http.StatusInternalServerError, actionFailedText)
+	refuse(w, http.StatusInternalServerError, saveFailedText)
 }
 
 // housekeeping does what the admin asks of a job that needs a person: a hung

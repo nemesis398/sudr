@@ -370,7 +370,7 @@ func TestOverviewSaysWhenNothingWaits(t *testing.T) {
 		t.Fatalf("the overview answered %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"nothing is waiting · drop a file above to transcribe it", "no transcript yet"} {
+	for _, want := range []string{"Nothing is waiting. Drop a file above to transcribe it.", "There is no transcript yet."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the overview does not say %q", want)
 		}
@@ -383,7 +383,7 @@ func TestOverviewSaysWhenNothingWaits(t *testing.T) {
 		t.Fatalf("the overview answered %d, want 200", rec.Code)
 	}
 	body = rec.Body.String()
-	if strings.Contains(body, "nothing is waiting") {
+	if strings.Contains(body, "Nothing is waiting.") {
 		t.Error("the overview says the queue is empty while it holds a recording")
 	}
 	if !strings.Contains(body, "meeting.m4a") {

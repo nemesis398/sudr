@@ -136,7 +136,7 @@ func TestSearchOddInput(t *testing.T) {
 		}
 		// The page says that nothing was found, and not that something
 		// went wrong.
-		if !strings.Contains(rec.Body.String(), "nothing found") {
+		if !strings.Contains(rec.Body.String(), "No transcript holds those words.") {
 			t.Errorf("the search %q does not say that nothing was found", q)
 		}
 	}

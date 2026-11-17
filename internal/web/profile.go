@@ -15,12 +15,13 @@ import (
 
 const (
 	numbersText        = "%d recordings · %d words · %d minutes"
-	savedText          = "saved"
-	deletedText        = "your recordings are gone"
-	nameEmptyText      = "the name may not be empty"
+	savedText          = "Saved."
+	deletedText        = "Your recordings are gone."
+	deleteFailedText   = "Your recordings could not be deleted."
+	nameEmptyText      = "The name may not be empty."
 	noAccountText      = "There is no account with that name."
-	passwordEmptyText  = "the password may not be empty"
-	passwordDifferText = "the two passwords are not the same"
+	passwordEmptyText  = "The password may not be empty."
+	passwordDifferText = "The two passwords are not the same."
 
 	// deletedStayedText says how many recordings the deletion left: they
 	// are at the engine, and the engine's worker holds their files.
@@ -99,7 +100,7 @@ func (s *Server) profileName(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.deps.Store.RenameAccount(r.Context(), person, name); err != nil {
 		slog.Error("the name could not be changed", "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
 	answer(w, savedText)
@@ -132,14 +133,14 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.deps.Store.SetPassword(r.Context(), person, hash); err != nil {
 		slog.Error("the password could not be saved", "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
 	// The other sessions end with the old password: one of them may be the
 	// reason the password changes.
 	if err := s.renewSession(r.Context(), w, person); err != nil {
 		slog.Error("the sessions could not be ended", "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
 	answer(w, savedText)
@@ -150,7 +151,7 @@ func hashOf(ctx context.Context, w http.ResponseWriter, password string) (string
 	hash, err := hashGated(ctx, password)
 	if err != nil {
 		slog.Error("the hash of the password could not be made", "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return "", false
 	}
 	return hash, true
@@ -161,7 +162,7 @@ func (s *Server) profileLinkRemove(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	if err := s.deps.Store.SetProvider(r.Context(), person, ""); err != nil {
 		slog.Error("the link could not be taken away", "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
 	answer(w, savedText)
@@ -181,7 +182,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 	jobs, err := s.deps.Store.JobsOf(ctx, person)
 	if err != nil {
 		slog.Error("the recordings could not be read", "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, deleteFailedText)
 		return
 	}
 	for _, j := range jobs {
@@ -198,7 +199,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 	deleted, stayed, err := s.deps.Store.DeleteAll(ctx, person)
 	if err != nil {
 		slog.Error("the recordings could not be deleted", "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, deleteFailedText)
 		return
 	}
 	for _, j := range deleted {

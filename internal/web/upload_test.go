@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -222,7 +223,7 @@ func TestUploadRefuses(t *testing.T) {
 		if rec.Code != http.StatusConflict {
 			t.Errorf("the upload answered %d, want 409", rec.Code)
 		}
-		want := "you have 10 recordings waiting · the limit is 10"
+		want := fmt.Sprintf(queueFullText, 10, 10)
 		if got := strings.TrimSpace(rec.Body.String()); got != want {
 			t.Errorf("the body is %q, want %q", got, want)
 		}
@@ -235,7 +236,7 @@ func TestUploadRefuses(t *testing.T) {
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("the upload answered %d, want 422", rec.Code)
 		}
-		want := "that is not an audio or a video file"
+		want := notMediaText
 		if got := strings.TrimSpace(rec.Body.String()); got != want {
 			t.Errorf("the body is %q, want %q", got, want)
 		}
@@ -248,7 +249,7 @@ func TestUploadRefuses(t *testing.T) {
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("the upload answered %d, want 422", rec.Code)
 		}
-		want := "that file has no sound"
+		want := noSoundText
 		if got := strings.TrimSpace(rec.Body.String()); got != want {
 			t.Errorf("the body is %q, want %q", got, want)
 		}
@@ -262,8 +263,8 @@ func TestUploadRefuses(t *testing.T) {
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("the upload answered %d, want 422", rec.Code)
 		}
-		if got := rec.Body.String(); !strings.HasPrefix(got, "that recording is") {
-			t.Errorf("the body is %q, want it to start with %q", got, "that recording is")
+		if got := rec.Body.String(); !strings.HasPrefix(got, "That recording is") {
+			t.Errorf("the body is %q, want it to start with %q", got, "That recording is")
 		}
 		nothingLeft(t, w, 0)
 	})
@@ -279,8 +280,8 @@ func TestUploadRefuses(t *testing.T) {
 		if rec.Code != http.StatusRequestEntityTooLarge {
 			t.Errorf("the upload answered %d, want 413", rec.Code)
 		}
-		if got := rec.Body.String(); !strings.HasPrefix(got, "that file is 2 MB") {
-			t.Errorf("the body is %q, want it to start with %q", got, "that file is 2 MB")
+		if got := rec.Body.String(); got != fmt.Sprintf(tooLargeText, "2 MB") {
+			t.Errorf("the body is %q, want %q", got, fmt.Sprintf(tooLargeText, "2 MB"))
 		}
 		nothingLeft(t, w, 0)
 	})
@@ -292,7 +293,7 @@ func TestUploadRefuses(t *testing.T) {
 		if rec.Code != http.StatusInsufficientStorage {
 			t.Errorf("the upload answered %d, want 507", rec.Code)
 		}
-		want := "the server is nearly full · try again when the queue is shorter"
+		want := diskFullText
 		if got := strings.TrimSpace(rec.Body.String()); got != want {
 			t.Errorf("the body is %q, want %q", got, want)
 		}
@@ -308,7 +309,7 @@ func TestUploadRefuses(t *testing.T) {
 		if rec.Code != http.StatusInternalServerError {
 			t.Errorf("the upload answered %d, want 500: %s", rec.Code, rec.Body.String())
 		}
-		want := "ffprobe is not installed"
+		want := noProbeText
 		if got := strings.TrimSpace(rec.Body.String()); got != want {
 			t.Errorf("the body is %q, want %q", got, want)
 		}
@@ -338,7 +339,7 @@ func TestUploadRefuses(t *testing.T) {
 		if rec.Code != http.StatusInternalServerError {
 			t.Errorf("the upload answered %d, want 500: %s", rec.Code, rec.Body.String())
 		}
-		want := "ffprobe did not finish"
+		want := probeTimeoutText
 		if got := strings.TrimSpace(rec.Body.String()); got != want {
 			t.Errorf("the body is %q, want %q", got, want)
 		}
@@ -356,7 +357,7 @@ func TestUploadCutShort(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("the upload answered %d, want 400: %s", rec.Code, rec.Body.String())
 	}
-	want := "the upload was cut short · try again"
+	want := cutShortText
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Errorf("the body is %q, want %q", got, want)
 	}

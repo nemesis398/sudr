@@ -20,13 +20,14 @@ import (
 )
 
 const (
-	signInFailedText = "the sign-in could not be finished · try again"
-	signedOutText    = "you are signed out · sign in again"
+	signInFailedText  = "The sign-in could not be finished. Try again."
+	signedOutText     = "You are signed out. Sign in again."
+	signOutFailedText = "The sign-out could not be finished. Try again."
 
 	// The wrong name, the wrong password and the account that is switched
 	// off answer the same sentence, so that the answer tells nothing about
 	// which names are real.
-	signInWrongText = "the name or the password is wrong"
+	signInWrongText = "The name or the password is wrong."
 
 	// signInLockedText is the answer of a name that had too many wrong tries
 	// in a row. Any name is locked this way, so it tells nothing about
@@ -39,19 +40,19 @@ const (
 
 	// badNameText is the answer of a name that cannot be the name of an
 	// account.
-	badNameText = "the name needs a letter or a digit"
+	badNameText = "A name needs a letter or a digit."
 
 	// nameTakenText is the answer of a provider that names itself like an
 	// account of the house. The account is not taken over.
-	nameTakenText = "there is already an account with the name %s · sign in with your password and link the house's sign-in on your profile"
+	nameTakenText = "There is already an account with the name %s. Sign in with your password and link the house's sign-in on your profile."
 
 	// providerTakenText is the answer of a link whose provider's name is
 	// already on another account.
-	providerTakenText = "the house's sign-in is already on another account"
+	providerTakenText = "The house's sign-in is already on another account."
 
 	// accountExistsText is the answer of a first account that is not the
 	// first one any more.
-	accountExistsText = "there is already an account"
+	accountExistsText = "There is already an account. Sign in with it."
 )
 
 // signInView is what the sign-in page shows.
@@ -395,7 +396,7 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 	s.deps.Sessions.Clear(w)
 	if err := s.endSessions(r.Context(), auth.FromContext(r.Context())); err != nil {
 		slog.Error("the sessions could not be ended", "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, signOutFailedText)
 		return
 	}
 	answer(w, signedOutText)

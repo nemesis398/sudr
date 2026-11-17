@@ -52,29 +52,29 @@ func Guard(next http.Handler, publicHost, publicOrigin, token string) http.Handl
 			return
 		}
 		if r.Host != publicHost {
-			http.Error(w, "forbidden: unexpected host", http.StatusForbidden)
+			http.Error(w, "Forbidden: unexpected host.", http.StatusForbidden)
 			return
 		}
 		if crossSite(r) && !pageNavigation(r) {
-			http.Error(w, "forbidden: another site may link to súðr's pages but not read from it", http.StatusForbidden)
+			http.Error(w, "Forbidden: another site may link to súðr's pages but not read from it.", http.StatusForbidden)
 			return
 		}
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
 		case http.MethodPost:
 			if o := r.Header.Get("Origin"); o != "" && o != publicOrigin {
-				http.Error(w, "forbidden: unexpected origin", http.StatusForbidden)
+				http.Error(w, "Forbidden: unexpected origin.", http.StatusForbidden)
 				return
 			}
 			if !openWrite(r.URL.Path) {
 				got := r.Header.Get("X-Sudr-Token")
 				if token == "" || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
-					http.Error(w, "forbidden: missing or wrong token", http.StatusForbidden)
+					http.Error(w, "Forbidden: missing or wrong token. Reload the page.", http.StatusForbidden)
 					return
 				}
 			}
 		default:
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			http.Error(w, "Method not allowed.", http.StatusMethodNotAllowed)
 			return
 		}
 		next.ServeHTTP(w, r)

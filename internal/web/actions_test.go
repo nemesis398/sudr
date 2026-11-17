@@ -134,7 +134,7 @@ func TestActionsDeleteRunning(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("the delete answered %d, want 409: %s", rec.Code, rec.Body.String())
 	}
-	want := "that recording is being transcribed · cancel it first"
+	want := cancelFirstText
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Errorf("the body is %q, want %q", got, want)
 	}

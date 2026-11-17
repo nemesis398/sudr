@@ -4,6 +4,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -302,7 +303,7 @@ func TestTheHousekeepingHoldsTheJobsThatNeedAPerson(t *testing.T) {
 	// refused it.
 	waiting := createJob(t, w, "alice", "waiting.wav", 10)
 	saveTranscript(t, w, waiting, 10, 100)
-	if err := w.store.SetAudio(context.Background(), waiting, store.AudioPending, "", "the archive refused it"); err != nil {
+	if err := w.store.SetAudio(context.Background(), waiting, store.AudioPending, "", "the archive answered 507"); err != nil {
 		t.Fatal(err)
 	}
 	// A recording whose worker died: it is in the running state, and no
@@ -313,7 +314,7 @@ func TestTheHousekeepingHoldsTheJobsThatNeedAPerson(t *testing.T) {
 	}
 
 	body := w.get(t, "/admin").Body.String()
-	if !strings.Contains(body, "the archive refused it") {
+	if !strings.Contains(body, fmt.Sprintf(archiveReasonText, "the archive answered 507")) {
 		t.Error("the housekeeping does not hold the recording that waits for its archive")
 	}
 	if !strings.Contains(body, hungText) {

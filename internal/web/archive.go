@@ -19,12 +19,13 @@ const (
 	// archiveForbiddenText is the one answer for an address that names a
 	// place the service uses itself. It does not say which place it is, so
 	// that it cannot be used to find out.
-	archiveForbiddenText = "That address is not one the archive may use."
-	archiveAddressText   = "That address cannot be used for an archive."
-	archiveNotSavedText  = "The archive could not be saved."
-	archiveSavedText     = "the archive answers · saved"
-	removeArchiveText    = "%d recordings wait for it · they will be deleted."
-	archiveRefusedText   = "the archive refused it: %s · the recording stays on the server"
+	archiveForbiddenText  = "That address is not one the archive may use."
+	archiveAddressText    = "That address cannot be used for an archive."
+	archiveNotSavedText   = "The archive could not be saved."
+	archiveSavedText      = "Saved. The archive answers."
+	removeArchiveText     = "Its %d waiting recordings are deleted with it."
+	archiveRefusedText    = "The archive refused the recording: %s. It stays on the server."
+	archiveNotRemovedText = "The archive could not be removed."
 )
 
 // archiveRefusal words why the archive refused a recording. A job without a
@@ -193,13 +194,13 @@ func (s *Server) removeArchive(w http.ResponseWriter, r *http.Request) {
 	// recordings, so nothing is lost when the deletion below fails.
 	if err := archive.Remove(s.cfg.StateDir, person); err != nil {
 		slog.Error("the archive could not be removed", "person", person, "error", err)
-		refuse(w, http.StatusInternalServerError, actionFailedText)
+		refuse(w, http.StatusInternalServerError, archiveNotRemovedText)
 		return
 	}
 	if s.deps.Mover != nil {
 		if _, err := s.deps.Mover.DropPending(ctx, person); err != nil {
 			slog.Error("the recordings that wait for an archive could not be deleted", "error", err)
-			refuse(w, http.StatusInternalServerError, actionFailedText)
+			refuse(w, http.StatusInternalServerError, archiveNotRemovedText)
 			return
 		}
 	}

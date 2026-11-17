@@ -22,7 +22,7 @@
 
 <section id="profile-password">
 <div class="sec"><b>password</b><span class="rule"></span></div>
-<p class="note">{{if .HasPassword}}your account has a password of its own{{else}}your account has no password of its own{{end}}</p>
+<p class="note">{{if .HasPassword}}Your account has a password of its own.{{else}}Your account has no password of its own.{{end}}</p>
 <form class="form" method="post" id="profile-password-form" data-post="/profile/password" data-page="/profile">
 <div class="frow"><label class="k" for="profile-password-field">password</label>
 <span><input id="profile-password-field" name="password" type="password" autocomplete="new-password"></span></div>
@@ -35,7 +35,7 @@
 {{if .HasProvider}}
 <section id="profile-link">
 <div class="sec"><b>the house's sign-in</b><span class="rule"></span></div>
-<p class="note">{{if .Linked}}your account is linked to the house's sign-in{{else}}your account is not linked to the house's sign-in{{end}}</p>
+<p class="note">{{if .Linked}}Your account is linked to the house's sign-in.{{else}}Your account is not linked to the house's sign-in.{{end}}</p>
 {{if .Linked}}
 <form class="form" method="post" id="profile-unlink-form" data-post="/profile/link/remove" data-page="/profile">
 <div class="row"><button type="submit" class="btn">take the link away</button></div>
@@ -48,9 +48,9 @@
 
 <section id="profile-danger">
 <div class="sec"><b>your recordings</b><span class="rule"></span></div>
-<p class="msg">your recordings, their transcripts and their files go away · your account, your vocabulary and your archive stay</p>
+<p class="msg">Your recordings, their transcripts and their files go away. Your account, your vocabulary and your archive stay.</p>
 <form class="form" method="post" id="profile-delete-form" data-post="/profile/delete" data-go="/profile">
-<div class="row"><button type="submit" class="btn" data-confirm-title="delete all my recordings" data-confirm="your recordings, their transcripts and their files go away · your account, your vocabulary and your archive stay">delete all my recordings</button></div>
+<div class="row"><button type="submit" class="btn" data-confirm-title="Delete all your recordings?" data-confirm="Your recordings, their transcripts and their files go away. Your account, your vocabulary and your archive stay.">delete all my recordings</button></div>
 </form>
 </section>
 

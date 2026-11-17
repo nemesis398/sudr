@@ -14,10 +14,10 @@ import (
 )
 
 const (
-	cancelFirstText     = "that recording is being transcribed · cancel it first"
-	queueChangedText    = "the queue changed · here it is again"
-	orderUnreadableText = "the new order could not be read"
-	reorderFailedText   = "the queue could not be reordered"
+	cancelFirstText     = "That recording is being transcribed. Cancel it first."
+	queueChangedText    = "The queue changed. Here it is again."
+	orderUnreadableText = "The new order could not be read."
+	reorderFailedText   = "The queue could not be reordered."
 )
 
 // action does one of the things a row of the queue offers.

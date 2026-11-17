@@ -23,21 +23,21 @@ import (
 )
 
 const (
-	tooLargeText        = "that file is %s · the limit is 4 GB"
-	tooLongText         = "that recording is %s long · the limit is 3 hours"
-	notMediaText        = "that is not an audio or a video file"
-	noSoundText         = "that file has no sound"
-	noProbeText         = "ffprobe is not installed"
-	probeTimeoutText    = "ffprobe did not finish"
-	queueFullText       = "you have %d recordings waiting · the limit is %d"
-	diskFullText        = "the server is nearly full · try again when the queue is shorter"
-	cutShortText        = "the upload was cut short · try again"
-	modeUnknownText     = "the mode is not known"
-	languageUnknownText = "the language is not known"
-	queueUnreadableText = "the queue could not be read"
-	storeFailedText     = "the recording could not be stored"
-	writeFailedText     = "the recording could not be written"
-	jobFailedText       = "the recording could not be queued"
+	tooLargeText        = "That file is %s. The limit is 4 GB."
+	tooLongText         = "That recording is %s long. The limit is 3 hours."
+	notMediaText        = "That is not an audio or a video file."
+	noSoundText         = "That file has no sound."
+	noProbeText         = "The server cannot check the file: ffprobe is not installed."
+	probeTimeoutText    = "The server did not finish checking the file. Try again."
+	queueFullText       = "You have %d recordings waiting. The limit is %d."
+	diskFullText        = "The server is nearly full. Try again when the queue is shorter."
+	cutShortText        = "The upload was cut short. Try again."
+	modeUnknownText     = "That upload mode is not known."
+	languageUnknownText = "That language is not known."
+	queueUnreadableText = "The queue could not be read."
+	storeFailedText     = "The recording could not be stored."
+	writeFailedText     = "The recording could not be written."
+	jobFailedText       = "The recording could not be queued."
 )
 
 // framing is how much bigger than the file the body of an upload may be:
