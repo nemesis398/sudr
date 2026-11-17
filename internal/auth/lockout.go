@@ -36,6 +36,10 @@ type Lockout struct {
 	mu    sync.Mutex
 	names map[string]*failures
 	now   func() time.Time
+	// swept is when the old names were last dropped. The sweep walks the
+	// whole map under the lock, so it runs at most once per LockoutWait
+	// and not on every try.
+	swept time.Time
 }
 
 // failures are the tries of one name since its last right password.
@@ -62,10 +66,14 @@ func (l *Lockout) Try(name string) (release func(ok bool), wait time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.clock()
-	l.forget(now)
+	if now.Sub(l.swept) >= LockoutWait {
+		l.forget(now)
+		l.swept = now
+	}
 	key := fold(name)
 	f := l.names[key]
-	if f == nil {
+	if f == nil || now.Sub(f.last) > LockoutForget {
+		// A name the sweep has not reached yet starts again all the same.
 		f = &failures{}
 		l.names[key] = f
 	}
@@ -106,8 +114,16 @@ func (l *Lockout) forget(now time.Time) {
 
 // fold is the name as the lockout counts it: lower case and without the
 // spaces around it, so that "Alice" and "alice" are one name.
+//
+// The name is cut after maxPersonName+1 bytes, so that the entry of a name
+// stays small whatever was typed. A name that long is no account anyway, and
+// names that share their first bytes share one count.
 func fold(name string) string {
-	return strings.ToLower(strings.TrimSpace(name))
+	key := strings.ToLower(strings.TrimSpace(name))
+	if len(key) > maxPersonName+1 {
+		key = key[:maxPersonName+1]
+	}
+	return key
 }
 
 // clock is the clock of the lockout.

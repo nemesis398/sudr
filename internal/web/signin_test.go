@@ -973,3 +973,27 @@ func TestAtMostTwoHashesAtOnce(t *testing.T) {
 		t.Errorf("%d checks were made, want %d", calls, tries)
 	}
 }
+
+// A sign-in form larger than any name and password is refused before it is
+// read to the end, so that a large body costs the server nothing.
+func TestALargeSignInFormIsRefused(t *testing.T) {
+	for _, path := range []string{"/signin", "/signin/first"} {
+		t.Run(path, func(t *testing.T) {
+			h := localServer(t, storeWith(t)).Handler()
+			c := watchChecks(t)
+			rec := post(h, path, testHost, url.Values{
+				"username": {strings.Repeat("!", 1<<20)},
+				"password": {"not the password"},
+			})
+			if rec.Code != http.StatusRequestEntityTooLarge {
+				t.Fatalf("a form of a mebibyte answered %d, want 413", rec.Code)
+			}
+			if !strings.Contains(rec.Body.String(), say.ErrSignInTooLarge) {
+				t.Errorf("the answer lacks %q", say.ErrSignInTooLarge)
+			}
+			if n := c.count(); n != 0 {
+				t.Errorf("the large form checked %d passwords, want none", n)
+			}
+		})
+	}
+}

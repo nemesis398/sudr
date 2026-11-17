@@ -82,8 +82,7 @@ func (s *Server) signInView(r *http.Request) signInView {
 // password answer the same sentence and take the same time, so that the
 // answer tells nothing about which names are real (spec §3.2).
 func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignIn)
+	if !s.parseSignInForm(w, r) {
 		return
 	}
 	name := r.PostFormValue("username")
@@ -138,6 +137,27 @@ func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
+// signInFormLimit is the largest sign-in form that is read. A name, a
+// password and a path back fit many times over; a larger body is no sign-in.
+const signInFormLimit = 4 << 10
+
+// parseSignInForm reads the form of a sign-in, at most signInFormLimit bytes
+// of it, and answers the refusal when it cannot be read.
+func (s *Server) parseSignInForm(w http.ResponseWriter, r *http.Request) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, signInFormLimit)
+	err := r.ParseForm()
+	if err == nil {
+		return true
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		s.signInRefused(w, r, http.StatusRequestEntityTooLarge, say.ErrSignInTooLarge)
+		return false
+	}
+	s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignIn)
+	return false
+}
+
 // signInFirst makes the first account of an installation without a
 // provider.
 //
@@ -155,8 +175,7 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
 		return
 	}
-	if err := r.ParseForm(); err != nil {
-		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignIn)
+	if !s.parseSignInForm(w, r) {
 		return
 	}
 	name := r.PostFormValue("username")

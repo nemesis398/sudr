@@ -85,6 +85,9 @@ const (
 	// in a row. Any name is locked this way, so it tells nothing about
 	// which names are real.
 	ErrSignInLocked = "That name had too many wrong tries. Wait a minute and try again."
+	// ErrSignInTooLarge is the answer of a sign-in form far larger than any
+	// name and password.
+	ErrSignInTooLarge = "The form was too large to be a name and a password. Shorten them and try again."
 	// ErrSignInName is the answer of a name that cannot be the name of an
 	// account.
 	ErrSignInName = "the name needs a letter or a digit"

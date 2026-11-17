@@ -4,6 +4,7 @@ package auth
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -114,4 +115,40 @@ func TestTheLockoutIsCleared(t *testing.T) {
 	}
 	release(true)
 	fail(t, l, "alice", LockoutFailures)
+}
+
+// ALongNameLeavesAShortKey checks that the entry of a name stays small
+// however long the typed name was, so that a large form cannot pin memory.
+func TestALongNameLeavesAShortKey(t *testing.T) {
+	l := NewLockout()
+	fail(t, l, strings.Repeat("!", 1<<20), 1)
+	for key := range l.names {
+		if len(key) > maxPersonName+1 {
+			t.Errorf("the lockout keeps a key of %d bytes, want at most %d", len(key), maxPersonName+1)
+		}
+	}
+}
+
+// TheLockoutSweepsOncePerWait checks that the old names are dropped at most
+// once per LockoutWait, so that a flood of names does not make every try
+// walk the whole map.
+func TestTheLockoutSweepsOncePerWait(t *testing.T) {
+	start := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	now := start
+	l := NewLockout()
+	l.now = func() time.Time { return now }
+
+	for i := 0; i < 50; i++ {
+		fail(t, l, fmt.Sprintf("carol%d", i), 1)
+		now = now.Add(time.Second)
+	}
+	if !l.swept.Equal(start) {
+		t.Errorf("the last sweep was at %v, want only the one at %v", l.swept, start)
+	}
+
+	now = start.Add(LockoutWait)
+	fail(t, l, "alice", 1)
+	if !l.swept.Equal(now) {
+		t.Errorf("the last sweep was at %v, want a new one at %v", l.swept, now)
+	}
 }
