@@ -59,9 +59,10 @@ off or past the epoch of the cookie is refused at once.
 
 A sign-out ends every session of the account, on every device. So does a new
 password, except on the device the person set it on, and so does an admin who
-switches the account off or sets its password. An admin cannot switch off
-their own account or take their own admin flag, so the house never loses its
-last admin by accident.
+switches the account off or sets its password. The profile asks for the
+current password before it changes one, and counts a wrong one like a wrong
+sign-in. An admin cannot switch off their own account or take their own admin
+flag, so the house never loses its last admin by accident.
 
 There are two doors. An OpenID Connect provider, Authelia or the like, names
 the person, and the account is made on the first sign-in, unless another

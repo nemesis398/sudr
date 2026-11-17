@@ -23,6 +23,10 @@
 <div class="sec"><b>password</b><span class="rule"></span></div>
 <p class="note">{{if .HasPassword}}Your account has a password of its own.{{else}}Your account has no password of its own.{{end}}</p>
 <form class="panel" method="post" id="profile-password-form" data-post="/profile/password" data-page="/profile">
+{{- if .HasPassword}}
+<div class="frow"><label class="k" for="profile-password-current">current password</label>
+<span><input class="f" id="profile-password-current" name="current" type="password" autocomplete="current-password"></span></div>
+{{- end}}
 <div class="frow"><label class="k" for="profile-password-field">password</label>
 <span><input class="f" id="profile-password-field" name="password" type="password" autocomplete="new-password"></span></div>
 <div class="frow"><label class="k" for="profile-password-again">password again</label>

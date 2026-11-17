@@ -727,6 +727,7 @@ func TestANewPasswordEndsTheOtherSessions(t *testing.T) {
 	laptop := signIn(t, h, "alice")
 
 	rec := write(h, "/profile/password", url.Values{
+		"current":   {thePassword},
 		"password":  {thePassword},
 		"password2": {thePassword},
 	}, phone)
@@ -809,6 +810,7 @@ func TestAnOpenStreamEndsWithTheSessions(t *testing.T) {
 	}{
 		{"a new password", func(alice *http.Cookie) *httptest.ResponseRecorder {
 			return write(h, "/profile/password", url.Values{
+				"current":  {thePassword},
 				"password": {thePassword}, "password2": {thePassword},
 			}, alice)
 		}},

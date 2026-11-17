@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/store"
@@ -21,6 +23,10 @@ const (
 	noAccountText      = "There is no account with that name."
 	passwordEmptyText  = "The password may not be empty."
 	passwordDifferText = "The two passwords are not the same."
+
+	// currentWrongText is the answer of a password change whose current
+	// password is empty or wrong.
+	currentWrongText = "The current password is wrong."
 
 	// deletedStayedText says how many recordings the deletion left: they
 	// are at the engine, and the engine's worker holds their files.
@@ -111,10 +117,17 @@ func (s *Server) profileName(w http.ResponseWriter, r *http.Request) {
 // The password is written twice, because a password that is typed wrong locks
 // the person out of their own recordings, and an installation without a
 // provider has no other way in.
+//
+// An account that already has a password must give it first: a new password
+// ends every other session, so a session left open on a shared device could
+// otherwise lock the owner out.
 func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	if err := r.ParseForm(); err != nil {
 		refuse(w, http.StatusBadRequest, passwordEmptyText)
+		return
+	}
+	if !s.currentPasswordRight(w, r, person) {
 		return
 	}
 	password := r.PostFormValue("password")
@@ -143,6 +156,41 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer(w, savedText)
+}
+
+// currentPasswordRight checks the current password of an account that has
+// one, the way the sign-in checks a password: through the lockout and the
+// hash gate. It answers the refusal itself and tells whether the change may
+// go on. An account without a password of its own needs no current one.
+//
+// The check comes before the new password is compared or hashed, so that a
+// wrong current password costs no hash of the new one.
+func (s *Server) currentPasswordRight(w http.ResponseWriter, r *http.Request, person string) bool {
+	account, ok, err := s.deps.Store.Account(r.Context(), person)
+	if err != nil {
+		slog.Error("read account", "error", err)
+		refuse(w, http.StatusInternalServerError, saveFailedText)
+		return false
+	}
+	if !ok || account.PasswordHash == "" {
+		return true
+	}
+	release, wait := s.deps.Lockout.Try(person)
+	if wait > 0 {
+		// The refusal comes before the check, so that a locked name costs
+		// no hash.
+		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+		refuse(w, http.StatusTooManyRequests, signInLockedText)
+		return false
+	}
+	current := r.PostFormValue("current")
+	if current == "" || !checkGated(r.Context(), account.PasswordHash, current) {
+		release(false)
+		refuse(w, http.StatusForbidden, currentWrongText)
+		return false
+	}
+	release(true)
+	return true
 }
 
 // hashOf hashes a password and refuses when the hash cannot be made.
