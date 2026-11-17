@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package export writes a transcript as Markdown and as PDF (spec §4.10).
+// Package export writes a transcript as Markdown and as PDF.
 //
 // The three exports of the interface render the same model: the title, the
 // source file, the language, the duration, the word count, the moment it was
 // transcribed and the segments with their times. The JSON export is the
-// answer of the engine as it is and is sent from the compressed file; this
-// package writes the other two.
+// engine's answer as it is, sent from the compressed file; this package
+// writes the other two.
 package export
 
 import (

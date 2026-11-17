@@ -12,7 +12,7 @@ import (
 	"github.com/nemesis398/sudr/internal/transcript"
 )
 
-// The colours of the printed page (spec §4.10). The paper is white and the
+// The colours of the printed page. The paper is white and the
 // text is dark, because a dark PDF comes out of the printer blank unless
 // "print backgrounds" is switched on, and that is not a document anybody
 // wants. The times are in Latte Mauve, the accent made for a white page.
@@ -118,7 +118,7 @@ func metadata(m Model) string {
 // The translator of the library knows cp1252 and writes a '.' for a rune it
 // does not know. The map of cp1252 holds only the codes from 0x80 on, so no
 // rune of it maps to a '.', and a '.' means the rune is outside cp1252 and
-// becomes a '?', as spec §4.10 says.
+// becomes a '?'.
 func cp1252(tr func(string) string, s string) string {
 	var b strings.Builder
 	for _, r := range s {

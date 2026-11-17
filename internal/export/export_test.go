@@ -22,12 +22,12 @@ import (
 // be opened and looked at. It is empty in an ordinary run.
 var writePDF = flag.String("write", "", "write the PDF of TestPDFCompressed to this path")
 
-// fixture is the answer of the engine that the tests export: the shape of
+// fixture is the engine's answer that the tests export: the shape of
 // verbose_json in server.cpp v1.9.5.
 const fixture = "../../testdata/answer.json"
 
 // model is the transcript the tests export: the segments of the answer in
-// testdata/answer.json, with the values the plan names.
+// testdata/answer.json, with a title, a source and a language.
 //
 // The times are shown in Europe/Berlin, so the test sets it there.
 func model(t *testing.T) Model {
