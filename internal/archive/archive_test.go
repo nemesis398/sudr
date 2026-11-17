@@ -4,8 +4,10 @@ package archive
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -100,10 +102,10 @@ func TestParseUNC(t *testing.T) {
 // WebDAV place over plain http carries the password of a person over the
 // wire, and a kind nobody knows is no place at all.
 func TestOpenRefuses(t *testing.T) {
-	if _, err := Open(Config{Kind: "webdav", Address: "http://cloud.example/"}); err == nil {
+	if _, err := Open(Config{Kind: "webdav", Address: "http://cloud.example/"}, nil); err == nil {
 		t.Error("a webdav place over http was opened")
 	}
-	if _, err := Open(Config{}); err == nil {
+	if _, err := Open(Config{}, nil); err == nil {
 		t.Error("an archive without a kind was opened")
 	}
 }
@@ -115,7 +117,7 @@ func TestWebDAV(t *testing.T) {
 	dav := davtest.New("alice", "alice-pass-1")
 	srv := httptestServer(t, dav)
 
-	st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"})
+	st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +159,7 @@ func TestWebDAV(t *testing.T) {
 	}
 
 	// A wrong password is refused, and the answer names the status.
-	wrong, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "wrong"})
+	wrong, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "wrong"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +226,7 @@ func TestAFailedPutKeepsTheOldFile(t *testing.T) {
 	dav := davtest.New("alice", "alice-pass-1")
 	srv := httptestServer(t, dav)
 
-	st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"})
+	st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +269,7 @@ func TestA204PutIsSuccess(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	st, err := Open(Config{Kind: "webdav", Address: srv.URL, User: "alice", Password: "alice-pass-1"})
+	st, err := Open(Config{Kind: "webdav", Address: srv.URL, User: "alice", Password: "alice-pass-1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +298,7 @@ func TestWebDAVPutIsBounded(t *testing.T) {
 		srv.Close()
 	})
 
-	st, err := Open(Config{Kind: "webdav", Address: srv.URL, User: "alice", Password: "alice-pass-1"})
+	st, err := Open(Config{Kind: "webdav", Address: srv.URL, User: "alice", Password: "alice-pass-1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +331,7 @@ func TestWebDAVNeverDeletesAfterARefusedPut(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	st, err := Open(Config{Kind: "webdav", Address: srv.URL, User: "alice", Password: "alice-pass-1"})
+	st, err := Open(Config{Kind: "webdav", Address: srv.URL, User: "alice", Password: "alice-pass-1"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +398,7 @@ func TestWebDAVDoesNotFollowARedirectedPut(t *testing.T) {
 				}
 			}))
 
-			st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"})
+			st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -417,6 +419,100 @@ func TestWebDAVDoesNotFollowARedirectedPut(t *testing.T) {
 	}
 }
 
+// TestTheDialRefusesAForbiddenPlace checks that a place may not reach an
+// engine or the service by a way the address check cannot see: a name that
+// resolves to loopback, such as x.localhost. The refusal comes when the
+// connection is made, so no byte reaches the engine.
+func TestTheDialRefusesAForbiddenPlace(t *testing.T) {
+	var conns atomic.Int64
+	engine := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+	}))
+	engine.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	engine.StartTLS()
+	t.Cleanup(engine.Close)
+	_, port, err := net.SplitHostPort(engine.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	forbidden := []string{"127.0.0.1:" + port}
+
+	cases := []struct {
+		name    string
+		address string
+	}{
+		// The address itself names the engine. Check refuses it first; the
+		// dial refuses it as well.
+		{"literal", "http://127.0.0.1:" + port + "/"},
+		// A name that resolves to the engine passes Check.
+		{"name", "https://x.localhost:" + port + "/"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if c.name == "name" {
+				ips, err := net.DefaultResolver.LookupIP(context.Background(), "ip", "x.localhost")
+				if err != nil || len(ips) == 0 || !ips[0].IsLoopback() {
+					t.Skipf("x.localhost does not resolve to loopback here: %v %v", ips, err)
+				}
+			}
+			before := conns.Load()
+			st, err := Open(Config{Kind: "webdav", Address: c.address, User: "alice", Password: "alice-pass-1"}, forbidden)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = st.Put(context.Background(), "x.m4a", strings.NewReader("hello"), 5)
+			if !errors.Is(err, ErrForbidden) {
+				t.Errorf("the put answered %v, want %v", err, ErrForbidden)
+			}
+			if n := conns.Load() - before; n != 0 {
+				t.Errorf("the engine took %d connections, want none", n)
+			}
+		})
+	}
+}
+
+// TestTheSMBDialRefusesAForbiddenPlace checks the same refusal for a share:
+// the dial does not connect to a place the service uses itself.
+func TestTheSMBDialRefusesAForbiddenPlace(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	var conns atomic.Int64
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conns.Add(1)
+			conn.Close()
+		}
+	}()
+	_, port, err := net.SplitHostPort(ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := Open(Config{Kind: "smb", Address: `\\127.0.0.1:` + port + `\share`, User: "alice", Password: "alice-pass-1"}, []string{"localhost:" + port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := st.Check(ctx); !errors.Is(err, ErrForbidden) {
+		t.Errorf("the check answered %v, want %v", err, ErrForbidden)
+	}
+	if n := conns.Load(); n != 0 {
+		t.Errorf("the place took %d connections, want none", n)
+	}
+}
+
 // TestOpenRefusesCredentials checks that an address may not carry a name
 // and a password: they have fields of their own, and the address is shown
 // on the page of a person.
@@ -426,7 +522,7 @@ func TestOpenRefusesCredentials(t *testing.T) {
 		Address:  "https://alice:secret@cloud.example/dav",
 		User:     "alice",
 		Password: "secret",
-	})
+	}, nil)
 	if err == nil {
 		t.Fatal("an address with a password in it was opened")
 	}

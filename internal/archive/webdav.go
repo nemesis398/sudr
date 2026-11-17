@@ -46,7 +46,7 @@ type webdav struct {
 // their own, and the address is shown on the page of a person. So none of
 // the refusals quotes the address back: it may carry the password of a
 // person, and the page would show it.
-func openWebDAV(c Config) (Store, error) {
+func openWebDAV(c Config, forbidden []string) (Store, error) {
 	u, err := url.Parse(c.Address)
 	if err != nil {
 		// The reason is kept, the address is not: it may carry a
@@ -74,11 +74,16 @@ func openWebDAV(c Config) (Store, error) {
 	default:
 		return nil, errors.New("the address is not the address of a webdav place")
 	}
+	// The transport is the default one with a dialer that refuses the
+	// places the service uses itself.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = dialer(forbidden).DialContext
 	return &webdav{
 		base: u,
 		user: c.User,
 		pass: c.Password,
 		client: &http.Client{
+			Transport:     transport,
 			CheckRedirect: checkRedirect,
 		},
 	}, nil

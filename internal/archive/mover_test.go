@@ -65,7 +65,7 @@ func newMover(t *testing.T) *mover {
 			if c.Kind != "webdav" {
 				t.Fatalf("the archive is a %q, want webdav", c.Kind)
 			}
-			return Open(c)
+			return Open(c, nil)
 		},
 	}
 	return m

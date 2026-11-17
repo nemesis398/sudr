@@ -178,7 +178,7 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, archiveForbiddenText)
 		return
 	}
-	st, err := archive.Open(c)
+	st, err := archive.Open(c, s.cfg.Reserved())
 	if err != nil {
 		slog.Warn("open archive", "person", person, "error", err)
 		refuse(w, http.StatusBadRequest, archiveAddressText)

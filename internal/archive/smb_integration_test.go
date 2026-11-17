@@ -32,7 +32,7 @@ func smbStore(t *testing.T, password string) Store {
 		Address:  smbAddress,
 		User:     smbUser,
 		Password: password,
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

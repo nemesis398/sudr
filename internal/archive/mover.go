@@ -321,7 +321,7 @@ func (m *Mover) open(c Config) (Store, error) {
 	if m.Open != nil {
 		return m.Open(c)
 	}
-	return Open(c)
+	return Open(c, m.Forbidden)
 }
 
 // notify tells the browser that something changed.

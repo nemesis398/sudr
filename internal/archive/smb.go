@@ -53,6 +53,8 @@ type smb struct {
 	share string
 	user  string
 	pass  string
+	// forbidden are the host:port pairs the dial may not reach.
+	forbidden []string
 }
 
 // Describe is what the interface calls this place.
@@ -130,9 +132,18 @@ func (s *smb) withShare(ctx context.Context, budget time.Duration, work func(con
 // share is unmounted, and the tree of a session that is gone does not answer
 // any more.
 func (s *smb) mount(ctx context.Context) (*smb2.Session, *smb2.Share, error) {
-	dialer := &smb2.Dialer{Initiator: &smb2.NTLMInitiator{User: s.user, Password: s.pass}}
-	session, err := dialer.Dial(ctx, net.JoinHostPort(s.host, strconv.Itoa(s.port)))
+	// The connection is made here and not by smb2.Dialer.Dial, so that it
+	// goes through the dialer that refuses the places the service uses
+	// itself.
+	address := net.JoinHostPort(s.host, strconv.Itoa(s.port))
+	conn, err := dialer(s.forbidden).DialContext(ctx, "tcp", address)
 	if err != nil {
+		return nil, nil, fmt.Errorf("the archive at %s does not answer: %w", s.Describe(), err)
+	}
+	d := &smb2.Dialer{Initiator: &smb2.NTLMInitiator{User: s.user, Password: s.pass}}
+	session, err := d.DialConn(ctx, conn, address)
+	if err != nil {
+		conn.Close()
 		return nil, nil, fmt.Errorf("the archive at %s does not answer: %w", s.Describe(), err)
 	}
 	share, err := session.WithContext(ctx).Mount(`\\` + s.host + `\` + s.share)

@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nemesis398/sudr/internal/config"
@@ -81,16 +82,20 @@ type Config struct {
 }
 
 // Open opens the place a person keeps their recordings in.
-func Open(c Config) (Store, error) {
+//
+// Forbidden are the host:port pairs the place may not reach (see Check).
+// Check refuses an address that names one of them; the place refuses them
+// again when it connects, because a name can resolve to one.
+func Open(c Config, forbidden []string) (Store, error) {
 	switch c.Kind {
 	case "smb":
 		host, port, share, err := ParseUNC(c.Address)
 		if err != nil {
 			return nil, err
 		}
-		return &smb{host: host, port: port, share: share, user: c.User, pass: c.Password}, nil
+		return &smb{host: host, port: port, share: share, user: c.User, pass: c.Password, forbidden: forbidden}, nil
 	case "webdav":
-		return openWebDAV(c)
+		return openWebDAV(c, forbidden)
 	default:
 		return nil, fmt.Errorf("%q is not a kind of archive", c.Kind)
 	}
@@ -235,6 +240,15 @@ func Check(c Config, forbidden []string) error {
 	if !ok {
 		return nil
 	}
+	if isForbidden(host, port, forbidden) {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// isForbidden says whether a host and a port are one of the forbidden
+// host:port pairs, compared the way Check compares them.
+func isForbidden(host, port string, forbidden []string) bool {
 	here := place(host, port)
 	for _, f := range forbidden {
 		h, p, err := net.SplitHostPort(f)
@@ -242,10 +256,31 @@ func Check(c Config, forbidden []string) error {
 			continue
 		}
 		if place(h, p) == here {
-			return ErrForbidden
+			return true
 		}
 	}
-	return nil
+	return false
+}
+
+// dialer is the dialer of a place. It refuses to connect to a forbidden
+// host:port pair: Check reads only the address, and a name in it can
+// resolve to loopback (x.localhost, or any name pointed at 127.0.0.1). The
+// dialer sees the address it really connects to.
+func dialer(forbidden []string) *net.Dialer {
+	return &net.Dialer{
+		Timeout:   30 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control: func(_, address string, _ syscall.RawConn) error {
+			host, port, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			if isForbidden(host, port, forbidden) {
+				return ErrForbidden
+			}
+			return nil
+		},
+	}
 }
 
 // target is the host and the port an archive is reached on. The last answer
