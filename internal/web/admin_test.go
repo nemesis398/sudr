@@ -146,6 +146,36 @@ func TestTheAdminMovesTheFlags(t *testing.T) {
 	}
 }
 
+// An admin may not switch off their own account or take their own flag: the
+// house would lose its panel when the last admin did.
+func TestTheLastAdminKeepsTheFlag(t *testing.T) {
+	w := adminWorld(t)
+
+	for _, tc := range []struct {
+		path string
+		form url.Values
+	}{
+		{"/admin/account/alice/disable", url.Values{"disabled": {"on"}}},
+		{"/admin/account/alice/admin", url.Values{"admin": {"off"}}},
+		{"/admin/account/alice/admin", url.Values{}},
+	} {
+		rec := w.post(t, tc.path, tc.form.Encode())
+		if rec.Code != http.StatusConflict {
+			t.Errorf("%s %v answered %d, want 409: %s", tc.path, tc.form, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), say.ErrOwnFlags) {
+			t.Errorf("%s answered %q, want %q", tc.path, rec.Body.String(), say.ErrOwnFlags)
+		}
+	}
+	account, _, err := w.store.Account(context.Background(), "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !account.IsAdmin || account.IsDisabled {
+		t.Errorf("the admin's own account changed: admin %v, switched off %v", account.IsAdmin, account.IsDisabled)
+	}
+}
+
 // The rename changes the display name and not the username.
 func TestTheAdminRenamesTheAccount(t *testing.T) {
 	w := adminWorld(t)

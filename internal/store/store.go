@@ -192,7 +192,7 @@ func (s *Store) prepare() error {
 
 // migrations[i] takes the schema from version i to i+1. The version lives in
 // PRAGMA user_version, so a later task appends here and never edits an entry.
-var migrations = []string{schema, accountSchema}
+var migrations = []string{schema, accountSchema, epochSchema}
 
 // Open opens the store in dir. The directory and the database file are
 // created with the modes the state directory asks for, and the database runs

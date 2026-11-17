@@ -58,11 +58,14 @@ type Account struct {
 	IsAdmin      bool
 	IsDisabled   bool
 	CreatedAt    time.Time
+	// SessionEpoch is the epoch of the sessions of the account. A session
+	// cookie that carries another one is over.
+	SessionEpoch int64
 }
 
 // The SQL of the account table.
 const (
-	accountColumns = `username, display_name, password_hash, provider_name, is_admin, is_disabled, created_at`
+	accountColumns = `username, display_name, password_hash, provider_name, is_admin, is_disabled, created_at, session_epoch`
 
 	accountSQL = `SELECT ` + accountColumns + ` FROM account WHERE username = ?`
 
@@ -86,6 +89,8 @@ const (
 	setAdminSQL = `UPDATE account SET is_admin = ? WHERE username = ?`
 
 	setDisabledSQL = `UPDATE account SET is_disabled = ? WHERE username = ?`
+
+	raiseEpochSQL = `UPDATE account SET session_epoch = session_epoch + 1 WHERE username = ?`
 
 	listAccountsSQL = `SELECT ` + accountColumns + ` FROM account ORDER BY username`
 
@@ -152,7 +157,7 @@ func (s *Store) scanAccountRows(row scanner) (Account, error) {
 		admin    int
 		disabled int
 	)
-	if err := row.Scan(&a.Username, &a.DisplayName, &a.PasswordHash, &provider, &admin, &disabled, &created); err != nil {
+	if err := row.Scan(&a.Username, &a.DisplayName, &a.PasswordHash, &provider, &admin, &disabled, &created, &a.SessionEpoch); err != nil {
 		return Account{}, err
 	}
 	a.ProviderName = provider.String
@@ -263,6 +268,14 @@ func (s *Store) SetAdmin(ctx context.Context, username string, admin bool) error
 // where they are (spec §2).
 func (s *Store) SetDisabled(ctx context.Context, username string, disabled bool) error {
 	return s.exec(ctx, "set the disabled flag of "+username, setDisabledSQL, disabled, username)
+}
+
+// RaiseEpoch ends every session of the account, on every device.
+//
+// The cookie of a session carries the epoch it was signed with, and a cookie
+// whose epoch is not the account's is refused.
+func (s *Store) RaiseEpoch(ctx context.Context, username string) error {
+	return s.exec(ctx, "end the sessions of "+username, raiseEpochSQL, username)
 }
 
 // ListAccounts gives every account of the household, by username.

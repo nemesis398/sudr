@@ -52,8 +52,8 @@ func testSessions() auth.Sessions {
 }
 
 // testServer is a server with the site's configuration and a store that
-// holds one recording of the reader, so that the page of a transcript is
-// there.
+// holds the account of the reader and one recording of theirs, so that the
+// session is good and the page of a transcript is there.
 func testServer(t *testing.T) *Server {
 	t.Helper()
 	st, err := store.Open(t.TempDir(), nil)
@@ -61,6 +61,9 @@ func testServer(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	if _, err := st.MakeAccount(context.Background(), store.Account{Username: "alice", DisplayName: "alice"}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.CreateJob(context.Background(), store.NewJob{
 		Owner:    "alice",
 		Name:     "interview.wav",
@@ -90,7 +93,7 @@ func testServer(t *testing.T) *Server {
 func sessionCookie(t *testing.T) *http.Cookie {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	testSessions().Issue(rec, "alice")
+	testSessions().Issue(rec, "alice", 0)
 	for _, c := range rec.Result().Cookies() {
 		if c.Name == "sudr" {
 			return c

@@ -225,6 +225,59 @@ func TestTheMigrationBringsAnOldDatabaseForward(t *testing.T) {
 	}
 }
 
+// TheEpochRises checks that the epoch of the sessions starts at zero, rises
+// by one each time and is kept per account, also in a database made before
+// the epoch existed.
+func TestTheEpochRises(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+
+	// A database of the second version, with an account in it.
+	db, err := sql.Open("sqlite", filepath.Join(dir, "sudr.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{schema, accountSchema,
+		`INSERT INTO account (username, display_name, created_at) VALUES ('alice', 'Alice', '2026-11-16T09:00:00.000000000Z')`,
+		`PRAGMA user_version = 2`} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	s, err := Open(dir, nil)
+	if err != nil {
+		t.Fatalf("open the old database: %v", err)
+	}
+	defer s.Close()
+	if _, err := s.MakeAccount(ctx, Account{Username: "bob", DisplayName: "Bob"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, want := range []int64{0, 1, 2} {
+		if want > 0 {
+			if err := s.RaiseEpoch(ctx, "alice"); err != nil {
+				t.Fatalf("raise the epoch: %v", err)
+			}
+		}
+		got, _, err := s.Account(ctx, "alice")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.SessionEpoch != want {
+			t.Errorf("the epoch of alice is %d, want %d", got.SessionEpoch, want)
+		}
+	}
+	bob, _, err := s.Account(ctx, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bob.SessionEpoch != 0 {
+		t.Errorf("the epoch of bob is %d, want 0", bob.SessionEpoch)
+	}
+}
+
 // TheFirstAccountIsMadeOnlyOnce checks that the first account is made when
 // there is none, and that a second one is refused: two people who find the
 // first-run page at the same time cannot both become the first admin.

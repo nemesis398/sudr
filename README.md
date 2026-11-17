@@ -52,7 +52,11 @@ only when its owner shares it, and then read-only.
 súðr knows a person by an account: a username, a display name, and two flags,
 one that says whether the person is an admin and one that says whether the
 person may come in at all. The session cookie holds the username and is
-signed with a key of the state directory. A session lasts fourteen days.
+signed with a key of the state directory. A session lasts fourteen days at
+most. A sign-out, a new password and switching the account off end every
+session of the account at once, on every device. An admin cannot switch off
+their own account or take their own admin flag, so the house never loses its
+last admin by accident.
 
 There are two doors. An OpenID Connect provider, Authelia or the like, names
 the person, and the account is made on the first sign-in. The password of an

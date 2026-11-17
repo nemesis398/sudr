@@ -248,6 +248,29 @@ func TestBudgets(t *testing.T) {
 		})
 		within(t, "GET /", d, 95, time.Millisecond)
 		within(t, "GET /", d, 99, 5*time.Millisecond)
+
+		// The same page through the session gate, which reads the account
+		// on every request.
+		if _, err := w.store.MakeAccount(context.Background(), store.Account{Username: "alice", DisplayName: "alice"}); err != nil {
+			t.Fatal(err)
+		}
+		w.server.deps.Sessions = testSessions()
+		w.server.gate = w.server.session
+		mux := http.NewServeMux()
+		w.server.routes(mux)
+		gated := Guard(staticFirst(mux), testHost, testOrigin, testToken)
+		rec := httptest.NewRecorder()
+		testSessions().Issue(rec, "alice", 0)
+		session := cookieOf(rec, "sudr")
+		d = measure(t, 200, gated, func() *http.Request {
+			req := httptest.NewRequest("GET", "/", nil)
+			req.Host = testHost
+			req.Header.Set("Accept", "text/html")
+			req.AddCookie(session)
+			return req
+		})
+		within(t, "GET / with a session", d, 95, time.Millisecond)
+		within(t, "GET / with a session", d, 99, 5*time.Millisecond)
 	})
 
 	t.Run("action", func(t *testing.T) {

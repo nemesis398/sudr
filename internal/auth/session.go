@@ -22,8 +22,9 @@ const SessionAge = 14 * 24 * time.Hour
 
 // Sessions sign the session cookie and check it.
 //
-// The cookie holds the person and the time the session runs out, behind an
-// HMAC over both with the key in <state>/session-key. The signature is
+// The cookie holds the person, the epoch of the person's sessions and the
+// time the session runs out, behind an HMAC over the three with the key in
+// <state>/session-key. The signature is
 // compared in constant time, and the key is written nowhere but the state
 // directory.
 type Sessions struct {
@@ -45,34 +46,44 @@ func (s Sessions) CookieName() string {
 }
 
 // Issue writes the session cookie of a person. The person is one that Person
-// made, so that it holds no separator.
-func (s Sessions) Issue(w http.ResponseWriter, person string) {
-	http.SetCookie(w, cookie(s.CookieName(), s.value(person), s.Secure, int(SessionAge.Seconds())))
+// made, so that it holds no separator, and the epoch is the one of the
+// person's account.
+func (s Sessions) Issue(w http.ResponseWriter, person string, epoch int64) {
+	http.SetCookie(w, cookie(s.CookieName(), s.value(person, epoch), s.Secure, int(SessionAge.Seconds())))
 }
 
-// Read gives the person of the session the request carries, when there is one
-// that is signed with the right key and has not run out.
-func (s Sessions) Read(r *http.Request) (string, bool) {
+// Read gives the person of the session the request carries and the epoch the
+// session was signed with, when there is one that is signed with the right
+// key and has not run out.
+//
+// Whether the epoch is still the account's is for the caller to ask: the
+// accounts live in the store, and the cookie only says what it was given.
+// A cookie of the format before the epoch has two fields and is refused.
+func (s Sessions) Read(r *http.Request) (string, int64, bool) {
 	c, err := r.Cookie(s.CookieName())
 	if err != nil {
-		return "", false
+		return "", 0, false
 	}
 	payload, ok := unsign(s.Key, c.Value)
 	if !ok {
-		return "", false
+		return "", 0, false
 	}
-	person, expiry, ok := strings.Cut(string(payload), "|")
-	if !ok {
-		return "", false
+	fields := strings.Split(string(payload), "|")
+	if len(fields) != 3 {
+		return "", 0, false
 	}
-	end, err := strconv.ParseInt(expiry, 10, 64)
+	epoch, err := strconv.ParseInt(fields[1], 10, 64)
 	if err != nil {
-		return "", false
+		return "", 0, false
+	}
+	end, err := strconv.ParseInt(fields[2], 10, 64)
+	if err != nil {
+		return "", 0, false
 	}
 	if s.now().Unix() >= end {
-		return "", false
+		return "", 0, false
 	}
-	return person, true
+	return fields[0], epoch, true
 }
 
 // Clear writes the cookie that ends the session.
@@ -100,13 +111,22 @@ func cookie(name, value string, secure bool, maxAge int) *http.Cookie {
 
 // Require puts the session in front of the pages.
 //
-// A request without a session is sent to the sign-in when it asks for a
-// document, and told that the session ended when it asks for data: a fetch
+// current tells whether a signed session is still good: whether its account
+// is there, is not switched off and still has the epoch the cookie carries.
+// It is asked on every request, so that a switched-off account or a sign-out
+// on another device ends the session at once and not when the cookie runs
+// out.
+//
+// A request without a good session is sent to the sign-in when it asks for
+// a document, and told that the session ended when it asks for data: a fetch
 // cannot follow a redirect to a sign-in. The sign-in carries the path the
 // reader wanted, so that they land on the page they asked for.
-func (s Sessions) Require(next http.Handler) http.Handler {
+func (s Sessions) Require(next http.Handler, current func(ctx context.Context, person string, epoch int64) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		person, ok := s.Read(r)
+		person, epoch, ok := s.Read(r)
+		if ok {
+			ok = current(r.Context(), person, epoch)
+		}
 		if !ok {
 			if wantsPage(r) {
 				http.Redirect(w, r, loginPath(r), http.StatusSeeOther)
@@ -133,11 +153,11 @@ func (s Sessions) now() time.Time {
 	return s.Now()
 }
 
-// value is the signed session of a person: the person and the time the
-// session runs out.
-func (s Sessions) value(person string) string {
+// value is the signed session of a person: the person, the epoch of the
+// person's sessions and the time the session runs out.
+func (s Sessions) value(person string, epoch int64) string {
 	end := s.now().Add(SessionAge).Unix()
-	return sign(s.Key, []byte(person+"|"+strconv.FormatInt(end, 10)))
+	return sign(s.Key, []byte(person+"|"+strconv.FormatInt(epoch, 10)+"|"+strconv.FormatInt(end, 10)))
 }
 
 // sign puts a payload behind an HMAC, in the form base64url(payload) followed

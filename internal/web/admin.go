@@ -224,7 +224,8 @@ func (s *Server) admin(next http.Handler) http.Handler {
 	})
 }
 
-// isAdmin tells whether a person is an admin.
+// isAdmin tells whether a person is an admin. A switched-off account is no
+// admin, whatever its flag says.
 func (s *Server) isAdmin(ctx context.Context, person string) bool {
 	if s.deps.Store == nil {
 		return false
@@ -234,7 +235,7 @@ func (s *Server) isAdmin(ctx context.Context, person string) bool {
 		slog.Error("the account could not be read", "error", err)
 		return false
 	}
-	return ok && account.IsAdmin
+	return ok && account.IsAdmin && !account.IsDisabled
 }
 
 // adminAccount makes a local account with a username and a password.
@@ -273,8 +274,22 @@ func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.deps.Store.SetPassword(r.Context(), username, hash); err != nil {
+	ctx := r.Context()
+	if err := s.deps.Store.SetPassword(ctx, username, hash); err != nil {
 		slog.Error("the password could not be saved", "error", err)
+		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		return
+	}
+	// A new password ends the sessions of the account. The admin who sets
+	// their own keeps the session they set it in.
+	var err error
+	if username == auth.FromContext(ctx) {
+		err = s.renewSession(ctx, w, username)
+	} else {
+		err = s.deps.Store.RaiseEpoch(ctx, username)
+	}
+	if err != nil {
+		slog.Error("the sessions could not be ended", "error", err)
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 		return
 	}
@@ -311,11 +326,19 @@ func (s *Server) accountForm(w http.ResponseWriter, r *http.Request) (string, st
 
 // adminChange changes an account: its display name, its admin flag or its
 // switched-off flag.
+//
+// The admin's own flags are not changed here: an admin who switched
+// themselves off or took their own flag would lose the panel, and the last
+// admin would take it from the whole house. Another admin can do it.
 func (s *Server) adminChange(w http.ResponseWriter, r *http.Request) {
 	username := r.PathValue("username")
 	action := r.PathValue("action")
 	if err := r.ParseForm(); err != nil {
 		refuse(w, http.StatusBadRequest, say.ErrActionFailed)
+		return
+	}
+	if (action == "admin" || action == "disable") && username == auth.FromContext(r.Context()) {
+		refuse(w, http.StatusConflict, say.ErrOwnFlags)
 		return
 	}
 	switch action {
@@ -337,10 +360,20 @@ func (s *Server) adminChange(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "disable":
-		if err := s.deps.Store.SetDisabled(r.Context(), username, r.PostFormValue("disabled") == "on"); err != nil {
+		off := r.PostFormValue("disabled") == "on"
+		if err := s.deps.Store.SetDisabled(r.Context(), username, off); err != nil {
 			slog.Error("the account could not be switched", "error", err)
 			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 			return
+		}
+		// The sessions of a switched-off account end, so that letting it in
+		// again does not bring them back.
+		if off {
+			if err := s.deps.Store.RaiseEpoch(r.Context(), username); err != nil {
+				slog.Error("the sessions could not be ended", "error", err)
+				refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+				return
+			}
 		}
 	default:
 		refuse(w, http.StatusNotFound, say.ErrNoSuch)

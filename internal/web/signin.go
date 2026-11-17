@@ -126,7 +126,7 @@ func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.deps.Lockout.Clear(username)
-	s.deps.Sessions.Issue(w, account.Username)
+	s.deps.Sessions.Issue(w, account.Username, account.SessionEpoch)
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
@@ -182,7 +182,7 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.deps.Sessions.Issue(w, account.Username)
+	s.deps.Sessions.Issue(w, account.Username, account.SessionEpoch)
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
@@ -252,7 +252,7 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 			s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
 			return
 		}
-		s.deps.Sessions.Issue(w, account.Username)
+		s.deps.Sessions.Issue(w, account.Username, account.SessionEpoch)
 		http.Redirect(w, r, id.Next, http.StatusSeeOther)
 		return
 	}
@@ -296,7 +296,7 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 		return
 	}
 
-	s.deps.Sessions.Issue(w, account.Username)
+	s.deps.Sessions.Issue(w, account.Username, account.SessionEpoch)
 	http.Redirect(w, r, id.Next, http.StatusSeeOther)
 }
 
@@ -319,30 +319,16 @@ func (s *Server) isFirstAdmin(username string) bool {
 //
 // The session is read here and not taken from the context: the callback is
 // not behind the gate, because a sign-in has no session yet, and the link
-// needs the one of the reader.
+// needs the one of the reader. It is checked the way the gate checks it: a
+// session of an account that is gone, switched off or signed out may not
+// link anything.
 func (s *Server) linkProvider(w http.ResponseWriter, r *http.Request, id auth.Identity) {
-	username, ok := s.deps.Sessions.Read(r)
-	if !ok {
+	username, epoch, ok := s.deps.Sessions.Read(r)
+	if !ok || !s.current(r.Context(), username, epoch) {
 		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSession)
 		return
 	}
-	if s.deps.Store == nil {
-		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
-		return
-	}
-	// The account of the session has to be there: a session of an account
-	// that is gone may not link anything.
-	_, found, err := s.account(r.Context(), username)
-	if err != nil {
-		slog.Error("the account could not be read", "error", err)
-		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
-		return
-	}
-	if !found {
-		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSession)
-		return
-	}
-	err = s.deps.Store.SetProvider(r.Context(), username, id.Provider)
+	err := s.deps.Store.SetProvider(r.Context(), username, id.Provider)
 	if err != nil {
 		if errors.Is(err, store.ErrAccountExists) {
 			s.signInRefused(w, r, http.StatusConflict, say.ErrProviderTaken)
@@ -355,10 +341,36 @@ func (s *Server) linkProvider(w http.ResponseWriter, r *http.Request, id auth.Id
 	http.Redirect(w, r, id.Next, http.StatusSeeOther)
 }
 
-// signOut ends the session and says so.
+// signOut ends every session of the reader, on every device, and says so.
+//
+// Clearing the cookie alone would leave a copy of it valid until it runs
+// out, so the epoch of the account rises as well.
 func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 	s.deps.Sessions.Clear(w)
+	if err := s.deps.Store.RaiseEpoch(r.Context(), auth.FromContext(r.Context())); err != nil {
+		slog.Error("the sessions could not be ended", "error", err)
+		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		return
+	}
 	answer(w, say.SignedOut)
+}
+
+// renewSession ends every session of the reader and gives the reader a new
+// one, so that a new password signs the other devices out and not the one
+// that set it.
+func (s *Server) renewSession(ctx context.Context, w http.ResponseWriter, person string) error {
+	if err := s.deps.Store.RaiseEpoch(ctx, person); err != nil {
+		return err
+	}
+	account, ok, err := s.deps.Store.Account(ctx, person)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("the account %s is gone", person)
+	}
+	s.deps.Sessions.Issue(w, person, account.SessionEpoch)
+	return nil
 }
 
 // signInRefused answers the sign-in page with the reason why the sign-in

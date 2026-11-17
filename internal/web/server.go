@@ -175,7 +175,23 @@ func (s *Server) session(next http.Handler) http.Handler {
 	if len(s.deps.Sessions.Key) == 0 {
 		return http.NotFoundHandler()
 	}
-	return s.deps.Sessions.Require(next)
+	return s.deps.Sessions.Require(next, s.current)
+}
+
+// current tells whether a signed session is still good: its account is
+// there, is not switched off, and has not ended its sessions since the
+// cookie was signed.
+//
+// The account is read on every request, so that switching it off or a
+// sign-out on another device ends the session at once and not when the
+// cookie runs out. An account that cannot be read lets nobody in.
+func (s *Server) current(ctx context.Context, person string, epoch int64) bool {
+	account, ok, err := s.account(ctx, person)
+	if err != nil {
+		slog.Error("the account of the session could not be read", "error", err)
+		return false
+	}
+	return ok && !account.IsDisabled && account.SessionEpoch == epoch
 }
 
 // health answers the health check. It carries no data.

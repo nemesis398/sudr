@@ -173,6 +173,13 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 		return
 	}
+	// The other sessions end with the old password: one of them may be the
+	// reason the password changes.
+	if err := s.renewSession(r.Context(), w, person); err != nil {
+		slog.Error("the sessions could not be ended", "error", err)
+		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		return
+	}
 	answer(w, say.ProfileSaved)
 }
 

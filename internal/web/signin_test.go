@@ -4,12 +4,17 @@ package web
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/auth/fakeidp"
@@ -172,7 +177,7 @@ func TestThePasswordSignsIn(t *testing.T) {
 	}
 	req := httptest.NewRequest("GET", "/", nil)
 	req.AddCookie(session)
-	person, ok := testSessions().Read(req)
+	person, _, ok := testSessions().Read(req)
 	if !ok {
 		t.Fatal("the session was refused")
 	}
@@ -254,7 +259,7 @@ func TestTheProviderMakesTheAccount(t *testing.T) {
 	}
 	req := httptest.NewRequest("GET", "/", nil)
 	req.AddCookie(session)
-	person, ok := testSessions().Read(req)
+	person, _, ok := testSessions().Read(req)
 	if !ok {
 		t.Fatal("the session was refused")
 	}
@@ -394,7 +399,7 @@ func TestTheLinkPutsTheProviderOnTheAccount(t *testing.T) {
 
 	// The account of the link is the one that is signed in.
 	rec := httptest.NewRecorder()
-	testSessions().Issue(rec, "bob")
+	testSessions().Issue(rec, "bob", 0)
 	session := cookieOf(rec, "sudr")
 
 	answer := dance(t, h, fake, "/profile/link?next=/profile", session)
@@ -421,7 +426,7 @@ func TestTheLinkRefusesAnotherAccount(t *testing.T) {
 	h := srv.Handler()
 
 	rec := httptest.NewRecorder()
-	testSessions().Issue(rec, "bob")
+	testSessions().Issue(rec, "bob", 0)
 	session := cookieOf(rec, "sudr")
 
 	answer := dance(t, h, fake, "/profile/link?next=/profile", session)
@@ -435,11 +440,11 @@ func TestTheLinkRefusesAnotherAccount(t *testing.T) {
 
 // The sign-out ends the session and says so.
 func TestTheSignOutEndsTheSession(t *testing.T) {
-	st := storeWith(t)
+	st := storeWith(t, store.Account{Username: "alice", DisplayName: "Alice Example"})
 	h := localServer(t, st).Handler()
 
 	rec := httptest.NewRecorder()
-	testSessions().Issue(rec, "alice")
+	testSessions().Issue(rec, "alice", 0)
 	session := cookieOf(rec, "sudr")
 
 	answer := do(h, "POST", "/logout", testHost, map[string]string{"X-Sudr-Token": testToken}, session)
@@ -533,5 +538,192 @@ func TestTheSwitchedOffAccountCannotSignInWithTheProvider(t *testing.T) {
 	}
 	if cookieOf(rec, "sudr") != nil {
 		t.Error("the switched-off account leaves a session behind")
+	}
+}
+
+// signIn signs a person in with the password and gives the session cookie
+// the sign-in wrote.
+func signIn(t *testing.T, h http.Handler, username string) *http.Cookie {
+	t.Helper()
+	rec := post(h, "/signin", testHost, url.Values{
+		"username": {username},
+		"password": {thePassword},
+		"next":     {"/"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("the sign-in of %s answered %d, want 303: %s", username, rec.Code, rec.Body.String())
+	}
+	c := cookieOf(rec, "sudr")
+	if c == nil {
+		t.Fatalf("the sign-in of %s wrote no session", username)
+	}
+	return c
+}
+
+// write sends a form the way a page sends it: with the token and the
+// session.
+func write(h http.Handler, path string, form url.Values, session *http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
+	req.Host = testHost
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("X-Sudr-Token", testToken)
+	req.AddCookie(session)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+// page asks for a page the way a browser does, with a session.
+func page(h http.Handler, path string, session *http.Cookie) *httptest.ResponseRecorder {
+	return do(h, "GET", path, testHost, map[string]string{"Accept": "text/html"}, session)
+}
+
+// wantSignIn checks that the answer sends the reader to the sign-in.
+func wantSignIn(t *testing.T, rec *httptest.ResponseRecorder, what string) {
+	t.Helper()
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("%s answered %d, want 303 to the sign-in: %s", what, rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Location"); !strings.HasPrefix(got, "/login?next=") {
+		t.Errorf("%s leads to %q, want the sign-in", what, got)
+	}
+}
+
+// An account that is switched off loses the session it has, at once and not
+// when the cookie runs out.
+func TestASwitchedOffAccountLosesItsSession(t *testing.T) {
+	ctx := context.Background()
+	st := storeWith(t,
+		store.Account{Username: "alice", DisplayName: "Alice Example", IsAdmin: true},
+		store.Account{Username: "bob", DisplayName: "Bob", IsAdmin: true},
+	)
+	h := localServer(t, st).Handler()
+	alice := signIn(t, h, "alice")
+	if rec := page(h, "/profile", alice); rec.Code != http.StatusOK {
+		t.Fatalf("the profile answered %d before the switch, want 200", rec.Code)
+	}
+
+	if err := st.SetDisabled(ctx, "alice", true); err != nil {
+		t.Fatal(err)
+	}
+	wantSignIn(t, page(h, "/profile", alice), "the profile of a switched-off account")
+	if rec := page(h, "/admin", alice); rec.Code != http.StatusSeeOther && rec.Code != http.StatusForbidden {
+		t.Errorf("the panel answered %d to a switched-off admin, want 303 or 403", rec.Code)
+	}
+	if rec := do(h, "GET", "/events", testHost, nil, alice); rec.Code != http.StatusUnauthorized {
+		t.Errorf("the event stream answered %d to a switched-off account, want 401", rec.Code)
+	}
+
+	// Switched off through the panel and let in again, the old session
+	// stays ended: it was signed before the switch.
+	if err := st.SetDisabled(ctx, "alice", false); err != nil {
+		t.Fatal(err)
+	}
+	alice = signIn(t, h, "alice")
+	bob := signIn(t, h, "bob")
+	if rec := write(h, "/admin/account/alice/disable", url.Values{"disabled": {"on"}}, bob); rec.Code != http.StatusOK {
+		t.Fatalf("the switch answered %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if rec := write(h, "/admin/account/alice/disable", url.Values{}, bob); rec.Code != http.StatusOK {
+		t.Fatalf("the switch back answered %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	wantSignIn(t, page(h, "/profile", alice), "the profile with a session from before the switch")
+}
+
+// An admin who is switched off is no admin, even where the session gate is
+// not in front.
+func TestASwitchedOffAdminIsNoAdmin(t *testing.T) {
+	w := adminWorld(t)
+	if err := w.store.SetDisabled(context.Background(), "alice", true); err != nil {
+		t.Fatal(err)
+	}
+	if rec := w.get(t, "/admin"); rec.Code != http.StatusForbidden {
+		t.Errorf("the panel answered %d to a switched-off admin, want 403", rec.Code)
+	}
+}
+
+// The sign-out ends every session of the person, on every device, and not
+// only the cookie of the browser that signed out.
+func TestTheSignOutEndsEverySession(t *testing.T) {
+	st := storeWith(t, store.Account{Username: "alice", DisplayName: "Alice Example"})
+	h := localServer(t, st).Handler()
+	phone := signIn(t, h, "alice")
+	laptop := signIn(t, h, "alice")
+
+	if rec := write(h, "/logout", url.Values{}, phone); rec.Code != http.StatusOK {
+		t.Fatalf("the sign-out answered %d, want 200", rec.Code)
+	}
+	wantSignIn(t, page(h, "/", laptop), "the overview on the other device")
+	if rec := do(h, "GET", "/events", testHost, nil, laptop); rec.Code != http.StatusUnauthorized {
+		t.Errorf("the event stream answered %d on the other device, want 401", rec.Code)
+	}
+	wantSignIn(t, page(h, "/", phone), "the overview with the cookie that signed out")
+
+	// A new sign-in works again.
+	if rec := page(h, "/", signIn(t, h, "alice")); rec.Code != http.StatusOK {
+		t.Errorf("the overview after a new sign-in answered %d, want 200", rec.Code)
+	}
+}
+
+// A new password ends the other sessions of the person. The session that
+// set it goes on with a new cookie.
+func TestANewPasswordEndsTheOtherSessions(t *testing.T) {
+	st := storeWith(t,
+		store.Account{Username: "alice", DisplayName: "Alice Example", IsAdmin: true},
+		store.Account{Username: "bob", DisplayName: "Bob"},
+	)
+	h := localServer(t, st).Handler()
+	phone := signIn(t, h, "alice")
+	laptop := signIn(t, h, "alice")
+
+	rec := write(h, "/profile/password", url.Values{
+		"password":  {thePassword},
+		"password2": {thePassword},
+	}, phone)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the password answered %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	renewed := cookieOf(rec, "sudr")
+	if renewed == nil || renewed.Value == "" {
+		t.Fatal("the session that set the password got no new cookie")
+	}
+	wantSignIn(t, page(h, "/profile", laptop), "the profile on the other device")
+	if rec := page(h, "/profile", renewed); rec.Code != http.StatusOK {
+		t.Errorf("the profile with the new cookie answered %d, want 200", rec.Code)
+	}
+
+	// A password the admin gives ends the sessions of that person too.
+	bob := signIn(t, h, "bob")
+	if rec := write(h, "/admin/account/password", url.Values{
+		"username": {"bob"},
+		"password": {thePassword},
+	}, renewed); rec.Code != http.StatusOK {
+		t.Fatalf("the admin's password answered %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	wantSignIn(t, page(h, "/profile", bob), "the profile of bob after the admin's password")
+	if rec := page(h, "/profile", renewed); rec.Code != http.StatusOK {
+		t.Errorf("the admin's own session answered %d, want 200", rec.Code)
+	}
+}
+
+// A cookie written before the sessions carried their epoch leads to the
+// sign-in, and never to an error of the server.
+func TestAnOldCookieLeadsToTheSignIn(t *testing.T) {
+	st := storeWith(t, store.Account{Username: "alice", DisplayName: "Alice Example"})
+	h := localServer(t, st).Handler()
+
+	// The format of before: the person and the end of the session, behind
+	// an HMAC over the first part.
+	end := time.Now().Add(auth.SessionAge).Unix()
+	first := base64.RawURLEncoding.EncodeToString([]byte("alice|" + strconv.FormatInt(end, 10)))
+	mac := hmac.New(sha256.New, testSessions().Key)
+	mac.Write([]byte(first))
+	old := &http.Cookie{Name: "sudr", Value: first + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))}
+
+	for _, path := range []string{"/", "/profile", "/admin"} {
+		wantSignIn(t, page(h, path, old), path+" with an old cookie")
+	}
+	if rec := do(h, "GET", "/events", testHost, nil, old); rec.Code != http.StatusUnauthorized {
+		t.Errorf("the event stream answered %d to an old cookie, want 401", rec.Code)
 	}
 }

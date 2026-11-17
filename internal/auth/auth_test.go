@@ -3,12 +3,14 @@
 package auth
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -79,13 +81,13 @@ func TestPerson(t *testing.T) {
 	}
 }
 
-// The session cookie holds the person and the time it runs out, behind a
-// signature over both.
+// The session cookie holds the person, the epoch and the time it runs out,
+// behind a signature over the three.
 func TestSessionRoundTrip(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		s := Sessions{Key: testKey, Secure: secure, Now: time.Now}
 		rec := httptest.NewRecorder()
-		s.Issue(rec, "alice")
+		s.Issue(rec, "alice", 7)
 
 		name := "sudr"
 		if secure {
@@ -110,22 +112,25 @@ func TestSessionRoundTrip(t *testing.T) {
 
 		req := httptest.NewRequest("GET", "/", nil)
 		req.AddCookie(c)
-		person, ok := s.Read(req)
+		person, epoch, ok := s.Read(req)
 		if !ok {
 			t.Fatalf("the session was refused: %v", req.Cookies())
 		}
 		if person != "alice" {
 			t.Errorf("the session holds %q, want alice", person)
 		}
+		if epoch != 7 {
+			t.Errorf("the session holds the epoch %d, want 7", epoch)
+		}
 	}
 }
 
-// The session value is the person and the time the session runs out, behind
-// a signature over its first part.
+// The session value is the person, the epoch and the time the session runs
+// out, behind a signature over its first part.
 func TestSessionValueIsSignedOverItsFirstPart(t *testing.T) {
 	s := Sessions{Key: testKey, Now: func() time.Time { return time.Unix(1700000000, 0) }}
 	rec := httptest.NewRecorder()
-	s.Issue(rec, "alice")
+	s.Issue(rec, "alice", 7)
 	c := cookieOf(rec, "sudr")
 	if c == nil {
 		t.Fatal("the answer sets no cookie")
@@ -139,7 +144,7 @@ func TestSessionValueIsSignedOverItsFirstPart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(payload), "alice|1701209600"; got != want {
+	if got, want := string(payload), "alice|7|1701209600"; got != want {
 		t.Errorf("the payload is %q, want %q", got, want)
 	}
 	mac := hmac.New(sha256.New, testKey)
@@ -172,7 +177,7 @@ func TestSessionRefuses(t *testing.T) {
 	issued := time.Unix(1700000000, 0)
 	s := Sessions{Key: testKey, Now: func() time.Time { return issued }}
 	rec := httptest.NewRecorder()
-	s.Issue(rec, "alice")
+	s.Issue(rec, "alice", 0)
 	c := cookieOf(rec, "sudr")
 	if c == nil {
 		t.Fatal("the answer sets no cookie")
@@ -191,7 +196,7 @@ func TestSessionRefuses(t *testing.T) {
 		}
 		req := httptest.NewRequest("GET", "/", nil)
 		req.AddCookie(&http.Cookie{Name: c.Name, Value: first + "." + string(signature)})
-		if _, ok := s.Read(req); ok {
+		if _, _, ok := s.Read(req); ok {
 			t.Error("a session with a changed byte was accepted")
 		}
 	})
@@ -200,7 +205,7 @@ func TestSessionRefuses(t *testing.T) {
 		later := Sessions{Key: testKey, Now: func() time.Time { return issued.Add(SessionAge + time.Second) }}
 		req := httptest.NewRequest("GET", "/", nil)
 		req.AddCookie(c)
-		if _, ok := later.Read(req); ok {
+		if _, _, ok := later.Read(req); ok {
 			t.Error("a session that ran out was accepted")
 		}
 	})
@@ -209,19 +214,34 @@ func TestSessionRefuses(t *testing.T) {
 		other := Sessions{Key: []byte("another key, 32 bytes long, yes"), Now: time.Now}
 		req := httptest.NewRequest("GET", "/", nil)
 		req.AddCookie(c)
-		if _, ok := other.Read(req); ok {
+		if _, _, ok := other.Read(req); ok {
 			t.Error("a session of another key was accepted")
+		}
+	})
+
+	t.Run("a session from before the epoch", func(t *testing.T) {
+		end := issued.Add(SessionAge).Unix()
+		value := sign(testKey, []byte("alice|"+strconv.FormatInt(end, 10)))
+		req := httptest.NewRequest("GET", "/", nil)
+		req.AddCookie(&http.Cookie{Name: c.Name, Value: value})
+		if _, _, ok := s.Read(req); ok {
+			t.Error("a session without an epoch was accepted")
 		}
 	})
 }
 
 // Without a session, a page sends the reader to the sign-in and everything
-// else is told that the session ended.
+// else is told that the session ended. A session that the caller no longer
+// counts as current is no session.
 func TestRequire(t *testing.T) {
 	s := testSessions()
+	// The epoch of alice is 3, and every other account is gone.
+	current := func(_ context.Context, person string, epoch int64) bool {
+		return person == "alice" && epoch == 3
+	}
 	h := s.Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(FromContext(r.Context())))
-	}))
+	}), current)
 
 	t.Run("a page without a session", func(t *testing.T) {
 		req := httptest.NewRequest("GET", "/", nil)
@@ -255,9 +275,24 @@ func TestRequire(t *testing.T) {
 		}
 	})
 
+	t.Run("a session of another epoch", func(t *testing.T) {
+		for _, epoch := range []int64{2, 4} {
+			rec := httptest.NewRecorder()
+			s.Issue(rec, "alice", epoch)
+			req := httptest.NewRequest("GET", "/", nil)
+			req.Header.Set("Accept", "text/html")
+			req.AddCookie(cookieOf(rec, "sudr"))
+			out := httptest.NewRecorder()
+			h.ServeHTTP(out, req)
+			if out.Code != http.StatusSeeOther {
+				t.Errorf("the epoch %d answered %d, want 303", epoch, out.Code)
+			}
+		}
+	})
+
 	t.Run("a session", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		s.Issue(rec, "alice")
+		s.Issue(rec, "alice", 3)
 		req := httptest.NewRequest("GET", "/", nil)
 		req.AddCookie(cookieOf(rec, "sudr"))
 		out := httptest.NewRecorder()
@@ -734,7 +769,7 @@ func newApp(t *testing.T, f *provider) (*httptest.Server, *OIDC) {
 			http.Error(w, "the sign-in could not be finished", http.StatusBadRequest)
 			return
 		}
-		oidc.Sessions.Issue(w, id.Provider)
+		oidc.Sessions.Issue(w, id.Provider, 0)
 		http.Redirect(w, r, id.Next, http.StatusSeeOther)
 	})
 	handler.Store(mux)

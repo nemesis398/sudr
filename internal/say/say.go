@@ -176,4 +176,8 @@ const (
 	AdminJobs           = "jobs · %d waiting · %d running · %d done"
 	AdminUnknown        = "unknown: %v"
 	ErrNotAdmin         = "this page is for the admins"
+	// ErrOwnFlags refuses a change of the admin's own flags: an admin who
+	// switched themselves off or took their own flag could leave the house
+	// without a panel.
+	ErrOwnFlags = "You cannot switch off your own account or take your own admin flag."
 )

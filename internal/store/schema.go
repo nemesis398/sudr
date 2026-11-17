@@ -71,3 +71,15 @@ CREATE TABLE account (
     created_at    TEXT NOT NULL
 );
 `
+
+// epochSchema is the third version of the database: the epoch of the
+// sessions of an account.
+//
+// Every session cookie carries the epoch of its account from the moment it
+// was signed, and the gate compares the two on every request. Raising the
+// epoch ends every session of the account at once, on every device: the
+// sign-out does it, a new password does it, and switching the account off
+// does it.
+const epochSchema = `
+ALTER TABLE account ADD COLUMN session_epoch INTEGER NOT NULL DEFAULT 0;
+`

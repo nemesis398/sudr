@@ -3,6 +3,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,7 +16,8 @@ import (
 	"github.com/nemesis398/sudr/internal/store"
 )
 
-// serverWithProvider is a server whose sign-in a provider answers.
+// serverWithProvider is a server whose sign-in a provider answers, with the
+// account of the reader in its store.
 func serverWithProvider(t *testing.T) *Server {
 	t.Helper()
 	var handler atomic.Value
@@ -32,6 +34,9 @@ func serverWithProvider(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	if _, err := st.MakeAccount(context.Background(), store.Account{Username: "alice", DisplayName: "Alice Example"}); err != nil {
+		t.Fatal(err)
+	}
 
 	return New(config.Config{
 		Listen:    "192.0.2.10:8090",
