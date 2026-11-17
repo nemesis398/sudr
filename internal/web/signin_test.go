@@ -727,3 +727,64 @@ func TestAnOldCookieLeadsToTheSignIn(t *testing.T) {
 		t.Errorf("the event stream answered %d to an old cookie, want 401", rec.Code)
 	}
 }
+
+// A stream of events that is already open ends with the sessions of its
+// person: a tab on a lost device or of a switched-off account gets nothing
+// more.
+func TestAnOpenStreamEndsWithTheSessions(t *testing.T) {
+	st := storeWith(t,
+		store.Account{Username: "alice", DisplayName: "Alice Example"},
+		store.Account{Username: "bob", DisplayName: "Bob", IsAdmin: true},
+	)
+	srv := New(config.Config{
+		Listen:    "192.0.2.10:8090",
+		PublicURL: "https://transcribe.example.com",
+		StateDir:  t.TempDir(),
+	}, Deps{
+		Store:    st,
+		Token:    testToken,
+		Sessions: testSessions(),
+		Hub:      NewHub(),
+	})
+	h := srv.Handler()
+	live := httptest.NewServer(h)
+	t.Cleanup(live.Close)
+	bob := signIn(t, h, "bob")
+
+	for _, tc := range []struct {
+		name string
+		end  func(alice *http.Cookie) *httptest.ResponseRecorder
+	}{
+		{"a new password", func(alice *http.Cookie) *httptest.ResponseRecorder {
+			return write(h, "/profile/password", url.Values{
+				"password": {thePassword}, "password2": {thePassword},
+			}, alice)
+		}},
+		{"the admin's password", func(*http.Cookie) *httptest.ResponseRecorder {
+			return write(h, "/admin/account/password", url.Values{
+				"username": {"alice"}, "password": {thePassword},
+			}, bob)
+		}},
+		{"the sign-out", func(alice *http.Cookie) *httptest.ResponseRecorder {
+			return write(h, "/logout", url.Values{}, alice)
+		}},
+		{"the switch", func(*http.Cookie) *httptest.ResponseRecorder {
+			return write(h, "/admin/account/alice/disable", url.Values{"disabled": {"on"}}, bob)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			alice := signIn(t, h, "alice")
+			s := openStream(t, live.Listener.Addr().String(), "/events?page=overview",
+				"Cookie: "+alice.Name+"="+alice.Value, "Connection: close")
+			if _, ok := s.next(t, 2*time.Second); !ok {
+				t.Fatal("the stream sent nothing")
+			}
+			if rec := tc.end(alice); rec.Code != http.StatusOK {
+				t.Fatalf("the change answered %d, want 200: %s", rec.Code, rec.Body.String())
+			}
+			if !s.ended(2 * time.Second) {
+				t.Error("the stream is still open")
+			}
+		})
+	}
+}

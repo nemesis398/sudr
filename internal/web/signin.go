@@ -347,7 +347,7 @@ func (s *Server) linkProvider(w http.ResponseWriter, r *http.Request, id auth.Id
 // out, so the epoch of the account rises as well.
 func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 	s.deps.Sessions.Clear(w)
-	if err := s.deps.Store.RaiseEpoch(r.Context(), auth.FromContext(r.Context())); err != nil {
+	if err := s.endSessions(r.Context(), auth.FromContext(r.Context())); err != nil {
 		slog.Error("the sessions could not be ended", "error", err)
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 		return
@@ -355,11 +355,23 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 	answer(w, say.SignedOut)
 }
 
+// endSessions ends every session of an account, on every device: the cookies
+// stop working, and the streams of events that are open close.
+func (s *Server) endSessions(ctx context.Context, username string) error {
+	if err := s.deps.Store.RaiseEpoch(ctx, username); err != nil {
+		return err
+	}
+	if s.deps.Hub != nil {
+		s.deps.Hub.EndSessions(username)
+	}
+	return nil
+}
+
 // renewSession ends every session of the reader and gives the reader a new
 // one, so that a new password signs the other devices out and not the one
 // that set it.
 func (s *Server) renewSession(ctx context.Context, w http.ResponseWriter, person string) error {
-	if err := s.deps.Store.RaiseEpoch(ctx, person); err != nil {
+	if err := s.endSessions(ctx, person); err != nil {
 		return err
 	}
 	account, ok, err := s.deps.Store.Account(ctx, person)

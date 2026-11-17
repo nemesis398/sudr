@@ -286,7 +286,7 @@ func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
 	if username == auth.FromContext(ctx) {
 		err = s.renewSession(ctx, w, username)
 	} else {
-		err = s.deps.Store.RaiseEpoch(ctx, username)
+		err = s.endSessions(ctx, username)
 	}
 	if err != nil {
 		slog.Error("the sessions could not be ended", "error", err)
@@ -369,7 +369,7 @@ func (s *Server) adminChange(w http.ResponseWriter, r *http.Request) {
 		// The sessions of a switched-off account end, so that letting it in
 		// again does not bring them back.
 		if off {
-			if err := s.deps.Store.RaiseEpoch(r.Context(), username); err != nil {
+			if err := s.endSessions(r.Context(), username); err != nil {
 				slog.Error("the sessions could not be ended", "error", err)
 				refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 				return

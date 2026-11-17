@@ -35,6 +35,9 @@ type subscriber struct {
 	wake chan struct{}
 	// out carries the pieces that changed.
 	out chan map[string]string
+	// end is closed when the sessions of the viewer end, so that the
+	// stream stops with them.
+	end chan struct{}
 }
 
 // NewHub gives a hub without a drawing function. The server sets it with
@@ -65,8 +68,26 @@ func (h *Hub) Notify() {
 	}
 }
 
+// EndSessions closes the open pages of a person.
+//
+// The gate checks the session when a stream starts, and a stream runs as
+// long as the tab stays open. A sign-out, a new password or switching the
+// account off ends the sessions of the person at once, so the streams that
+// are open end with them. The subscribers leave the hub here, so that a
+// second call does not close them again.
+func (h *Hub) EndSessions(person string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for sub := range h.subs {
+		if sub.viewer == person {
+			close(sub.end)
+			delete(h.subs, sub)
+		}
+	}
+}
+
 // Subscribe gives the pieces of a page as they change. The channel is
-// closed when ctx ends.
+// closed when ctx ends or when the sessions of the viewer end.
 func (h *Hub) Subscribe(ctx context.Context, viewer, page, q string) <-chan map[string]string {
 	sub := &subscriber{
 		viewer: viewer,
@@ -74,6 +95,7 @@ func (h *Hub) Subscribe(ctx context.Context, viewer, page, q string) <-chan map[
 		q:      q,
 		wake:   make(chan struct{}, 1),
 		out:    make(chan map[string]string, 1),
+		end:    make(chan struct{}),
 	}
 	h.mu.Lock()
 	h.subs[sub] = struct{}{}
@@ -103,12 +125,16 @@ func (h *Hub) serve(ctx context.Context, sub *subscriber, render func(string, st
 				case sub.out <- changed:
 				case <-ctx.Done():
 					return
+				case <-sub.end:
+					return
 				}
 			}
 			first = false
 		}
 		select {
 		case <-ctx.Done():
+			return
+		case <-sub.end:
 			return
 		case <-sub.wake:
 		}

@@ -32,14 +32,19 @@ type stream struct {
 }
 
 // openStream opens the event stream and reads its frames in the background.
-func openStream(t *testing.T, addr, path string) *stream {
+// The headers are written as they are, one "Name: value" each.
+func openStream(t *testing.T, addr, path string, headers ...string) *stream {
 	t.Helper()
 	conn, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	req := "GET " + path + " HTTP/1.1\r\nHost: " + testHost + "\r\nAccept: text/event-stream\r\n\r\n"
+	req := "GET " + path + " HTTP/1.1\r\nHost: " + testHost + "\r\nAccept: text/event-stream\r\n"
+	for _, h := range headers {
+		req += h + "\r\n"
+	}
+	req += "\r\n"
 	if _, err := conn.Write([]byte(req)); err != nil {
 		t.Fatal(err)
 	}
@@ -111,6 +116,22 @@ func (s *stream) next(t *testing.T, within time.Duration) (frame, bool) {
 		return f, true
 	case <-time.After(within):
 		return frame{}, false
+	}
+}
+
+// ended tells whether the stream ends within the time. The frames that come
+// before the end are dropped.
+func (s *stream) ended(within time.Duration) bool {
+	deadline := time.After(within)
+	for {
+		select {
+		case _, ok := <-s.ch:
+			if !ok {
+				return true
+			}
+		case <-deadline:
+			return false
+		}
 	}
 }
 
@@ -207,6 +228,43 @@ func TestEvents(t *testing.T) {
 		if !strings.Contains(f.data, "/transcript/"+strconv.FormatInt(other, 10)) {
 			t.Errorf("the counter does not link to the recording: %q", f.data)
 		}
+	}
+}
+
+// Ending the sessions of a person closes the person's open streams and no
+// other.
+func TestEndSessionsClosesTheStreamsOfThePerson(t *testing.T) {
+	h := NewHub()
+	h.SetRender(func(viewer, page, q string) map[string]string {
+		return map[string]string{"foot": viewer}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	alice := h.Subscribe(ctx, "alice", "overview", "")
+	bob := h.Subscribe(ctx, "bob", "overview", "")
+	for _, ch := range []<-chan map[string]string{alice, bob} {
+		select {
+		case <-ch:
+		case <-time.After(2 * time.Second):
+			t.Fatal("the stream sent nothing")
+		}
+	}
+
+	h.EndSessions("alice")
+	select {
+	case _, ok := <-alice:
+		if ok {
+			t.Error("the stream of alice sent a piece instead of closing")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stream of alice is still open")
+	}
+	select {
+	case _, ok := <-bob:
+		if !ok {
+			t.Error("the stream of bob was closed")
+		}
+	case <-time.After(100 * time.Millisecond):
 	}
 }
 
