@@ -3,13 +3,16 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -120,6 +123,40 @@ func TestOpenInOddDirectory(t *testing.T) {
 				t.Errorf("the database of %s holds %d recordings, want 1", dir, n)
 			}
 		})
+	}
+}
+
+// TestMigrateLogsEachStep checks that every step of the schema is logged
+// once, with the versions it goes from and to, so that the journal of a
+// deployment shows which migrations ran. A database that is up to date logs
+// none.
+func TestMigrateLogsEachStep(t *testing.T) {
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	dir := t.TempDir()
+	s, err := Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	for v := range len(migrations) {
+		want := fmt.Sprintf(`msg="migrate database" from=%d to=%d`, v, v+1)
+		if n := strings.Count(buf.String(), want); n != 1 {
+			t.Errorf("the log holds %q %d times, want once:\n%s", want, n, buf.String())
+		}
+	}
+
+	buf.Reset()
+	again, err := Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.Close()
+	if strings.Contains(buf.String(), "migrate database") {
+		t.Errorf("a database that is up to date logged a migration:\n%s", buf.String())
 	}
 }
 

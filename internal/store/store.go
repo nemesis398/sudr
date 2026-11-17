@@ -16,6 +16,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -317,6 +318,9 @@ func migrate(db *sql.DB) error {
 		if err := tx.Commit(); err != nil {
 			return err
 		}
+		// One line per step, so that the journal of a deployment shows
+		// which migrations ran.
+		slog.Info("migrate database", "from", version, "to", version+1)
 	}
 	return nil
 }
