@@ -37,6 +37,14 @@ var ErrNotMedia = errors.New("ffprobe cannot read the file")
 // ErrNoSound is a file without a sound track.
 var ErrNoSound = errors.New("no sound track")
 
+// demuxers are the container formats ffprobe and ffmpeg may open. Without
+// the list they sniff the content and also open playlists such as HLS, which
+// name other files, so that an upload could make them read a local file that
+// belongs to somebody else. Every container that phones, messengers and
+// browsers send is named here: mov covers m4a and mp4, matroska covers webm
+// and ogg covers opus.
+var demuxers = "mov,matroska,wav,flac,mp3,ogg,aac,aiff,caf,asf,amr,avi,w64"
+
 // Info is what ffprobe says about a file: how long it is and whether it
 // carries a sound track.
 type Info struct {
@@ -60,6 +68,7 @@ func Probe(ctx context.Context, path string) (Info, error) {
 	defer cancel()
 
 	out, err := exec.CommandContext(ctx, "ffprobe", "-v", "error",
+		"-format_whitelist", demuxers,
 		"-show_entries", "format=duration:stream=codec_type", "-of", "json", path).Output()
 	if err != nil {
 		// The context comes first: a probe that ran out of time or was
@@ -114,6 +123,7 @@ func Probe(ctx context.Context, path string) (Info, error) {
 func ToFLAC(ctx context.Context, in, out string) error {
 	cmd := exec.CommandContext(ctx, "ffmpeg",
 		"-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+		"-format_whitelist", demuxers,
 		"-i", in, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "flac", out)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package mediatest makes the media files the tests need: a tone, the same
-// tone under another name, a video with a sound track, a video without one
-// and a file that is not media at all.
+// tone under another name, a video with a sound track, a video without one,
+// a file that is not media at all and a tone in each of the formats people
+// send.
 //
 // The files are made with ffmpeg and read with ffprobe, so a machine without
 // one of the two skips the test that wants them instead of failing it.
@@ -12,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -58,6 +60,47 @@ func Files(t *testing.T) Set {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// codecs names the encoder and the sample rate that Format uses for each
+// extension. The container follows from the extension.
+var codecs = map[string]struct{ encoder, rate string }{
+	"m4a":  {"aac", "16000"},
+	"mov":  {"aac", "16000"},
+	"mp4":  {"aac", "16000"},
+	"ogg":  {"libvorbis", "16000"},
+	"opus": {"libopus", "16000"},
+	"webm": {"libopus", "16000"},
+	"amr":  {"libopencore_amrnb", "8000"},
+	"wav":  {"pcm_s16le", "16000"},
+	"mp3":  {"libmp3lame", "16000"},
+	"flac": {"flac", "16000"},
+}
+
+// Format makes a two second tone in the container that goes with an
+// extension, such as m4a or webm, and gives its path. A machine whose ffmpeg
+// has no encoder for the format skips the test instead of failing it.
+func Format(t *testing.T, ext string) string {
+	t.Helper()
+	c, ok := codecs[ext]
+	if !ok {
+		t.Fatalf("mediatest has no recipe for .%s", ext)
+	}
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg is not installed")
+	}
+	encoders, err := exec.Command("ffmpeg", "-hide_banner", "-encoders").Output()
+	if err != nil {
+		t.Fatalf("ffmpeg -encoders: %v", err)
+	}
+	if !strings.Contains(string(encoders), " "+c.encoder+" ") {
+		t.Skipf("ffmpeg has no %s encoder, which .%s needs", c.encoder, ext)
+	}
+	path := filepath.Join(t.TempDir(), "tone."+ext)
+	run(t, "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+		"-ac", "1", "-ar", c.rate, "-c:a", c.encoder, path)
+	return path
 }
 
 // run calls a program and fails the test when it says no.

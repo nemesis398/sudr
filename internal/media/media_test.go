@@ -216,3 +216,51 @@ func stream(t *testing.T, path string) (codec, rate string, channels int) {
 	}
 	return p.Streams[0].CodecName, p.Streams[0].SampleRate, p.Streams[0].Channels
 }
+
+// A playlist is no recording. HLS playlists name other files, and ffmpeg
+// would read a local one that belongs to somebody else and put its sound into
+// the transcript of the person who uploaded the playlist. Neither command
+// may follow it, even when ToFLAC is called without Probe in front.
+func TestAPlaylistIsNotMedia(t *testing.T) {
+	flac := mediatest.Format(t, "flac")
+	playlist := filepath.Join(t.TempDir(), "list.m3u8")
+	body := "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\n" +
+		flac + "\n#EXT-X-ENDLIST\n"
+	if err := os.WriteFile(playlist, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Probe(context.Background(), playlist); !errors.Is(err, ErrNotMedia) {
+		t.Errorf("probe the playlist: %v, want %v", err, ErrNotMedia)
+	}
+	out := filepath.Join(t.TempDir(), "out.flac")
+	if err := ToFLAC(context.Background(), playlist, out); err == nil {
+		t.Error("ToFLAC converted the playlist")
+	}
+	if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the playlist left an output file behind: %v", err)
+	}
+}
+
+// The formats that phones, messengers and browsers send all get through the
+// list of containers, and each one converts.
+func TestTheFormatsPeopleSend(t *testing.T) {
+	for _, ext := range []string{"m4a", "mov", "mp4", "ogg", "opus", "webm", "amr", "wav", "mp3", "flac"} {
+		t.Run(ext, func(t *testing.T) {
+			path := mediatest.Format(t, ext)
+			info, err := Probe(context.Background(), path)
+			if err != nil {
+				t.Fatalf("probe: %v", err)
+			}
+			if info.Seconds <= 0 {
+				t.Errorf("the file is %v seconds long, want more than 0", info.Seconds)
+			}
+			out := filepath.Join(t.TempDir(), "out.flac")
+			if err := ToFLAC(context.Background(), path, out); err != nil {
+				t.Fatalf("convert: %v", err)
+			}
+			if st, err := os.Stat(out); err != nil || st.Size() == 0 {
+				t.Errorf("no converted file: %v", err)
+			}
+		})
+	}
+}
