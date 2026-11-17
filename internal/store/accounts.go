@@ -187,7 +187,7 @@ func (s *Store) MakeAccount(ctx context.Context, a Account) (Account, error) {
 	provider := nullIfEmpty(a.ProviderName)
 	created := a.CreatedAt
 	if created.IsZero() {
-		created = s.now()
+		created = s.moment()
 	}
 	_, err := s.w.ExecContext(ctx, makeAccountSQL,
 		a.Username, a.DisplayName, a.PasswordHash, provider, a.IsAdmin, a.IsDisabled, stamp(created))
@@ -211,7 +211,7 @@ func (s *Store) MakeFirstAccount(ctx context.Context, a Account) (Account, error
 	provider := nullIfEmpty(a.ProviderName)
 	created := a.CreatedAt
 	if created.IsZero() {
-		created = s.now()
+		created = s.moment()
 	}
 	res, err := s.w.ExecContext(ctx, makeFirstAccountSQL,
 		a.Username, a.DisplayName, a.PasswordHash, provider, a.IsAdmin, a.IsDisabled, stamp(created))

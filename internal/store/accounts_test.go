@@ -316,3 +316,43 @@ func TestTheAccountKeepsItsMoment(t *testing.T) {
 		t.Errorf("the moment is %v, want %v", a.CreatedAt, want)
 	}
 }
+
+// The moment an account is made carries no zone of the machine: the returned
+// moment is the stored one, in UTC, like every other write of the store.
+func TestAccountMomentsAreUTC(t *testing.T) {
+	zone := time.FixedZone("UTC+5", 5*60*60)
+	makers := map[string]func(*Store, Account) (Account, error){
+		"MakeAccount": func(s *Store, a Account) (Account, error) {
+			return s.MakeAccount(context.Background(), a)
+		},
+		"MakeFirstAccount": func(s *Store, a Account) (Account, error) {
+			return s.MakeFirstAccount(context.Background(), a)
+		},
+	}
+	for name, build := range makers {
+		t.Run(name, func(t *testing.T) {
+			s, err := Open(t.TempDir(), func() time.Time {
+				return time.Date(2026, 11, 15, 14, 0, 0, 0, zone)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { s.Close() })
+
+			made, err := build(s, Account{Username: "alice", DisplayName: "Alice"})
+			if err != nil {
+				t.Fatalf("make the account: %v", err)
+			}
+			if made.CreatedAt.Location() != time.UTC {
+				t.Errorf("the account carries the zone %v, want UTC", made.CreatedAt.Location())
+			}
+			got, _, err := s.Account(context.Background(), "alice")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !got.CreatedAt.Equal(made.CreatedAt) {
+				t.Errorf("the stored moment is %v, the returned one %v", got.CreatedAt, made.CreatedAt)
+			}
+		})
+	}
+}
