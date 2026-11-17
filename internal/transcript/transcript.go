@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package transcript reads the answer of the engine and formats its times
-// (spec §4.6 and §9).
+// Package transcript reads the engine's answer and formats its times.
 //
 // The answer itself is stored as it is, compressed, and the browser draws the
 // transcript from that file. What is here is the part the server needs: the
@@ -42,7 +41,7 @@ type Segment struct {
 	Text  string  `json:"text"`
 }
 
-// Parse reads the answer of the engine. Bytes that are not JSON, or JSON of a
+// Parse reads the engine's answer. Bytes that are not JSON, or JSON of a
 // shape that does not fit an answer, are refused with an error.
 func Parse(b []byte) (Answer, error) {
 	var a Answer
@@ -90,9 +89,8 @@ func Time(seconds float64) string {
 	return fmt.Sprintf("%d:%02d:%02d.%02d", cs/360000, cs/6000%60, cs/100%60, cs%100)
 }
 
-// Path is where the answer of the engine of a recording is stored
-// (spec §5.4): the transcripts of the person, the number of the recording
-// and the .json.gz of the answer.
+// Path is where the engine's answer for a recording is stored: below
+// transcripts, the owner, then the recording's number with .json.gz.
 //
 // The queue writes the file and the web reads it and deletes it, so the
 // layout of the state directory is written in one place.
@@ -100,7 +98,7 @@ func Path(stateDir, owner string, id int64) string {
 	return filepath.Join(stateDir, "transcripts", owner, fmt.Sprintf("%d.json.gz", id))
 }
 
-// WriteGz writes the answer of the engine compressed to path.
+// WriteGz writes the engine's answer compressed to path.
 //
 // The file is written in one piece, so a reader never sees half an answer.
 // It is 0600, because the transcript belongs to the person who recorded it.
@@ -123,7 +121,7 @@ func WriteGz(path string, b []byte) error {
 	return statedir.WriteFileAtomic(path, buf.Bytes(), 0o600)
 }
 
-// ReadGz reads the answer of the engine from its compressed file, byte for
+// ReadGz reads the engine's answer from its compressed file, byte for
 // byte as it was written. The JSON export serves these bytes, so the file
 // and the export are the same thing.
 func ReadGz(path string) ([]byte, error) {

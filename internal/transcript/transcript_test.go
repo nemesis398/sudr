@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// fixture is the answer of the engine that the Go and the browser tests
+// fixture is the engine's answer that the Go and the browser tests
 // share: the shape of verbose_json in server.cpp v1.9.5.
 const fixture = "../../testdata/answer.json"
 
@@ -219,8 +219,8 @@ func gunzip(t *testing.T, path string) []byte {
 	return b
 }
 
-// The answer of the engine of a recording lies where the queue writes it and
-// where the web reads it and deletes it (spec §5.4).
+// The engine's answer for a recording lies where the queue writes it and
+// where the web reads it and deletes it.
 func TestPath(t *testing.T) {
 	want := filepath.Join("/var/lib/sudr", "transcripts", "alice", "12.json.gz")
 	if got := Path("/var/lib/sudr", "alice", 12); got != want {
