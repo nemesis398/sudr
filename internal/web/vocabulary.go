@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	vocabCountText    = "vocabulary · %d words"
+	vocabCountText    = "%d words"
 	vocabFailedText   = "The vocabulary could not be read."
 	vocabNotSavedText = "The vocabulary could not be saved."
 	vocabTooLargeText = "The vocabulary is %d bytes. The limit is %d."
@@ -26,7 +26,7 @@ const (
 // vocabularyView is what the vocabulary page shows: the file of the reader
 // and the number of its words.
 type vocabularyView struct {
-	// Count is the heading of the page.
+	// Count is how many words the file holds.
 	Count string
 	// Text is the file, as it is on the disk.
 	Text string

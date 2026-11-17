@@ -21,7 +21,7 @@
 <div id="script" class="script"></div>
 {{end}}
 {{else}}
-<div class="tr-meta"><span class="tr-state">{{.State}}</span>{{if .Error}} · {{.Error}}{{end}}</div>
+<div class="tr-meta">{{.State}}{{if .Error}} · {{.Error}}{{end}}</div>
 <p class="tr-back"><a href="/">Overview</a></p>
 {{end}}
 <div class="tr-acts">
@@ -30,8 +30,9 @@
 <a class="btn" href="/transcript/{{.ID}}/export/md">Markdown</a>
 <a class="btn" href="/transcript/{{.ID}}/export/pdf">PDF</a>
 {{/* The copy button waits for the engine's answer: the browser shows
-     it when there is something to copy. */}}
-<button type="button" class="btn" id="tr-copy" hidden>copy</button>
+     it when there is something to copy. A recording without speech has
+     nothing to copy, so it has no button. */}}
+{{if .DataSrc}}<button type="button" class="btn" id="tr-copy" hidden>copy</button>{{end}}
 {{end}}
 {{if .CanShare}}{{template "share" .}}{{end}}
 {{if .CanDelete}}

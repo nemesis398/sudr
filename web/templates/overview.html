@@ -6,7 +6,7 @@
 <div class="drop" id="drop">
 <div class="hint"><b>drop a file to transcribe</b> <span>or press u to choose one</span></div>
 <div class="lang"><label for="language">language</label>
-<select id="language">{{range .Languages}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<select class="f" id="language">{{range .Languages}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 <div class="acts">
 <button type="button" class="btn" id="now">transcribe now</button>
 <button type="button" class="btn" id="add">add to the queue</button>

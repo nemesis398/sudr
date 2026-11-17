@@ -47,7 +47,8 @@ func TestVocabularyPage(t *testing.T) {
 		t.Fatalf("the page answered %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	if want := fmt.Sprintf(vocabCountText, 5); !strings.Contains(body, want) {
+	// The heading is the name in bold and the count after it.
+	if want := `<b>vocabulary</b><span>· 5 words</span>`; !strings.Contains(body, want) {
 		t.Errorf("the page does not head with %q", want)
 	}
 	// The file is in a textarea and not somewhere else.
@@ -192,8 +193,9 @@ func TestVocabularyPageHidesTheError(t *testing.T) {
 	}
 
 	body := w.get(t, "/vocabulary").Body.String()
-	if !strings.Contains(body, vocabFailedText) {
-		t.Errorf("the page does not say %q", vocabFailedText)
+	// The sentence is an error, so it is red.
+	if !strings.Contains(body, `<p class="msg bad">`+vocabFailedText) {
+		t.Errorf("the page does not say %q in red", vocabFailedText)
 	}
 	if strings.Contains(body, w.state) {
 		t.Errorf("the page shows the path of the state directory: %s", body)

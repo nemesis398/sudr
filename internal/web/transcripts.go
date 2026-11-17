@@ -4,7 +4,6 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"html"
 	"html/template"
 	"log/slog"
@@ -16,13 +15,11 @@ import (
 	"github.com/nemesis398/sudr/internal/transcript"
 )
 
-const transcriptsCountText = "transcripts · %d"
-
 // transcripts is what the transcripts page draws: the transcripts the reader
 // may see, or the hits of a search.
 type transcripts struct {
-	// Count is the heading of the list.
-	Count string
+	// Count is how many transcripts the list holds.
+	Count int
 	// Rows are the transcripts, the newest first.
 	Rows []transcriptRow
 	// Searched says the list is the hits of a search, so that an empty one
@@ -59,9 +56,7 @@ type hitLine struct {
 // the hits and the marks have to be turned into HTML after the line is
 // escaped.
 func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcripts {
-	t := transcripts{
-		Count: fmt.Sprintf(transcriptsCountText, 0),
-	}
+	var t transcripts
 	now := time.Now()
 
 	if strings.TrimSpace(q) == "" {
@@ -86,7 +81,7 @@ func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcript
 			t.Rows = append(t.Rows, transcriptRowOf(h.Listed, viewer, h.Lines, now))
 		}
 	}
-	t.Count = fmt.Sprintf(transcriptsCountText, len(t.Rows))
+	t.Count = len(t.Rows)
 	return t
 }
 

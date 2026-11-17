@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	queueCountText = "queue · %d jobs"
+	queueCountText = "%d jobs"
 	counterText    = "%d queued · %d running"
 	waitingText    = "%s · %d waiting"
 	engineOKText   = "the engine answers · %d of %d workers busy"
@@ -39,7 +39,7 @@ type view struct {
 	// Others is the household: every account and how many recordings it
 	// has waiting.
 	Others []string
-	// QueueCount is the heading of the queue.
+	// QueueCount is how many recordings the queue holds.
 	QueueCount string
 	// Counter says how many recordings wait and how many are at the engine.
 	Counter string
@@ -49,8 +49,10 @@ type view struct {
 	// the first of them.
 	Need     string
 	NeedHref string
-	// Foot says what the engines do.
-	Foot string
+	// Foot says what the engines do, and FootBad that one of them does not
+	// answer, which the footer shows in red.
+	Foot    string
+	FootBad bool
 	// Message is what the queue says above itself, after a write that did
 	// not work.
 	Message string
@@ -96,11 +98,11 @@ type recentRow struct {
 func stateClass(state string) string {
 	switch state {
 	case store.StateFailed:
-		return " bad"
+		return "bad"
 	case store.StateCanceled:
-		return " away"
+		return "away"
 	case store.StatePaused:
-		return " need"
+		return "need"
 	}
 	return ""
 }
@@ -139,12 +141,12 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 	now := time.Now()
 	v := view{
 		Languages: languages,
-		Foot:      s.foot(),
 		// The counts of an empty queue, so that the page says something
 		// even when the store could not be read.
 		QueueCount: fmt.Sprintf(queueCountText, 0),
 		Counter:    fmt.Sprintf(counterText, 0, 0),
 	}
+	v.Foot, v.FootBad = s.foot()
 
 	// The queue of the reader.
 	queue, err := s.deps.Store.Queue(ctx, viewer)
@@ -222,7 +224,8 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 // The transcript page shows neither the queue nor the last transcripts, so
 // it does not read them.
 func (s *Server) barOf(ctx context.Context, viewer string) view {
-	v := view{Foot: s.foot()}
+	var v view
+	v.Foot, v.FootBad = s.foot()
 	v.Need, v.NeedHref = s.needOf(ctx, viewer)
 	return v
 }
@@ -326,23 +329,24 @@ func drawPiece[T any](tpl *template.Template, name string, data T) []byte {
 	return buf.Bytes()
 }
 
-// foot says what the engines do.
-func (s *Server) foot() string {
+// foot says what the engines do, and whether one of them does not answer.
+func (s *Server) foot() (string, bool) {
 	return footText(s.deps.Queue.Status(), time.Now())
 }
 
-// footText is the sentence of the footer: what the engines answer, and
-// which one does not answer and when it is tried again.
-func footText(status []queue.InstanceStatus, now time.Time) string {
+// footText is the sentence of the footer: what the engines answer, or which
+// one does not answer and when it is tried again. The second value is true
+// in that case: an engine that does not answer is an error.
+func footText(status []queue.InstanceStatus, now time.Time) (string, bool) {
 	busy := busyOf(status)
 	for _, in := range status {
 		if in.DownUntil.IsZero() {
 			continue
 		}
 		return fmt.Sprintf(engineDownText, instanceName(in.Base), in.LastError,
-			in.DownUntil.In(now.Location()).Format("15:04"))
+			in.DownUntil.In(now.Location()).Format("15:04")), true
 	}
-	return fmt.Sprintf(engineOKText, busy, len(status))
+	return fmt.Sprintf(engineOKText, busy, len(status)), false
 }
 
 // busyOf counts the engines that hold a recording.

@@ -393,8 +393,12 @@ func TestFoot(t *testing.T) {
 		{Base: "http://127.0.0.1:8081", Busy: true},
 		{Base: "http://127.0.0.1:8082"},
 	}
-	if got := footText(up, time.Now()); got != "the engine answers · 1 of 2 workers busy" {
+	got, bad := footText(up, time.Now())
+	if got != "the engine answers · 1 of 2 workers busy" {
 		t.Errorf("the footer is %q, want %q", got, "the engine answers · 1 of 2 workers busy")
+	}
+	if bad {
+		t.Error("the footer of engines that answer is red")
 	}
 
 	down := []queue.InstanceStatus{
@@ -406,8 +410,25 @@ func TestFoot(t *testing.T) {
 		{Base: "http://127.0.0.1:8082"},
 	}
 	want := "the engine at 8081 does not answer: connection refused · trying again at 14:32"
-	if got := footText(down, time.Now()); got != want {
+	got, bad = footText(down, time.Now())
+	if got != want {
 		t.Errorf("the footer is %q, want %q", got, want)
+	}
+	if !bad {
+		t.Error("the footer of an engine that does not answer is not red")
+	}
+}
+
+// An engine that does not answer is an error, so the footer that says so
+// carries the class that makes it red, and a footer of engines that answer
+// does not.
+func TestTheFootOfAnEngineThatDoesNotAnswerIsRed(t *testing.T) {
+	s := testServer(t)
+	if got := string(s.piece("foot", view{Foot: "down", FootBad: true})); !strings.Contains(got, `<span id="foot" class="bad">down</span>`) {
+		t.Errorf("the footer of an engine that does not answer is %q", got)
+	}
+	if got := string(s.piece("foot", view{Foot: "up"})); !strings.Contains(got, `<span id="foot">up</span>`) {
+		t.Errorf("the footer of engines that answer is %q", got)
 	}
 }
 

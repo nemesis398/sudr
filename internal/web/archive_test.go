@@ -106,8 +106,8 @@ func TestArchiveSave(t *testing.T) {
 	body := w.get(t, "/profile").Body.String()
 	for _, want := range []string{
 		`<option value="webdav" selected>webdav</option>`,
-		`<input id="archive-address" name="address" value="` + dav.URL + `"`,
-		`<input id="archive-user" name="user" value="alice"`,
+		`<input class="f" id="archive-address" name="address" value="` + dav.URL + `"`,
+		`<input class="f" id="archive-user" name="user" value="alice"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page does not hold %q", want)
@@ -286,8 +286,9 @@ func TestArchivePageSaysWhy(t *testing.T) {
 	}
 
 	body := w.get(t, "/profile").Body.String()
-	if !strings.Contains(body, archiveUnreadableText) {
-		t.Errorf("the page does not say %q", archiveUnreadableText)
+	// The sentence is an error, so it is red.
+	if !strings.Contains(body, `<p class="msg bad">`+archiveUnreadableText) {
+		t.Errorf("the page does not say %q in red", archiveUnreadableText)
 	}
 	// The error holds the path of the file, which stays in the log.
 	if strings.Contains(body, "alice.conf") || strings.Contains(body, w.state) {

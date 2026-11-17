@@ -519,7 +519,9 @@ func TestCopyWaitsForTheAnswer(t *testing.T) {
 
 	empty, _ := doneJob(t, w, "alice", "silent.wav", 0)
 	body = w.get(t, "/transcript/"+strconv.FormatInt(empty, 10)).Body.String()
-	if !strings.Contains(body, `id="tr-copy" hidden`) {
+	// A recording without speech has nothing to copy, so it has no button:
+	// the hidden button keeps its place, and here it would keep a gap.
+	if strings.Contains(body, `id="tr-copy"`) {
 		t.Errorf("the copy button is offered without an answer: %s", body)
 	}
 	if strings.Contains(body, `data-src=`) {

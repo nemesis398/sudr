@@ -13,22 +13,21 @@
 <tr>
 <td class="jn">{{.Username}}</td>
 <td>
-<form class="form" method="post" data-post="/admin/account/{{.Username}}/name" data-page="/admin">
-<input name="name" value="{{.DisplayName}}" spellcheck="false">
+<form class="name" method="post" data-post="/admin/account/{{.Username}}/name" data-page="/admin">
+<input class="f" name="name" value="{{.DisplayName}}" spellcheck="false">
 <button type="submit" class="btn sm">save</button>
 </form>
 </td>
 <td>{{.Recordings}}</td>
-<td class="ja">
-<form class="row" method="post" data-post="/admin/account/{{.Username}}/admin" data-page="/admin">
+{{/* The forms touch, so that the 2px gap of the cell is the only space
+     between their buttons. */}}
+<td class="ja"><form method="post" data-post="/admin/account/{{.Username}}/admin" data-page="/admin">
 <input type="hidden" name="admin" value="{{if .Admin}}off{{else}}on{{end}}">
 <button type="submit" class="btn sm">{{if .Admin}}take the admin flag away{{else}}make an admin{{end}}</button>
-</form>
-<form class="row" method="post" data-post="/admin/account/{{.Username}}/disable" data-page="/admin">
+</form><form method="post" data-post="/admin/account/{{.Username}}/disable" data-page="/admin">
 <input type="hidden" name="disabled" value="{{if .Disabled}}on{{else}}off{{end}}">
 <button type="submit" class="btn sm">{{if .Disabled}}let the account in again{{else}}switch the account off{{end}}</button>
-</form>
-</td>
+</form></td>
 </tr>
 {{end}}
 </tbody>
@@ -37,24 +36,24 @@
 
 <section id="admin-new">
 <div class="sec"><b>make a local account</b><span class="rule"></span></div>
-<form class="form" method="post" data-post="/admin/account" data-page="/admin">
+<form class="panel" method="post" data-post="/admin/account" data-page="/admin">
 <div class="frow"><label class="k" for="admin-user">username</label>
-<span><input id="admin-user" name="username" autocapitalize="none" spellcheck="false"></span></div>
+<span><input class="f" id="admin-user" name="username" autocapitalize="none" spellcheck="false"></span></div>
 <div class="frow"><label class="k" for="admin-name">name</label>
-<span><input id="admin-name" name="name"></span></div>
+<span><input class="f" id="admin-name" name="name"></span></div>
 <div class="frow"><label class="k" for="admin-pass">password</label>
-<span><input id="admin-pass" name="password" type="password" autocomplete="new-password"></span></div>
+<span><input class="f" id="admin-pass" name="password" type="password" autocomplete="new-password"></span></div>
 <div class="row"><button type="submit" class="btn">make the account</button></div>
 </form>
 </section>
 
 <section id="admin-password">
 <div class="sec"><b>give an account a password</b><span class="rule"></span></div>
-<form class="form" method="post" data-post="/admin/account/password" data-page="/admin">
+<form class="panel" method="post" data-post="/admin/account/password" data-page="/admin">
 <div class="frow"><label class="k" for="admin-password-user">username</label>
-<span><select id="admin-password-user" name="username">{{range .Accounts}}<option value="{{.Username}}">{{.Username}}</option>{{end}}</select></span></div>
+<span><select class="f" id="admin-password-user" name="username">{{range .Accounts}}<option value="{{.Username}}">{{.Username}}</option>{{end}}</select></span></div>
 <div class="frow"><label class="k" for="admin-password-field">password</label>
-<span><input id="admin-password-field" name="password" type="password" autocomplete="new-password"></span></div>
+<span><input class="f" id="admin-password-field" name="password" type="password" autocomplete="new-password"></span></div>
 <div class="row"><button type="submit" class="btn">set the password</button></div>
 </form>
 </section>
@@ -65,8 +64,8 @@
 <p class="note">{{.Memory}}</p>
 <p class="note">{{.Workers}}</p>
 <p class="note">{{.Jobs}}</p>
-<form class="form" method="post" data-post="/admin/engines" data-page="/admin">
-<div class="row"><button type="submit" class="btn">check the engines</button></div>
+<form class="head-acts" method="post" data-post="/admin/engines" data-page="/admin">
+<button type="submit" class="btn">check the engines</button>
 </form>
 {{if .Engines}}
 <table class="q">
@@ -93,13 +92,11 @@
 <td>{{.Owner}}</td>
 <td>{{.State}}</td>
 <td>{{.Reason}}</td>
-<td class="ja">
-<form class="row" method="post" data-post="/admin/housekeeping" data-page="/admin">
+<td class="ja"><form method="post" data-post="/admin/housekeeping" data-page="/admin">
 <input type="hidden" name="job" value="{{.ID}}">
 <input type="hidden" name="action" value="{{.Action}}">
 <button type="submit" class="btn sm">{{if eq .Action "requeue"}}back into the queue{{else}}try the archive again{{end}}</button>
-</form>
-</td>
+</form></td>
 </tr>
 {{end}}
 </tbody>

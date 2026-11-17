@@ -2,18 +2,18 @@
      Each is one element with an id, so that the page script swaps it
      whole. */}}
 {{define "queue"}}<div id="queue">
-<div class="sec"><b>{{.QueueCount}}</b><span class="counter">{{.Counter}}</span><span class="rule"></span></div>
-{{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
+<div class="sec"><b>queue</b><span>· {{.QueueCount}} · {{.Counter}}</span><span class="rule"></span></div>
+{{if .Message}}<p class="msg bad">{{.Message}}</p>{{end}}
 {{if .Queue}}<table class="q">
 <colgroup><col class="c-grip"><col><col class="c-st"><col class="c-ln"><col class="c-t"><col class="c-a"></colgroup>
 <thead><tr><th></th><th>name</th><th>state</th><th>length</th><th>uploaded</th><th></th></tr></thead>
 <tbody>
-{{range .Queue}}<tr class="row" data-job="{{.ID}}">
+{{range .Queue}}<tr data-job="{{.ID}}">
 <td class="grip" draggable="true">⠿</td>
 <td class="jn">{{.Name}}</td>
-<td class="st{{.StateClass}}">{{.State}}</td>
-<td class="ln">{{.Length}}</td>
-<td class="jt">{{.When}}</td>
+<td{{if .StateClass}} class="{{.StateClass}}"{{end}}>{{.State}}</td>
+<td>{{.Length}}</td>
+<td>{{.When}}</td>
 <td class="ja">{{if not .Running}}<button type="button" class="btn sm" data-act="up" data-job="{{.ID}}" title="up">↑</button><button type="button" class="btn sm" data-act="down" data-job="{{.ID}}" title="down">↓</button>{{end}}{{if .Paused}}<button type="button" class="btn sm" data-act="resume" data-job="{{.ID}}">resume</button>{{else if not .Running}}<button type="button" class="btn sm" data-act="pause" data-job="{{.ID}}">pause</button>{{end}}<button type="button" class="btn sm" data-act="cancel" data-job="{{.ID}}" data-confirm-title="Cancel the transcription?" data-confirm="The engine stops and the recording is deleted.">cancel</button></td>
 </tr>
 {{end}}</tbody>
@@ -31,13 +31,13 @@
 <colgroup><col><col class="c-st"><col class="c-ln"><col class="c-lg"><col class="c-wd"><col class="c-t"><col class="c-a"></colgroup>
 <thead><tr><th>name</th><th>state</th><th>length</th><th>language</th><th class="r">words</th><th>when</th><th></th></tr></thead>
 <tbody>
-{{range .Recent}}<tr class="row" data-transcript="{{.ID}}"{{if .Owner}} data-owner="{{.Owner}}"{{end}}>
+{{range .Recent}}<tr data-transcript="{{.ID}}"{{if .Owner}} data-owner="{{.Owner}}"{{end}}>
 <td class="jn">{{.Name}}{{if .Owner}} <span class="owner">{{.Owner}}</span>{{end}}</td>
-<td class="st{{.StateClass}}">{{.State}}</td>
-<td class="ln">{{.Length}}</td>
-<td class="lg">{{.Language}}</td>
-<td class="wd r">{{.Words}}</td>
-<td class="jt">{{.When}}</td>
+<td{{if .StateClass}} class="{{.StateClass}}"{{end}}>{{.State}}</td>
+<td>{{.Length}}</td>
+<td>{{.Language}}</td>
+<td class="r">{{.Words}}</td>
+<td>{{.When}}</td>
 <td class="ja"><a class="btn sm" href="/transcript/{{.ID}}">open</a></td>
 </tr>
 {{end}}</tbody>
@@ -48,5 +48,5 @@
 {{/* The counter in the bar: the recordings that want the reader. */}}
 {{define "need"}}<div id="need" class="need">{{if .Need}}<a href="{{.NeedHref}}">{{.Need}}</a>{{end}}</div>{{end}}
 
-{{/* The footer: what the engines do. */}}
-{{define "foot"}}<span id="foot">{{.Foot}}</span>{{end}}
+{{/* The footer: what the engines do, in red when one does not answer. */}}
+{{define "foot"}}<span id="foot"{{if .FootBad}} class="bad"{{end}}>{{.Foot}}</span>{{end}}

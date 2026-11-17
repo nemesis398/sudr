@@ -222,7 +222,8 @@ func TestOverview(t *testing.T) {
 		"meeting.m4a", "lecture.mp4", "interview.wav",
 		"queued", "running", "42 min",
 		"greetings.wav", "done",
-		"queue · 3 jobs", "2 queued · 1 running",
+		// the heading: the name in bold and the counts after it
+		`<b>queue</b><span>· 3 jobs · 2 queued · 1 running</span>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the overview does not hold %q", want)
@@ -427,17 +428,17 @@ func TestTheStateOfARecordingHasItsColour(t *testing.T) {
 		t.Fatalf("the overview answered %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{`class="st bad"`, "failed", `class="st away"`, "canceled"} {
+	for _, want := range []string{`class="bad"`, "failed", `class="away"`, "canceled"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the overview does not show %q", want)
 		}
 	}
 
 	// The word is there with the colour, never the colour alone.
-	if !strings.Contains(body, `class="st bad">failed`) {
+	if !strings.Contains(body, `class="bad">failed`) {
 		t.Error("the failed recording does not carry its word with its colour")
 	}
-	if !strings.Contains(body, `class="st away">canceled`) {
+	if !strings.Contains(body, `class="away">canceled`) {
 		t.Error("the stopped recording does not carry its word with its colour")
 	}
 }

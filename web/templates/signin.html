@@ -9,17 +9,17 @@
 <body class="gate">
 <main class="gate">
 <h1>{{if .First}}make the first account{{else}}sign in{{end}}</h1>
-{{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
-<form class="form" method="post" action="{{if .First}}/signin/first{{else}}/signin{{end}}">
+{{if .Message}}<p class="msg bad">{{.Message}}</p>{{end}}
+<form class="panel" method="post" action="{{if .First}}/signin/first{{else}}/signin{{end}}">
 <input type="hidden" name="next" value="{{.Next}}">
 <div class="frow"><label class="k" for="su-user">username</label>
-<span><input id="su-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></span></div>
+<span><input class="f" id="su-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></span></div>
 <div class="frow"><label class="k" for="su-pass">password</label>
-<span><input id="su-pass" name="password" type="password" autocomplete="current-password"></span></div>
+<span><input class="f" id="su-pass" name="password" type="password" autocomplete="current-password"></span></div>
 <div class="row"><button type="submit" class="btn">{{if .First}}make the account{{else}}sign in{{end}}</button></div>
 </form>
 {{if .Provider}}
-<div class="form"><a class="btn" href="{{.ProviderHref}}">sign in with the house's account</a></div>
+<div class="panel"><div class="row"><a class="btn" href="{{.ProviderHref}}">sign in with the house's account</a></div></div>
 {{end}}
 </main>
 </body>

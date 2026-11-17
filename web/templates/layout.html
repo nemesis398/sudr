@@ -8,23 +8,21 @@
 <link rel="stylesheet" href="/static/sudr.css">
 </head>
 <body data-page="{{.Page}}">
-<div class="app">
-  <nav class="bar">
-    <div class="brand">súðr</div>
-    <a class="tab{{if eq .Page "overview"}} on{{end}}" href="/">Overview</a><a class="tab{{if eq .Page "transcripts"}} on{{end}}" href="/transcripts">Transcripts</a><a class="tab{{if eq .Page "vocabulary"}} on{{end}}" href="/vocabulary">Vocabulary</a>
-    <a class="space" href="/profile">{{.DisplayName}}</a>
-    <form class="search" method="get" action="/transcripts">
-      <input type="search" id="search" name="q" value="{{.Query}}" placeholder="search transcripts">
-    </form>
-    <div class="spacer"></div>
-    {{template "need" .View}}
-    <time id="clock" class="clock"></time>
-  </nav>
+<nav class="bar">
+  <div class="brand">súðr</div>
+  <a class="tab{{if eq .Page "overview"}} on{{end}}" href="/">Overview</a><a class="tab{{if eq .Page "transcripts"}} on{{end}}" href="/transcripts">Transcripts</a><a class="tab{{if eq .Page "vocabulary"}} on{{end}}" href="/vocabulary">Vocabulary</a>
+  <a class="space" href="/profile">{{.DisplayName}}</a>
+  <form class="search" method="get" action="/transcripts">
+    <input class="f" type="search" id="search" name="q" value="{{.Query}}" placeholder="search transcripts">
+  </form>
+  <div class="spacer"></div>
+  {{template "need" .View}}
+  <time id="clock" class="clock"></time>
+</nav>
 
-  <main id="main">{{if eq .Page "overview"}}{{template "overview" .View}}{{else if eq .Page "transcript"}}{{template "transcript" .Transcript}}{{else if eq .Page "transcripts"}}{{template "transcripts" .Transcripts}}{{else if eq .Page "vocabulary"}}{{template "vocabulary" .Vocabulary}}{{else if eq .Page "profile"}}{{template "profile" .Profile}}{{else if eq .Page "admin"}}{{template "admin" .Admin}}{{end}}</main>
+<main id="main">{{if eq .Page "overview"}}{{template "overview" .View}}{{else if eq .Page "transcript"}}{{template "transcript" .Transcript}}{{else if eq .Page "transcripts"}}{{template "transcripts" .Transcripts}}{{else if eq .Page "vocabulary"}}{{template "vocabulary" .Vocabulary}}{{else if eq .Page "profile"}}{{template "profile" .Profile}}{{else if eq .Page "admin"}}{{template "admin" .Admin}}{{end}}</main>
 
-  <footer>{{template "foot" .View}}</footer>
-</div>
+<footer>{{template "foot" .View}}</footer>
 <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title" hidden>
   <h4 id="dlg-title"></h4>
   <p id="dlg-text"></p>

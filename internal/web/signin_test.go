@@ -209,8 +209,9 @@ func TestTheWrongPasswordSaysTheSame(t *testing.T) {
 	if wrong.Body.String() != unknown.Body.String() {
 		t.Errorf("the answers differ:\n%s\n%s", wrong.Body.String(), unknown.Body.String())
 	}
-	if !strings.Contains(wrong.Body.String(), signInWrongText) {
-		t.Errorf("the answer lacks %q", signInWrongText)
+	// The refusal is red.
+	if !strings.Contains(wrong.Body.String(), `<p class="msg bad">`+signInWrongText) {
+		t.Errorf("the answer lacks %q in red", signInWrongText)
 	}
 	if cookieOf(wrong, "sudr") != nil {
 		t.Error("the wrong password leaves a session behind")

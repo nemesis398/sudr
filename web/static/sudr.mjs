@@ -46,18 +46,27 @@ const query = () => document.getElementById('search')?.value ?? '';
 const language = () => document.getElementById('language')?.value ?? 'auto';
 
 // The footer shows what the browser has to say and what the stream says. The
-// browser's own words come first.
+// browser's own words come first. Each says whether it is an error or a
+// refusal, which the footer shows in red. The server's words start as the
+// page drew them.
+const firstFoot = document.getElementById('foot');
 let ownText = '';
-let serverText = '';
+let ownBad = false;
+let serverText = firstFoot?.textContent.trim() ?? '';
+let serverBad = firstFoot?.classList.contains('bad') ?? false;
 
 const paintFoot = () => {
   const foot = document.getElementById('foot');
-  if (foot) foot.textContent = ownText || serverText;
+  if (!foot) return;
+  foot.textContent = ownText || serverText;
+  foot.classList.toggle('bad', ownText ? ownBad : serverBad);
 };
 
-// own writes the sentence the browser says itself into the foot.
-const own = (text) => {
+// own writes the sentence the browser says itself into the foot. bad marks
+// an error or a refusal.
+const own = (text, bad = false) => {
   ownText = text;
+  ownBad = bad;
   paintFoot();
 };
 
@@ -79,6 +88,7 @@ const swap = (html) => {
   old.replaceWith(el);
   if (el.id === 'foot') {
     serverText = el.textContent.trim();
+    serverBad = el.classList.contains('bad');
     ownText = '';
   }
   paintFoot();
@@ -108,10 +118,10 @@ const post = async (path, payload) => {
       swap(text);
       return false;
     }
-    own(text);
+    own(text, true);
     return false;
   } catch {
-    own(lostText);
+    own(lostText, true);
     return false;
   }
 };
@@ -134,10 +144,10 @@ const upload = (file, mode) => {
       own('');
       return;
     }
-    own(xhr.responseText);
+    own(xhr.responseText, true);
   };
   xhr.onerror = () => {
-    own(lostText);
+    own(lostText, true);
   };
   xhr.send(form);
 };
@@ -282,7 +292,7 @@ if (tr?.dataset.src) {
       }
     })
     .catch(() => {
-      own(lostText);
+      own(lostText, true);
     });
 }
 
@@ -291,7 +301,7 @@ if (tr?.dataset.src) {
 document.getElementById('tr-copy')?.addEventListener('click', () => {
   if (!answer) return;
   navigator.clipboard.writeText(plainText(answer)).catch(() => {
-    own(copyFailedText);
+    own(copyFailedText, true);
   });
 });
 
@@ -373,7 +383,7 @@ const openStream = () => {
   // The browser reconnects by itself after an error, so only a stream that
   // is closed is lost.
   stream.onerror = (e) => {
-    if (streamLost(e.target.readyState)) own(lostText);
+    if (streamLost(e.target.readyState)) own(lostText, true);
   };
 };
 
@@ -416,7 +426,7 @@ const send = async (form) => {
       body: params,
     });
     const text = await res.text();
-    own(text.trim());
+    own(text.trim(), !res.ok);
     if (!res.ok) return;
     // The browser goes to another page: the sign-out ends the session,
     // and the danger zone takes the numbers of the person with it.
@@ -426,7 +436,7 @@ const send = async (form) => {
     }
     await draw(form.dataset.page, form.closest('section')?.id);
   } catch {
-    own(lostText);
+    own(lostText, true);
   }
 };
 
@@ -437,7 +447,7 @@ const draw = async (page, id) => {
   const res = await fetch(page);
   const refusal = drawRefusal(res);
   if (refusal) {
-    own(refusal);
+    own(refusal, true);
     return;
   }
   const html = await res.text();

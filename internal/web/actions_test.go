@@ -240,8 +240,9 @@ func TestReorderStale(t *testing.T) {
 		t.Fatalf("the reorder answered %d, want 409: %s", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, queueChangedText) {
-		t.Errorf("the answer does not say that the queue changed: %s", body)
+	// The reorder was refused, so the sentence is red.
+	if !strings.Contains(body, `<p class="msg bad">`+queueChangedText) {
+		t.Errorf("the answer does not say in red that the queue changed: %s", body)
 	}
 	if !strings.Contains(body, "two.wav") {
 		t.Errorf("the answer does not carry the current queue: %s", body)

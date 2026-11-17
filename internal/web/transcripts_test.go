@@ -55,7 +55,7 @@ func TestTranscriptsList(t *testing.T) {
 		t.Fatalf("the transcripts page answered %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "transcripts · 4") {
+	if !strings.Contains(body, `<b>transcripts</b><span>· 4</span>`) {
 		t.Errorf("the page does not head with the count of the transcripts")
 	}
 	for _, want := range []string{"first.wav", "second.wav", "third.wav"} {
