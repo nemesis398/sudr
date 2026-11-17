@@ -202,9 +202,6 @@ func (q *Queue) SweepUploads(ctx context.Context) {
 		slog.Error("the uploads could not be swept", "error", err)
 		return
 	}
-	for path := range known {
-		known[filepath.Clean(path)] = true
-	}
 
 	root := filepath.Join(q.stateDir, "uploads")
 	people, err := os.ReadDir(root)

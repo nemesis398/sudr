@@ -109,6 +109,11 @@ func main() {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
+	// The event streams run as long as a tab stays open, and the shutdown
+	// waits for every request that runs. The hub ends them when the shutdown
+	// starts. The uploads are not touched: they get the time of the shutdown.
+	srv.RegisterOnShutdown(hub.Close)
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 

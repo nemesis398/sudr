@@ -268,6 +268,77 @@ func TestEndSessionsClosesTheStreamsOfThePerson(t *testing.T) {
 	}
 }
 
+// Closing the hub ends every open stream, and a stream that opens after the
+// close ends at once: the stop of the service must not wait for a tab.
+func TestCloseEndsTheStreams(t *testing.T) {
+	h := NewHub()
+	h.SetRender(func(viewer, page, q string) map[string]string {
+		return map[string]string{"foot": viewer}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	open := h.Subscribe(ctx, "alice", "overview", "")
+	select {
+	case <-open:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stream sent nothing")
+	}
+
+	h.Close()
+	select {
+	case _, ok := <-open:
+		if ok {
+			t.Error("the open stream sent a piece instead of closing")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the open stream is still open after the close")
+	}
+
+	late := h.Subscribe(ctx, "bob", "overview", "")
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case _, ok := <-late:
+			if ok {
+				// The first draw may still be on its way.
+				continue
+			}
+		case <-deadline:
+			t.Fatal("a stream opened after the close is still open")
+		}
+		break
+	}
+
+	// A second close is harmless.
+	h.Close()
+}
+
+// A stop waits for the requests that run, and an open event stream runs as
+// long as the tab stays open. The hub ends the streams when the shutdown
+// starts, so the shutdown returns at once.
+func TestShutdownDoesNotWaitForAnOpenStream(t *testing.T) {
+	w := newWorld(t, "alice")
+	srv := httptest.NewServer(w.handler(t))
+	t.Cleanup(srv.Close)
+	srv.Config.RegisterOnShutdown(w.hub.Close)
+	s := openStream(t, srv.Listener.Addr().String(), "/events?page=overview&space=own")
+	for range 4 {
+		if _, ok := s.next(t, 2*time.Second); !ok {
+			t.Fatal("the stream did not answer")
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	start := time.Now()
+	if err := srv.Config.Shutdown(ctx); err != nil {
+		t.Fatalf("the shutdown did not finish: %v", err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("the shutdown took %v with a stream open", took)
+	}
+}
+
 // A CR inside the payload does not cut the frame short: the line breaks are
 // folded into LF before the frame is written.
 func TestWriteEventFoldsTheLineBreaks(t *testing.T) {

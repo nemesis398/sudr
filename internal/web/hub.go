@@ -19,6 +19,7 @@ import (
 type Hub struct {
 	mu     sync.Mutex
 	subs   map[*subscriber]struct{}
+	closed bool
 	render func(viewer, page, q string) map[string]string
 }
 
@@ -86,6 +87,20 @@ func (h *Hub) EndSessions(person string) {
 	}
 }
 
+// Close ends every open stream, and a stream that opens afterwards ends at
+// once. The server calls it when the shutdown starts: a stream runs as long as
+// the tab stays open, and the shutdown waits for every request that runs, so
+// without it one open tab would hold the stop for the whole time it may take.
+func (h *Hub) Close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.closed = true
+	for sub := range h.subs {
+		close(sub.end)
+		delete(h.subs, sub)
+	}
+}
+
 // Subscribe gives the pieces of a page as they change. The channel is
 // closed when ctx ends or when the sessions of the viewer end.
 func (h *Hub) Subscribe(ctx context.Context, viewer, page, q string) <-chan map[string]string {
@@ -98,7 +113,11 @@ func (h *Hub) Subscribe(ctx context.Context, viewer, page, q string) <-chan map[
 		end:    make(chan struct{}),
 	}
 	h.mu.Lock()
-	h.subs[sub] = struct{}{}
+	if h.closed {
+		close(sub.end)
+	} else {
+		h.subs[sub] = struct{}{}
+	}
 	render := h.render
 	h.mu.Unlock()
 

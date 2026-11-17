@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 )
 
@@ -582,8 +583,8 @@ func (s *Store) finish(ctx context.Context, id int64, state, msg string) error {
 	return nil
 }
 
-// UploadPaths gives the files that the recordings point to, as they are in
-// the database. A file in the upload directory that is not in the set belongs
+// UploadPaths gives the files that the recordings point to, cleaned the way
+// filepath.Clean does. A file in the upload directory that is not in the set belongs
 // to no recording.
 func (s *Store) UploadPaths(ctx context.Context) (map[string]bool, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT upload_path FROM job`)
@@ -597,7 +598,7 @@ func (s *Store) UploadPaths(ctx context.Context) (map[string]bool, error) {
 		if err := rows.Scan(&p); err != nil {
 			return nil, fmt.Errorf("store: list the upload files: %w", err)
 		}
-		paths[p] = true
+		paths[filepath.Clean(p)] = true
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: list the upload files: %w", err)
