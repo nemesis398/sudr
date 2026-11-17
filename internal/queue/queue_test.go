@@ -487,7 +487,7 @@ func TestRefusedNeverFails(t *testing.T) {
 	// backoffs.
 	calls := &atomic.Int64{}
 	h.engine = func(base string) Engine {
-		return &counting{inner: whisper.New(base, nil), calls: calls}
+		return &counting{inner: whisper.New(base), calls: calls}
 	}
 
 	q := h.queue("http://" + address)

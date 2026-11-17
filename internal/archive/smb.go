@@ -87,7 +87,7 @@ func (s *smb) Check(ctx context.Context) error {
 //
 // The length of the body is not needed here: the file is written as it
 // comes, and SMB carries no length of its own.
-func (s *smb) Put(ctx context.Context, name string, r io.Reader, size int64) (string, error) {
+func (s *smb) Put(ctx context.Context, name string, r io.ReadSeeker, size int64) (string, error) {
 	var where string
 	err := s.withShare(ctx, writeBudget(size), func(ctx context.Context, share *smb2.Share) error {
 		var err error

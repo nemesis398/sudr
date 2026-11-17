@@ -38,24 +38,12 @@ type world struct {
 }
 
 // newWorld builds the world for a test.
+//
+// The file system has room for everything: the tests must not depend on
+// how much space the machine has.
 func newWorld(t *testing.T, person string) *world {
 	t.Helper()
-	return newWorldWith(t, person, testLimits())
-}
-
-// testLimits are the limits of the spec, with a file system that has room
-// for everything: the tests must not depend on how much space the machine
-// has.
-func testLimits() Limits {
-	l := DefaultLimits()
-	l.Free = func(string) (int64, error) { return 100 << 30, nil }
-	return l
-}
-
-// newWorldWith builds the world with limits of its own, for the tests that
-// need other limits than the ones of the spec.
-func newWorldWith(t *testing.T, person string, limits Limits) *world {
-	t.Helper()
+	setLimit(t, &freeSpace, func(string) (int64, error) { return 100 << 30, nil })
 	dir := t.TempDir()
 	st, err := store.Open(filepath.Join(dir, "db"), nil)
 	if err != nil {
@@ -90,12 +78,10 @@ func newWorldWith(t *testing.T, person string, limits Limits) *world {
 		StateDir:  dir,
 		Instances: instances,
 	}, Deps{
-		Store:    st,
-		Queue:    q,
-		Hub:      hub,
-		Token:    testToken,
-		StateDir: dir,
-		Limits:   limits,
+		Store: st,
+		Queue: q,
+		Hub:   hub,
+		Token: testToken,
 	})
 
 	// The person comes from the context: the gate of the service asks for
@@ -110,6 +96,15 @@ func newWorldWith(t *testing.T, person string, limits Limits) *world {
 		state:  dir,
 		person: person,
 	}
+}
+
+// setLimit sets a limit of the upload for one test, and puts the old value
+// back when the test ends.
+func setLimit[T any](t *testing.T, limit *T, value T) {
+	t.Helper()
+	old := *limit
+	*limit = value
+	t.Cleanup(func() { *limit = old })
 }
 
 // handler is the service behind the request guard, with the person in the

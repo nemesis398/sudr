@@ -22,7 +22,9 @@ import (
 	webassets "github.com/nemesis398/sudr/web"
 )
 
-// Deps holds what the server needs from the rest of the program.
+// Deps holds what the server needs from the rest of the program. Store and
+// Queue are always there; OIDC is optional, and nil means an installation
+// without an identity provider.
 type Deps struct {
 	// Store holds the recordings and their transcripts.
 	Store *store.Store
@@ -35,18 +37,14 @@ type Deps struct {
 	Hub *Hub
 	// Sessions sign the session cookie and check it.
 	Sessions auth.Sessions
-	// OIDC is the sign-in through the identity provider. Without one the
-	// accounts of the house have their own passwords (spec §3.2).
+	// OIDC is the sign-in through the identity provider. It may be nil, and
+	// then the accounts of the house have their own passwords (spec §3.2).
 	OIDC *auth.OIDC
 	// Lockout counts the wrong tries of the sign-in. Without one the
 	// server makes one.
 	Lockout *auth.Lockout
 	// Token is the secret every write has to carry (spec §8).
 	Token string
-	// StateDir is where the uploads and the transcripts live.
-	StateDir string
-	// Limits are the limits of an upload (spec §5.3).
-	Limits Limits
 }
 
 // Server holds the templates, the token and the sign-in.
@@ -73,9 +71,6 @@ type Server struct {
 // by the program itself, so this is the case of a test that wants a server
 // and nothing else.
 func New(cfg config.Config, deps Deps) *Server {
-	if deps.Limits.Free == nil {
-		deps.Limits.Free = DefaultLimits().Free
-	}
 	if deps.Lockout == nil {
 		deps.Lockout = auth.NewLockout()
 	}
@@ -187,7 +182,7 @@ func (s *Server) session(next http.Handler) http.Handler {
 // sign-out on another device ends the session at once and not when the
 // cookie runs out. An account that cannot be read lets nobody in.
 func (s *Server) current(ctx context.Context, person string, epoch int64) bool {
-	account, ok, err := s.account(ctx, person)
+	account, ok, err := s.deps.Store.Account(ctx, person)
 	if err != nil {
 		slog.Error("the account of the session could not be read", "error", err)
 		return false
@@ -307,9 +302,6 @@ func (s *Server) barData(key string, r *http.Request, person string) pageData {
 // The bar shows the name of the person: the household is one view now, and
 // the switch of the space is gone (spec §5).
 func (s *Server) displayName(ctx context.Context, person string) string {
-	if s.deps.Store == nil {
-		return person
-	}
 	account, ok, err := s.deps.Store.Account(ctx, person)
 	if err != nil {
 		slog.Error("the account could not be read", "error", err)

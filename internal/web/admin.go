@@ -127,9 +127,6 @@ func (s *Server) adminOf(ctx context.Context) adminView {
 		Requeue:        say.AdminRequeue,
 		Retry:          say.AdminRetry,
 	}
-	if s.deps.Store == nil {
-		return v
-	}
 
 	accounts, err := s.deps.Store.ListAccounts(ctx)
 	if err != nil {
@@ -152,7 +149,7 @@ func (s *Server) adminOf(ctx context.Context) adminView {
 	}
 
 	v.Engines = s.enginesOf()
-	v.Disk = diskOf(s.deps.StateDir)
+	v.Disk = diskOf(s.cfg.StateDir)
 	v.Memory = memoryOf()
 	v.Workers = workersOf(s.deps.Queue)
 	v.Jobs = jobsOf(ctx, s.deps.Store)
@@ -168,9 +165,6 @@ func (s *Server) adminOf(ctx context.Context) adminView {
 // (spec §6).
 func (s *Server) houseOf(ctx context.Context) []adminJob {
 	out := []adminJob{}
-	if s.deps.Store == nil {
-		return out
-	}
 
 	// The recordings that wait for their archive.
 	pending, err := s.deps.Store.PendingArchive(ctx)
@@ -195,10 +189,7 @@ func (s *Server) houseOf(ctx context.Context) []adminJob {
 		slog.Error("the running recordings could not be read", "error", err)
 		return out
 	}
-	atEngine := map[int64]bool{}
-	if s.deps.Queue != nil {
-		atEngine = s.deps.Queue.AtEngine()
-	}
+	atEngine := s.deps.Queue.AtEngine()
 	for _, j := range running {
 		if atEngine[j.ID] {
 			continue
@@ -232,9 +223,6 @@ func (s *Server) admin(next http.Handler) http.Handler {
 // isAdmin tells whether a person is an admin. A switched-off account is no
 // admin, whatever its flag says.
 func (s *Server) isAdmin(ctx context.Context, person string) bool {
-	if s.deps.Store == nil {
-		return false
-	}
 	account, ok, err := s.deps.Store.Account(ctx, person)
 	if err != nil {
 		slog.Error("the account could not be read", "error", err)
@@ -410,7 +398,7 @@ func (s *Server) housekeeping(w http.ResponseWriter, r *http.Request) {
 	case "requeue":
 		// A recording that a worker holds is not hung. The panel may show
 		// an old state, and a second worker would transcribe it again.
-		if s.deps.Queue != nil && s.deps.Queue.AtEngine()[id] {
+		if s.deps.Queue.AtEngine()[id] {
 			refuse(w, http.StatusConflict, say.ErrNotRunning)
 			return
 		}
@@ -424,9 +412,7 @@ func (s *Server) housekeeping(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// The queue has to know that there is something to do.
-		if s.deps.Queue != nil {
-			s.deps.Queue.Wake()
-		}
+		s.deps.Queue.Wake()
 	case "retry":
 		if s.deps.Mover == nil {
 			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)

@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
 	"strings"
 	"time"
@@ -117,9 +116,9 @@ func (w *webdav) Check(ctx context.Context) error {
 // Put writes the recording under name in the folder sudr/ of the place.
 //
 // A name that is taken gets the next number, so that nothing is ever
-// written over (spec §5.7). The body is read again for the next name, so a
-// body that cannot be rewound is kept in a temporary file first.
-func (w *webdav) Put(ctx context.Context, name string, r io.Reader, size int64) (string, error) {
+// written over (spec §5.7). The body is rewound and sent again for the next
+// name.
+func (w *webdav) Put(ctx context.Context, name string, r io.ReadSeeker, size int64) (string, error) {
 	// The whole way into the place is bounded: a place that answers
 	// nothing may not hold the caller.
 	ctx, cancel := context.WithTimeout(ctx, writeBudget(size))
@@ -128,16 +127,10 @@ func (w *webdav) Put(ctx context.Context, name string, r io.Reader, size int64) 
 	if err := w.mkcol(ctx); err != nil {
 		return "", err
 	}
-	body, cleanup, err := rewindable(r, size)
-	if err != nil {
-		return "", err
-	}
-	defer cleanup()
-
 	for n := 1; n <= maxNames; n++ {
 		file := numbered(safeName(name), n)
 		where := folder + "/" + file
-		code, err := w.do(ctx, http.MethodPut, where, body, size)
+		code, err := w.do(ctx, http.MethodPut, where, r, size)
 		if err != nil {
 			// Nothing shows that this request made the file, so nothing
 			// is deleted: the name may belong to an older recording.
@@ -148,7 +141,7 @@ func (w *webdav) Put(ctx context.Context, name string, r io.Reader, size int64) 
 			return where, nil
 		case code == http.StatusPreconditionFailed:
 			// The name is taken: the next one.
-			if err := rewind(body); err != nil {
+			if err := rewind(r); err != nil {
 				return "", err
 			}
 		default:
@@ -233,38 +226,8 @@ func (w *webdav) url(where string) string {
 	return u.String()
 }
 
-// rewindable makes a body that can be read a second time.
-//
-// A body that can be rewound is used as it is. Every other body is copied
-// into a temporary file, which is read again for the next name.
-func rewindable(r io.Reader, size int64) (io.ReadSeeker, func(), error) {
-	if s, ok := r.(io.ReadSeeker); ok {
-		return s, func() {}, nil
-	}
-	f, err := os.CreateTemp("", "sudr-body-*")
-	if err != nil {
-		return nil, nil, fmt.Errorf("the body could not be kept: %w", err)
-	}
-	cleanup := func() {
-		name := f.Name()
-		f.Close()
-		_ = os.Remove(name)
-	}
-	if _, err := io.Copy(f, io.LimitReader(r, size)); err != nil {
-		cleanup()
-		return nil, nil, fmt.Errorf("the body could not be kept: %w", err)
-	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		cleanup()
-		return nil, nil, fmt.Errorf("the body could not be kept: %w", err)
-	}
-	return f, cleanup, nil
-}
-
 // rewind puts the body back to the start, so that the next name can be
 // tried.
-//
-// The body is one that can be rewound: rewindable gives back nothing else.
 func rewind(s io.Seeker) error {
 	if _, err := s.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("the body cannot be read twice: %w", err)

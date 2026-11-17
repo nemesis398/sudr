@@ -11,23 +11,26 @@ import (
 	"path/filepath"
 )
 
+// secretSize is the length of every secret, in bytes.
+const secretSize = 32
+
 // LoadOrCreateSecret returns the secret in path, and makes it when there is
-// none: n random bytes in a file of mode 0600. The secret outlives the
-// process, so a page that was open while the service started again still
+// none: secretSize random bytes in a file of mode 0600. The secret outlives
+// the process, so a page that was open while the service started again still
 // works.
 //
 // A secret that is already there has to be the one that was made: a file of
 // another length is a half-written one, and a file that others may read is no
 // secret at all.
-func LoadOrCreateSecret(path string, n int) ([]byte, error) {
+func LoadOrCreateSecret(path string) ([]byte, error) {
 	secret, err := os.ReadFile(path)
 	if err == nil {
-		return checkSecret(path, secret, n)
+		return checkSecret(path, secret)
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	secret = make([]byte, n)
+	secret = make([]byte, secretSize)
 	if _, err := rand.Read(secret); err != nil {
 		return nil, fmt.Errorf("no randomness for %s: %w", path, err)
 	}
@@ -35,9 +38,9 @@ func LoadOrCreateSecret(path string, n int) ([]byte, error) {
 }
 
 // checkSecret refuses a secret that is not the one that was made.
-func checkSecret(path string, secret []byte, n int) ([]byte, error) {
-	if len(secret) != n {
-		return nil, fmt.Errorf("%s holds %d bytes, want %d", path, len(secret), n)
+func checkSecret(path string, secret []byte) ([]byte, error) {
+	if len(secret) != secretSize {
+		return nil, fmt.Errorf("%s holds %d bytes, want %d", path, len(secret), secretSize)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
@@ -80,7 +83,7 @@ func putSecret(path string, secret []byte) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
-		return checkSecret(path, existing, len(secret))
+		return checkSecret(path, existing)
 	}
 	return secret, nil
 }

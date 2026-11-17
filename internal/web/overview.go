@@ -165,9 +165,6 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 		QueueEmpty: say.SecQueueEmpty,
 		Counter:    fmt.Sprintf(say.Counter, 0, 0),
 	}
-	if s.deps.Store == nil {
-		return v
-	}
 
 	// The queue of the reader.
 	queue, err := s.deps.Store.Queue(ctx, viewer)
@@ -246,9 +243,6 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 // it does not read them (spec §7).
 func (s *Server) barOf(ctx context.Context, viewer string) view {
 	v := view{Foot: s.foot()}
-	if s.deps.Store == nil {
-		return v
-	}
 	v.Need, v.NeedHref = s.needOf(ctx, viewer)
 	return v
 }
@@ -354,9 +348,6 @@ func drawPiece[T any](tpl *template.Template, name string, data T) []byte {
 
 // foot says what the engines do.
 func (s *Server) foot() string {
-	if s.deps.Queue == nil {
-		return ""
-	}
 	return footText(s.deps.Queue.Status(), time.Now())
 }
 

@@ -70,17 +70,15 @@ func (s *Server) archiveOf(ctx context.Context, person string) archiveView {
 	// The recordings that wait for the archive go with it, so the button
 	// says how many they are.
 	pending := 0
-	if s.deps.Store != nil {
-		list, err := s.deps.Store.PendingFor(ctx, person)
-		if err != nil {
-			slog.Error("the recordings that wait for an archive could not be read", "error", err)
-		} else {
-			pending = len(list)
-		}
+	list, err := s.deps.Store.PendingFor(ctx, person)
+	if err != nil {
+		slog.Error("the recordings that wait for an archive could not be read", "error", err)
+	} else {
+		pending = len(list)
 	}
 	v.Confirm = fmt.Sprintf(say.ConfirmRemoveWhy, pending)
 
-	c, ok, err := archive.Load(s.deps.StateDir, person)
+	c, ok, err := archive.Load(s.cfg.StateDir, person)
 	if err != nil {
 		// The configuration is there and cannot be read. The fields stay
 		// empty, the page says why, and the archive may still be taken
@@ -124,7 +122,7 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 	// is the same one: a person who does not change the place does not have
 	// to know the password again.
 	if c.Password == "" {
-		old, ok, err := archive.Load(s.deps.StateDir, person)
+		old, ok, err := archive.Load(s.cfg.StateDir, person)
 		if err != nil {
 			// The stored password cannot be known, so the save is
 			// refused and the page says what is wrong.
@@ -159,7 +157,7 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := archive.Save(s.deps.StateDir, person, c); err != nil {
+	if err := archive.Save(s.cfg.StateDir, person, c); err != nil {
 		slog.Error("the archive could not be written", "person", person, "error", err)
 		refuse(w, http.StatusInternalServerError, say.ErrArchiveNotSaved)
 		return
@@ -178,7 +176,7 @@ func (s *Server) removeArchive(w http.ResponseWriter, r *http.Request) {
 	// The configuration goes first: a person without an archive has the
 	// recordings that wait for it deleted by the rule that moves the
 	// recordings, so nothing is lost when the deletion below fails.
-	if err := archive.Remove(s.deps.StateDir, person); err != nil {
+	if err := archive.Remove(s.cfg.StateDir, person); err != nil {
 		slog.Error("the archive could not be removed", "person", person, "error", err)
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 		return

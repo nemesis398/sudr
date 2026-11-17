@@ -154,7 +154,7 @@ func New(o Options) *Queue {
 	}
 	build := o.Engine
 	if build == nil {
-		build = func(base string) Engine { return whisper.New(base, nil) }
+		build = func(base string) Engine { return whisper.New(base) }
 	}
 	for _, base := range o.Instances {
 		q.instances = append(q.instances, instance{

@@ -215,42 +215,6 @@ func TestConfigFile(t *testing.T) {
 	}
 }
 
-// TestWebDAVPutsABodyThatCannotBeRewound checks that a body which may not
-// be read twice still gets the next number when the name is taken: the
-// recording is never written over, and it does not stay on the server
-// either.
-func TestWebDAVPutsABodyThatCannotBeRewound(t *testing.T) {
-	ctx := context.Background()
-	dav := davtest.New("alice", "alice-pass-1")
-	srv := httptestServer(t, dav)
-
-	st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	body := "the sound of the recording"
-	put := func() (string, error) {
-		// A body that cannot be rewound: it is not a seeker.
-		return st.Put(ctx, "2026-11-15 interview.m4a", io.NopCloser(strings.NewReader(body)), int64(len(body)))
-	}
-
-	where, err := put()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if where != "sudr/2026-11-15 interview.m4a" {
-		t.Errorf("where = %q, want sudr/2026-11-15 interview.m4a", where)
-	}
-
-	where, err = put()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if where != "sudr/2026-11-15 interview (2).m4a" {
-		t.Errorf("where = %q, want sudr/2026-11-15 interview (2).m4a", where)
-	}
-}
-
 // TestAFailedPutKeepsTheOldFile checks that a place which refuses the write
 // does not lose the recording that is already archived under that name.
 func TestAFailedPutKeepsTheOldFile(t *testing.T) {

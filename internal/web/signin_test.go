@@ -62,6 +62,7 @@ func localServer(t *testing.T, st *store.Store) *Server {
 		Instances: []string{"http://127.0.0.1:8081"},
 	}, Deps{
 		Store:    st,
+		Queue:    idleQueue(st),
 		Token:    testToken,
 		Sessions: testSessions(),
 	})
@@ -89,6 +90,7 @@ func providerServer(t *testing.T, st *store.Store, username, name string) (*Serv
 		Instances: []string{"http://127.0.0.1:8081"},
 	}, Deps{
 		Store:    st,
+		Queue:    idleQueue(st),
 		Token:    testToken,
 		Sessions: testSessions(),
 		OIDC: &auth.OIDC{
@@ -790,6 +792,7 @@ func TestAnOpenStreamEndsWithTheSessions(t *testing.T) {
 		StateDir:  t.TempDir(),
 	}, Deps{
 		Store:    st,
+		Queue:    idleQueue(st),
 		Token:    testToken,
 		Sessions: testSessions(),
 		Hub:      NewHub(),

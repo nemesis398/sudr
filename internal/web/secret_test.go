@@ -13,7 +13,7 @@ import (
 // page that was open while the service started again still works.
 func TestSecretIsCreatedOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "token")
-	first, err := LoadOrCreateSecret(path, 32)
+	first, err := LoadOrCreateSecret(path)
 	if err != nil {
 		t.Fatalf("LoadOrCreateSecret: %v", err)
 	}
@@ -27,7 +27,7 @@ func TestSecretIsCreatedOnce(t *testing.T) {
 	if got := info.Mode().Perm(); got != 0o600 {
 		t.Errorf("the file has mode %04o, want 0600", got)
 	}
-	second, err := LoadOrCreateSecret(path, 32)
+	second, err := LoadOrCreateSecret(path)
 	if err != nil {
 		t.Fatalf("LoadOrCreateSecret: %v", err)
 	}
@@ -39,11 +39,11 @@ func TestSecretIsCreatedOnce(t *testing.T) {
 // Two secrets are not the same.
 func TestSecretsDiffer(t *testing.T) {
 	dir := t.TempDir()
-	first, err := LoadOrCreateSecret(filepath.Join(dir, "one"), 32)
+	first, err := LoadOrCreateSecret(filepath.Join(dir, "one"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := LoadOrCreateSecret(filepath.Join(dir, "two"), 32)
+	second, err := LoadOrCreateSecret(filepath.Join(dir, "two"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestSecretRefusesWhatItCannotTrust(t *testing.T) {
 			if err := os.Chmod(path, tc.mode); err != nil {
 				t.Fatal(err)
 			}
-			secret, err := LoadOrCreateSecret(path, 32)
+			secret, err := LoadOrCreateSecret(path)
 			if err == nil {
 				t.Fatalf("the secret %q was accepted", secret)
 			}

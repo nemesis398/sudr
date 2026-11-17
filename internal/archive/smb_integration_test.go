@@ -107,6 +107,12 @@ func (s *slowReader) Read(p []byte) (int, error) {
 	return 1, nil
 }
 
+// Seek makes the reader a body Put takes. The write into the share never
+// rewinds, so the reader stays where it is.
+func (s *slowReader) Seek(int64, int) (int64, error) {
+	return 0, nil
+}
+
 // TestSMBSlowWrite checks that a recording which takes longer than the way
 // into the share still lands: the writing has a budget of its own.
 func TestSMBSlowWrite(t *testing.T) {

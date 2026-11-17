@@ -41,13 +41,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	sessionKey, err := web.LoadOrCreateSecret(filepath.Join(cfg.StateDir, "session-key"), 32)
+	sessionKey, err := web.LoadOrCreateSecret(filepath.Join(cfg.StateDir, "session-key"))
 	if err != nil {
 		slog.Error("the session key could not be read", "error", err)
 		os.Exit(1)
 	}
 
-	token, err := web.LoadOrCreateSecret(filepath.Join(cfg.StateDir, "token"), 32)
+	token, err := web.LoadOrCreateSecret(filepath.Join(cfg.StateDir, "token"))
 	if err != nil {
 		slog.Error("the token could not be read", "error", err)
 		os.Exit(1)
@@ -103,8 +103,6 @@ func main() {
 			Sessions: sessions,
 			OIDC:     oidc,
 			Token:    hex.EncodeToString(token),
-			StateDir: cfg.StateDir,
-			Limits:   web.DefaultLimits(),
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

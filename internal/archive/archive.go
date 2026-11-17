@@ -32,8 +32,9 @@ import (
 // Store is a place recordings are kept once they leave the server.
 type Store interface {
 	// Put writes size bytes from r under name, never over an existing
-	// file, and returns where it landed.
-	Put(ctx context.Context, name string, r io.Reader, size int64) (string, error)
+	// file, and returns where it landed. The body is a seeker because a
+	// taken name sends it again under the next one.
+	Put(ctx context.Context, name string, r io.ReadSeeker, size int64) (string, error)
 	// Check says whether the place is reachable and writable.
 	Check(ctx context.Context) error
 	// Describe is what the interface calls this place.

@@ -78,6 +78,7 @@ func testServer(t *testing.T) *Server {
 		Instances: []string{"http://127.0.0.1:8081"},
 	}, Deps{
 		Store: st,
+		Queue: idleQueue(st),
 		Token: testToken,
 		OIDC: &auth.OIDC{
 			Issuer:       "http://127.0.0.1:18400",

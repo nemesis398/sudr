@@ -13,8 +13,15 @@ import (
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/auth/fakeidp"
 	"github.com/nemesis398/sudr/internal/config"
+	"github.com/nemesis398/sudr/internal/queue"
 	"github.com/nemesis398/sudr/internal/store"
 )
+
+// idleQueue is a queue that never runs: a server draws the footer from its
+// queue, and these tests send no recording to an engine.
+func idleQueue(st *store.Store) *queue.Queue {
+	return queue.New(queue.Options{Store: st, Instances: []string{"http://127.0.0.1:8081"}})
+}
 
 // serverWithProvider is a server whose sign-in a provider answers, with the
 // account of the reader in its store.
@@ -45,6 +52,7 @@ func serverWithProvider(t *testing.T) *Server {
 		Instances: []string{"http://127.0.0.1:8081"},
 	}, Deps{
 		Store: st,
+		Queue: idleQueue(st),
 		Token: testToken,
 		OIDC: &auth.OIDC{
 			Issuer:       issuer,
@@ -54,22 +62,6 @@ func serverWithProvider(t *testing.T) *Server {
 			Sessions:     testSessions(),
 		},
 	})
-}
-
-// serverWithoutDeps is a server without a store, without a queue and without
-// a sign-in: every request goes straight to the pages, with a person in the
-// context.
-func serverWithoutDeps(t *testing.T) http.Handler {
-	t.Helper()
-	srv := New(config.Config{
-		Listen:    "192.0.2.10:8090",
-		PublicURL: "https://transcribe.example.com",
-		StateDir:  t.TempDir(),
-	}, Deps{Token: testToken})
-	srv.gate = func(next http.Handler) http.Handler { return next }
-	mux := http.NewServeMux()
-	srv.routes(mux)
-	return asPerson(Guard(staticFirst(mux), testHost, testOrigin, testToken), "alice")
 }
 
 // A server without a session key has no pages: the health check answers, the

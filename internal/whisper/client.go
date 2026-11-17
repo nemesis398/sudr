@@ -74,19 +74,15 @@ func (e *EngineError) Error() string {
 // Client talks to one whisper-server instance.
 type Client struct {
 	base string
-	hc   *http.Client
 }
 
 // New returns a client for the instance at base, which is like
 // "http://127.0.0.1:8081". The client asks it for "/inference".
 //
-// hc may be nil, and then the client has no timeout of its own: the request
-// lives as long as its job, and closing the job is how a request ends.
-func New(base string, hc *http.Client) *Client {
-	if hc == nil {
-		hc = &http.Client{}
-	}
-	return &Client{base: strings.TrimSuffix(base, "/"), hc: hc}
+// The client has no timeout of its own: the request lives as long as its
+// job, and closing the job is how a request ends.
+func New(base string) *Client {
+	return &Client{base: strings.TrimSuffix(base, "/")}
 }
 
 // Transcribe sends the file of r to the engine and gives the answer as it
@@ -124,7 +120,7 @@ func (c *Client) Transcribe(ctx context.Context, r Request) ([]byte, error) {
 	// the client would not know its length.
 	req.ContentLength = length
 
-	resp, err := c.hc.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, transportError(ctx, err)
 	}

@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/nemesis398/sudr/internal/media/mediatest"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 )
 
@@ -257,9 +256,8 @@ func TestUploadRefuses(t *testing.T) {
 	})
 
 	t.Run("a recording that is too long", func(t *testing.T) {
-		limits := testLimits()
-		limits.MaxSeconds = 1
-		w := newWorldWith(t, "alice", limits)
+		w := newWorld(t, "alice")
+		setLimit(t, &maxUploadSeconds, 1)
 		rec := w.upload(t, files.Tone, "queue", "auto")
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("the upload answered %d, want 422", rec.Code)
@@ -271,9 +269,8 @@ func TestUploadRefuses(t *testing.T) {
 	})
 
 	t.Run("a file that is too big", func(t *testing.T) {
-		limits := testLimits()
-		limits.MaxBytes = 1 << 20
-		w := newWorldWith(t, "alice", limits)
+		w := newWorld(t, "alice")
+		setLimit(t, &maxUploadBytes, 1<<20)
 		big := filepath.Join(t.TempDir(), "big.bin")
 		if err := os.WriteFile(big, make([]byte, 2<<20), 0o600); err != nil {
 			t.Fatal(err)
@@ -289,9 +286,8 @@ func TestUploadRefuses(t *testing.T) {
 	})
 
 	t.Run("a disk that is nearly full", func(t *testing.T) {
-		limits := testLimits()
-		limits.Free = func(string) (int64, error) { return 4 << 30, nil }
-		w := newWorldWith(t, "alice", limits)
+		w := newWorld(t, "alice")
+		setLimit(t, &freeSpace, func(string) (int64, error) { return 4 << 30, nil })
 		rec := w.upload(t, files.Tone, "queue", "auto")
 		if rec.Code != http.StatusInsufficientStorage {
 			t.Errorf("the upload answered %d, want 507", rec.Code)
@@ -365,21 +361,4 @@ func TestUploadCutShort(t *testing.T) {
 		t.Errorf("the body is %q, want %q", got, want)
 	}
 	nothingLeft(t, w, 0)
-}
-
-// A server without a store answers with a sentence instead of falling over.
-func TestUploadWithoutTheStore(t *testing.T) {
-	h := serverWithoutDeps(t)
-	req := httptest.NewRequest("POST", "/jobs?mode=queue&language=auto", strings.NewReader(""))
-	req.Host = testHost
-	req.Header.Set("X-Sudr-Token", testToken)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("the upload answered %d, want 500", rec.Code)
-	}
-	if got := strings.TrimSpace(rec.Body.String()); got != say.ErrQueueUnreadable {
-		t.Errorf("the body is %q, want %q", got, say.ErrQueueUnreadable)
-	}
 }

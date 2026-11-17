@@ -36,32 +36,18 @@ var (
 	errNoFile   = errors.New("web: the body carries no file")
 )
 
-// Limits are the limits of an upload (spec §5.3).
-type Limits struct {
-	// MaxBytes is the largest file that is accepted.
-	MaxBytes int64
-	// MaxSeconds is the longest recording that is accepted.
-	MaxSeconds float64
-	// FreeReserve is the space that stays free on the state directory's
-	// file system.
-	FreeReserve int64
-	// Free gives the free space of a file system.
-	Free func(path string) (int64, error)
-}
+// The limits of an upload (spec §5.3): four gigabytes, three hours and five
+// gigabytes that stay free on the state directory's file system. Variables
+// so a test can lower them.
+var (
+	maxUploadBytes   int64   = 4 << 30
+	maxUploadSeconds float64 = media.MaxSeconds
+	freeReserve      int64   = 5 << 30
+	freeSpace                = statfsFree
+)
 
-// DefaultLimits are the limits of the spec: four gigabytes, three hours and
-// five gigabytes that stay free.
-func DefaultLimits() Limits {
-	return Limits{
-		MaxBytes:    4 << 30,
-		MaxSeconds:  media.MaxSeconds,
-		FreeReserve: 5 << 30,
-		Free:        freeSpace,
-	}
-}
-
-// freeSpace gives the free space of the file system that holds path.
-func freeSpace(path string) (int64, error) {
+// statfsFree gives the free space of the file system that holds path.
+func statfsFree(path string) (int64, error) {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(path, &st); err != nil {
 		return 0, fmt.Errorf("the free space of %s could not be read: %w", path, err)
@@ -78,7 +64,6 @@ func freeSpace(path string) (int64, error) {
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
-	limits := s.deps.Limits
 
 	// The person, the mode and the language.
 	mode := r.URL.Query().Get("mode")
@@ -97,11 +82,6 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 
 	// The waiting count: the eleventh recording is refused before any of it
 	// is stored (spec §5.2).
-	if s.deps.Store == nil {
-		slog.Error("there is no store to read the queues from")
-		refuse(w, http.StatusInternalServerError, say.ErrQueueUnreadable)
-		return
-	}
 	counts, err := s.deps.Store.WaitingByOwner(ctx)
 	if err != nil {
 		slog.Error("the queues could not be read", "error", err)
@@ -116,7 +96,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	// The length the browser announced: a body that is too big is refused
 	// at once, with its size, without reading any of it.
 	if r.ContentLength > 0 {
-		if r.ContentLength > limits.MaxBytes+framing {
+		if r.ContentLength > maxUploadBytes+framing {
 			refuse(w, http.StatusRequestEntityTooLarge, fmt.Sprintf(say.ErrTooLarge, media.Size(r.ContentLength)))
 			return
 		}
@@ -138,7 +118,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := media.CleanName(part.FileName())
-	dir := filepath.Join(s.deps.StateDir, "uploads", person)
+	dir := filepath.Join(s.cfg.StateDir, "uploads", person)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		slog.Error("the upload directory could not be made", "path", dir, "error", err)
 		refuse(w, http.StatusInternalServerError, say.ErrStoreFailed)
@@ -151,7 +131,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	written, err := writeUpload(path, part, limits.MaxBytes)
+	written, err := writeUpload(path, part, maxUploadBytes)
 	switch {
 	case errors.Is(err, errTooBig):
 		remove(path)
@@ -204,7 +184,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if info.Seconds > limits.MaxSeconds {
+	if info.Seconds > maxUploadSeconds {
 		remove(path)
 		refuse(w, http.StatusUnprocessableEntity, fmt.Sprintf(say.ErrTooLong, length(info.Seconds)))
 		return
@@ -232,9 +212,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The workers and the browser.
-	if s.deps.Queue != nil {
-		s.deps.Queue.Wake()
-	}
+	s.deps.Queue.Wake()
 	s.notify()
 	w.WriteHeader(http.StatusCreated)
 }
@@ -316,12 +294,12 @@ func writeUpload(path string, part io.Reader, limit int64) (int64, error) {
 // server's disk from filling, and a file system that does not answer is no
 // promise.
 func (s *Server) room(size int64) bool {
-	free, err := s.deps.Limits.Free(s.deps.StateDir)
+	free, err := freeSpace(s.cfg.StateDir)
 	if err != nil {
 		slog.Error("the free space could not be read", "error", err)
 		return false
 	}
-	return free-size >= s.deps.Limits.FreeReserve
+	return free-size >= freeReserve
 }
 
 // remove takes a file away. A file that is not there is not an error.

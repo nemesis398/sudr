@@ -21,11 +21,6 @@ import (
 func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
-	if s.deps.Store == nil {
-		slog.Error("there is no store to change a recording in")
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
-		return
-	}
 	id, ok := jobID(r.PathValue("id"))
 	if !ok {
 		refuse(w, http.StatusNotFound, say.ErrNoSuch)
@@ -46,11 +41,6 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 	case "down":
 		err = s.deps.Store.Move(ctx, person, id, 1)
 	case "cancel":
-		if s.deps.Queue == nil {
-			slog.Error("there is no queue to cancel a recording in")
-			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
-			return
-		}
 		err = s.deps.Queue.Cancel(ctx, person, id)
 	case "delete":
 		deleted, err = s.deps.Store.Delete(ctx, person, id)
@@ -95,7 +85,7 @@ func (s *Server) removeFiles(j store.Job) {
 		remove(j.UploadPath)
 	}
 	// The transcript lies where the queue wrote it (spec §5.4).
-	remove(transcript.Path(s.deps.StateDir, j.Owner, j.ID))
+	remove(transcript.Path(s.cfg.StateDir, j.Owner, j.ID))
 }
 
 // answerAction writes the piece of the page that changed: the queue when the

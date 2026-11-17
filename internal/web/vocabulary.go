@@ -29,7 +29,7 @@ type vocabularyView struct {
 // A file that cannot be read does not take the page away: the page says why
 // and shows an empty file, so that the reader may write a new one.
 func (s *Server) vocabularyOf(person string) vocabularyView {
-	text, err := vocab.Load(vocab.Path(s.deps.StateDir, person))
+	text, err := vocab.Load(vocab.Path(s.cfg.StateDir, person))
 	if err != nil {
 		slog.Error("the vocabulary could not be read", "person", person, "error", err)
 		return vocabularyView{
@@ -55,7 +55,7 @@ func (s *Server) saveVocabulary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text := r.PostFormValue("text")
-	if err := vocab.Save(vocab.Path(s.deps.StateDir, person), text); err != nil {
+	if err := vocab.Save(vocab.Path(s.cfg.StateDir, person), text); err != nil {
 		refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrVocab, err))
 		return
 	}

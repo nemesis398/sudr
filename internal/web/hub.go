@@ -47,7 +47,9 @@ func NewHub() *Hub {
 	return &Hub{subs: map[*subscriber]struct{}{}}
 }
 
-// SetRender sets the function that draws the pieces of a page.
+// SetRender sets the function that draws the pieces of a page. The hub is
+// made before the server because the queue and the mover, which the server
+// is built with, already notify it.
 func (h *Hub) SetRender(f func(viewer, page, q string) map[string]string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -193,7 +195,6 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
 	h.Set("Cache-Control", "no-store")
-	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	if err := rc.Flush(); err != nil {
 		return

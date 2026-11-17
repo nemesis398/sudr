@@ -61,9 +61,6 @@ func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcript
 		Count: fmt.Sprintf(say.SecTranscripts, 0),
 		Empty: say.SecRecentEmpty,
 	}
-	if s.deps.Store == nil {
-		return t
-	}
 	now := time.Now()
 
 	if strings.TrimSpace(q) == "" {

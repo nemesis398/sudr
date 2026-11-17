@@ -37,7 +37,7 @@ func TestFieldsWithoutPrompt(t *testing.T) {
 	defer server.Close()
 
 	path := theFile(t, "audio.flac", 1_000_000)
-	client := New(server.URL, server.Client())
+	client := New(server.URL)
 	if _, err := client.Transcribe(context.Background(), Request{FLAC: path, Language: "de"}); err != nil {
 		t.Fatalf("Transcribe: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestFieldsWithPrompt(t *testing.T) {
 	defer server.Close()
 
 	path := theFile(t, "audio.flac", 1_000_000)
-	client := New(server.URL, server.Client())
+	client := New(server.URL)
 	request := Request{FLAC: path, Language: "de", Prompt: "CLAUDE.md, Huginn"}
 	if _, err := client.Transcribe(context.Background(), request); err != nil {
 		t.Fatalf("Transcribe: %v", err)
@@ -100,7 +100,7 @@ func TestContentLength(t *testing.T) {
 	defer server.Close()
 
 	path := theFile(t, "audio.flac", 1_000_000)
-	client := New(server.URL, server.Client())
+	client := New(server.URL)
 	if _, err := client.Transcribe(context.Background(), Request{FLAC: path, Language: "de"}); err != nil {
 		t.Fatalf("Transcribe: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestAnswer(t *testing.T) {
 	defer server.Close()
 
 	path := theFile(t, "audio.flac", 1000)
-	client := New(server.URL, server.Client())
+	client := New(server.URL)
 	answer, err := client.Transcribe(context.Background(), Request{FLAC: path, Language: "de"})
 	if err != nil {
 		t.Fatalf("Transcribe: %v", err)
@@ -139,7 +139,7 @@ func TestEngineErrorCutKeepsTheSignWhole(t *testing.T) {
 	defer server.Close()
 
 	path := theFile(t, "audio.flac", 1000)
-	client := New(server.URL, server.Client())
+	client := New(server.URL)
 	_, err := client.Transcribe(context.Background(), Request{FLAC: path, Language: "de"})
 	var engineErr *EngineError
 	if !errors.As(err, &engineErr) {
@@ -173,7 +173,7 @@ func TestEngineError(t *testing.T) {
 			defer server.Close()
 
 			path := theFile(t, "audio.flac", 1000)
-			client := New(server.URL, server.Client())
+			client := New(server.URL)
 			_, err := client.Transcribe(context.Background(), Request{FLAC: path, Language: "de"})
 			var engineErr *EngineError
 			if !errors.As(err, &engineErr) {
@@ -200,7 +200,7 @@ func TestRefused(t *testing.T) {
 	listener.Close()
 
 	path := theFile(t, "audio.flac", 1000)
-	client := New("http://"+address, nil)
+	client := New("http://" + address)
 	_, err = client.Transcribe(context.Background(), Request{FLAC: path, Language: "de"})
 	if !errors.Is(err, ErrRefused) {
 		t.Errorf("error = %v, want ErrRefused", err)
@@ -214,7 +214,7 @@ func TestDropped(t *testing.T) {
 	defer server.Close()
 
 	path := theFile(t, "audio.flac", 1000)
-	client := New(server.URL, server.Client())
+	client := New(server.URL)
 	_, err := client.Transcribe(context.Background(), Request{FLAC: path, Language: "de"})
 	if !errors.Is(err, ErrDropped) {
 		t.Errorf("error = %v, want ErrDropped", err)
@@ -229,7 +229,7 @@ func TestCancelClosesConnection(t *testing.T) {
 	defer server.Close()
 
 	path := theFile(t, "audio.flac", 1000)
-	client := New(server.URL, server.Client())
+	client := New(server.URL)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -268,7 +268,7 @@ func TestCloseBelongsToItsRequest(t *testing.T) {
 	defer server.Close()
 
 	path := theFile(t, "audio.flac", 1000)
-	client := New(server.URL, server.Client())
+	client := New(server.URL)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -300,7 +300,7 @@ func TestAnswerTooLarge(t *testing.T) {
 	defer server.Close()
 
 	path := theFile(t, "audio.flac", 1000)
-	client := New(server.URL, server.Client())
+	client := New(server.URL)
 	_, err := client.Transcribe(context.Background(), Request{FLAC: path, Language: "de"})
 	var engineErr *EngineError
 	if !errors.As(err, &engineErr) {

@@ -214,24 +214,6 @@ func TestActionAnswersInTheView(t *testing.T) {
 	}
 }
 
-// A server without a store and without a queue answers with a sentence
-// instead of falling over.
-func TestActionWithoutTheDependencies(t *testing.T) {
-	h := serverWithoutDeps(t)
-	req := httptest.NewRequest("POST", "/jobs/1/cancel", nil)
-	req.Host = testHost
-	req.Header.Set("X-Sudr-Token", testToken)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusInternalServerError {
-		t.Errorf("the cancel answered %d, want 500", rec.Code)
-	}
-	if got := strings.TrimSpace(rec.Body.String()); got != say.ErrActionFailed {
-		t.Errorf("the body is %q, want %q", got, say.ErrActionFailed)
-	}
-}
-
 // A new order for the queue is written in one go.
 func TestReorder(t *testing.T) {
 	w := newWorld(t, "alice")

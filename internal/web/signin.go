@@ -114,7 +114,7 @@ func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
 	var found bool
 	if ok {
 		var err error
-		account, found, err = s.account(r.Context(), username)
+		account, found, err = s.deps.Store.Account(r.Context(), username)
 		if err != nil {
 			release(false)
 			slog.Error("the account could not be read", "error", err)
@@ -174,10 +174,6 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 		// With a provider the page is not offered: the provider's policy is
 		// the door, and the page would be a way around it.
 		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
-		return
-	}
-	if s.deps.Store == nil {
-		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
 		return
 	}
 	if !s.parseSignInForm(w, r) {
@@ -252,7 +248,7 @@ func (s *Server) startProvider(w http.ResponseWriter, r *http.Request, link bool
 // holds the username the slug of the provider's name would give: that
 // account is not taken over (spec §3.1).
 func (s *Server) providerCallback(w http.ResponseWriter, r *http.Request) {
-	if s.deps.OIDC == nil || s.deps.Store == nil {
+	if s.deps.OIDC == nil {
 		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
 		return
 	}
@@ -296,7 +292,7 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 	}
 	// The account of the username is not taken over: a provider that names
 	// itself like an account of the house does not get that account.
-	_, exists, err := s.account(ctx, username)
+	_, exists, err := s.deps.Store.Account(ctx, username)
 	if err != nil {
 		slog.Error("the account could not be read", "error", err)
 		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
@@ -441,23 +437,10 @@ func (s *Server) drawSignIn(w http.ResponseWriter, status int, v signInView) {
 	s.drawTemplate(w, status, "signin.html", v)
 }
 
-// account is the account of a username, when there is one.
-//
-// A server without a store has no accounts, and that is not an error.
-func (s *Server) account(ctx context.Context, username string) (store.Account, bool, error) {
-	if s.deps.Store == nil {
-		return store.Account{}, false, nil
-	}
-	return s.deps.Store.Account(ctx, username)
-}
-
 // noAccount tells whether the household has no account at all.
 //
 // The sign-in page asks it, to know whether it offers the first-run page.
 func (s *Server) noAccount(ctx context.Context) bool {
-	if s.deps.Store == nil {
-		return false
-	}
 	n, err := s.deps.Store.CountAccounts(ctx)
 	if err != nil {
 		slog.Error("the accounts could not be counted", "error", err)

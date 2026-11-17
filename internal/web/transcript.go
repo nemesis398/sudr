@@ -297,11 +297,6 @@ func (s *Server) exportModel(ctx context.Context, job store.Job, answer transcri
 // (spec §5.4).
 func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if s.deps.Store == nil {
-		slog.Error("there is no store to share a transcript in")
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
-		return
-	}
 	id, ok := jobID(r.PathValue("id"))
 	if !ok {
 		refuse(w, http.StatusNotFound, say.ErrNoSuch)
@@ -346,11 +341,6 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 // A recording of somebody else that is not shared is not there, so that a
 // number tells nobody anything (spec §5.4).
 func (s *Server) visibleJob(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
-	if s.deps.Store == nil {
-		slog.Error("there is no store to read a recording from")
-		refuse(w, http.StatusInternalServerError, say.ErrPageFailed)
-		return store.Job{}, false
-	}
 	id, ok := jobID(r.PathValue("id"))
 	if !ok {
 		refuse(w, http.StatusNotFound, say.ErrNoSuch)
@@ -397,7 +387,7 @@ func (s *Server) answerOf(w http.ResponseWriter, job store.Job, packed bool) ([]
 // answer reads the answer of the engine of a recording: the stored bytes of
 // the compressed file, or what is in them.
 func (s *Server) answer(job store.Job, packed bool) ([]byte, error) {
-	path := transcript.Path(s.deps.StateDir, job.Owner, job.ID)
+	path := transcript.Path(s.cfg.StateDir, job.Owner, job.ID)
 	if packed {
 		return os.ReadFile(path)
 	}

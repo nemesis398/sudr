@@ -73,9 +73,6 @@ func (s *Server) profileOf(ctx context.Context, person string) profileView {
 		DisplayName:    person,
 		Username:       person,
 	}
-	if s.deps.Store == nil {
-		return v
-	}
 
 	account, ok, err := s.deps.Store.Account(ctx, person)
 	if err != nil {
@@ -127,10 +124,6 @@ func (s *Server) profileName(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, say.ErrNameEmpty)
 		return
 	}
-	if s.deps.Store == nil {
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
-		return
-	}
 	if err := s.deps.Store.RenameAccount(r.Context(), person, name); err != nil {
 		slog.Error("the name could not be changed", "error", err)
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
@@ -158,10 +151,6 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if password != r.PostFormValue("password2") {
 		refuse(w, http.StatusBadRequest, say.ErrPasswordDiffer)
-		return
-	}
-	if s.deps.Store == nil {
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 		return
 	}
 	hash, ok := hashOf(r.Context(), w, password)
@@ -197,10 +186,6 @@ func hashOf(ctx context.Context, w http.ResponseWriter, password string) (string
 // profileLinkRemove takes the link of the house's sign-in away (spec §3.3).
 func (s *Server) profileLinkRemove(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
-	if s.deps.Store == nil {
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
-		return
-	}
 	if err := s.deps.Store.SetProvider(r.Context(), person, ""); err != nil {
 		slog.Error("the link could not be taken away", "error", err)
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
@@ -217,10 +202,6 @@ func (s *Server) profileLinkRemove(w http.ResponseWriter, r *http.Request) {
 func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
-	if s.deps.Store == nil {
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
-		return
-	}
 
 	// The recording at the engine is cancelled first, so that the worker
 	// stops and does not write a transcript into a row that is gone.
@@ -233,10 +214,6 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 	for _, j := range jobs {
 		if j.State != store.StateRunning {
 			continue
-		}
-		if s.deps.Queue == nil {
-			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
-			return
 		}
 		if err := s.deps.Queue.Cancel(ctx, person, j.ID); err != nil {
 			slog.Error("the recording could not be canceled", "id", j.ID, "error", err)
