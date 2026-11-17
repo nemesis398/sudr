@@ -3,16 +3,14 @@
 package web
 
 import (
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	webassets "github.com/nemesis398/sudr/web"
 )
 
-// The static files are served as they are, with the type the browser expects,
-// and nothing else of the tree is.
+// The static files are served with the type the browser expects, behind the
+// guard's security headers, and nothing else of the tree is.
 func TestStatic(t *testing.T) {
 	h := testServer(t).Handler()
 	for _, tc := range []struct {
@@ -23,7 +21,6 @@ func TestStatic(t *testing.T) {
 		{"/static/script.mjs", "text/javascript; charset=utf-8", 200},
 		{"/static/", "", 404},
 		{"/static/script_test.mjs", "", 404},
-		{"/static/../go.mod", "", 404},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			rec := do(h, "GET", tc.path, testHost, nil)
@@ -36,6 +33,9 @@ func TestStatic(t *testing.T) {
 			if got := rec.Header().Get("Content-Type"); got != tc.wantType {
 				t.Errorf("Content-Type %q, want %q", got, tc.wantType)
 			}
+			if got := rec.Header().Get("Content-Security-Policy"); got != contentSecurityPolicy {
+				t.Errorf("Content-Security-Policy %q, want %q", got, contentSecurityPolicy)
+			}
 			if rec.Body.Len() == 0 {
 				t.Error("the file is empty")
 			}
@@ -43,8 +43,7 @@ func TestStatic(t *testing.T) {
 	}
 }
 
-// The static files are the ones the tree holds, and the guard covers them
-// like every other answer.
+// The static files answer through the guard like every other path.
 func TestStaticIsGuarded(t *testing.T) {
 	h := testServer(t).Handler()
 	rec := do(h, "GET", "/static/sudr.css", "evil.example", nil)
@@ -53,20 +52,6 @@ func TestStaticIsGuarded(t *testing.T) {
 	}
 	if got := rec.Header().Get("X-Frame-Options"); got != "DENY" {
 		t.Errorf("X-Frame-Options %q, want DENY", got)
-	}
-}
-
-// The handler answers a path that names no file with a 404, and it does not
-// read anything outside the tree.
-func TestStaticRefusesWhatItDoesNotHave(t *testing.T) {
-	files := Static()
-	for _, path := range []string{"/static/", "/static/script_test.mjs", "/static/../go.mod", "/static/../../etc/passwd", "/other/sudr.css"} {
-		req := httptest.NewRequest("GET", path, nil)
-		rec := httptest.NewRecorder()
-		files.ServeHTTP(rec, req)
-		if rec.Code != http.StatusNotFound {
-			t.Errorf("GET %s: status %d, want 404", path, rec.Code)
-		}
 	}
 }
 

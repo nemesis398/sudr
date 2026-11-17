@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"html/template"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -58,6 +59,8 @@ type Server struct {
 	cfg  config.Config
 	deps Deps
 	tpl  *template.Template
+	// static serves the files of web/static.
+	static http.Handler
 	// gate asks for a session before the pages. It is a field, so that a
 	// test can put a person into the context itself (auth.WithPerson) and
 	// use the same routes.
@@ -86,10 +89,16 @@ func New(cfg config.Config, deps Deps) *Server {
 	if len(deps.Sessions.Key) == 0 && deps.OIDC != nil {
 		deps.Sessions = deps.OIDC.Sessions
 	}
+	static, err := fs.Sub(webassets.Assets, "static")
+	if err != nil {
+		// The tree is embedded, so this cannot happen.
+		panic(err)
+	}
 	s := &Server{
-		cfg:  cfg,
-		deps: deps,
-		tpl:  template.Must(template.ParseFS(webassets.Assets, "templates/*.html")),
+		cfg:    cfg,
+		deps:   deps,
+		tpl:    template.Must(template.ParseFS(webassets.Assets, "templates/*.html")),
+		static: http.StripPrefix("/static/", http.FileServer(http.FS(static))),
 	}
 	s.gate = s.session
 	if deps.Hub != nil {
@@ -105,7 +114,7 @@ func New(cfg config.Config, deps Deps) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.routes(mux)
-	return Guard(staticFirst(mux), s.cfg.PublicHost(), s.cfg.PublicOrigin(), s.deps.Token)
+	return Guard(mux, s.cfg.PublicHost(), s.cfg.PublicOrigin(), s.deps.Token)
 }
 
 // routes registers the paths of the service.
@@ -114,6 +123,7 @@ func (s *Server) Handler() http.Handler {
 // the health check do not.
 func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /healthz", s.health)
+	mux.Handle("GET /static/{file}", s.static) // one file, never the directory listing
 
 	// The sign-in needs a session key: without one there is nobody to
 	// sign in, and a server without a key is one that was not started

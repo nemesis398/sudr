@@ -167,7 +167,7 @@ func TestVocabularyIsOwn(t *testing.T) {
 
 	mux := http.NewServeMux()
 	w.server.routes(mux)
-	h := asPerson(Guard(staticFirst(mux), testHost, testOrigin, testToken), "bob")
+	h := asPerson(Guard(mux, testHost, testOrigin, testToken), "bob")
 
 	req := httptest.NewRequest("GET", "/vocabulary", nil)
 	req.Host = testHost

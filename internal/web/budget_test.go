@@ -276,7 +276,7 @@ func TestBudgets(t *testing.T) {
 		w.server.gate = w.server.session
 		mux := http.NewServeMux()
 		w.server.routes(mux)
-		gated := Guard(staticFirst(mux), testHost, testOrigin, testToken)
+		gated := Guard(mux, testHost, testOrigin, testToken)
 		rec := httptest.NewRecorder()
 		testSessions().Issue(rec, "alice", 0)
 		session := cookieOf(rec, "sudr")

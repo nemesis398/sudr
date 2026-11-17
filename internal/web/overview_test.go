@@ -119,7 +119,7 @@ func (w *world) as(t testing.TB, person string) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
 	w.server.routes(mux)
-	return asPerson(Guard(staticFirst(mux), testHost, testOrigin, testToken), person)
+	return asPerson(Guard(mux, testHost, testOrigin, testToken), person)
 }
 
 // asPerson puts a person into the context of every request.
