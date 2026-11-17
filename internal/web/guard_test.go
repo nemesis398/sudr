@@ -122,8 +122,8 @@ func TestGuard(t *testing.T) {
 		{"a write from the site's origin", "POST", "/x", testHost, map[string]string{"X-Sudr-Token": testToken, "Origin": testOrigin}, 200},
 		{"a method that is not a write", "PUT", "/x", testHost, tok, 405},
 		{"a transcript read from another site", "GET", "/transcript/1/data", testHost, map[string]string{"Sec-Fetch-Site": "cross-site"}, 403},
-		{"a link to the transcripts from another site", "GET", "/transcripts", testHost, map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}, 200},
-		{"the sign-in's redirect from another site", "GET", "/auth/callback?code=x", testHost, map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate"}, 200},
+		{"a link to the transcripts from another site", "GET", "/transcripts", testHost, map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}, 200},
+		{"the sign-in's redirect from another site", "GET", "/auth/callback?code=x", testHost, map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}, 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := do(guarded(testToken), tc.method, tc.path, tc.host, tc.hdr)
@@ -134,11 +134,20 @@ func TestGuard(t *testing.T) {
 	}
 }
 
+// A page another site loads into a frame is no link followed: the site
+// refuses it even though the browser marks the request as a navigation.
+func TestAFramedPageFromAnotherSiteIsRefused(t *testing.T) {
+	hdr := map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe"}
+	if rec := do(guarded(testToken), "GET", "/transcripts", testHost, hdr); rec.Code != 403 {
+		t.Errorf("a framed page from another site: status %d, want 403", rec.Code)
+	}
+}
+
 // ZeroIsNoPage checks that the guard and the router agree on what a
 // recording number is: there is no recording 0, so another site may not
 // navigate to its page either, and neither to one with a sign.
 func TestZeroIsNoPage(t *testing.T) {
-	nav := map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}
+	nav := map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
 	for path, want := range map[string]int{
 		"/transcript/1":                   200,
 		"/transcript/0":                   403,

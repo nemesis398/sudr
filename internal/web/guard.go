@@ -34,8 +34,9 @@ const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 
 //
 // A request that the browser marks as coming from another site
 // (Sec-Fetch-Site of cross-site or same-site) is refused unless it is a
-// navigation to one of the pages, so another site can link to a tab but
-// cannot read the transcript, the profile or the event stream.
+// top-level navigation to one of the pages (a document load, not a frame), so
+// another site can link to a tab but cannot read the transcript, the profile
+// or the event stream, and cannot frame a page.
 //
 // Every answer, the refusals included, carries the security headers.
 func Guard(next http.Handler, publicHost, publicOrigin, token string) http.Handler {
@@ -111,10 +112,11 @@ var pages = map[string]bool{
 }
 
 // pageNavigation reports whether r opens one of the pages as a document of
-// its own: a link followed, not a fetch.
+// its own: a link followed, not a frame, a fetch or a form post.
 func pageNavigation(r *http.Request) bool {
 	return r.Method == http.MethodGet &&
 		r.Header.Get("Sec-Fetch-Mode") == "navigate" &&
+		r.Header.Get("Sec-Fetch-Dest") == "document" &&
 		pagePath(r.URL.Path)
 }
 
