@@ -3,7 +3,7 @@
 // Package fakeidp is an identity provider for the tests.
 //
 // It knows one client, one secret and one person, and it speaks the part of
-// the OpenID Connect dance that súðr's sign-in uses: the discovery document,
+// the OpenID Connect flow that súðr's sign-in uses: the discovery document,
 // the authorization, the token and the userinfo.
 package fakeidp
 

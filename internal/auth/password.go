@@ -15,12 +15,12 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// The parameters of the password hash (spec §3.2).
+// The parameters of the password hash.
 //
-// They are the ones of the OWASP recommendation: 19 mebibytes of memory, two
-// passes and one lane. The memory is the point: it is what makes a hash
-// expensive to compute, and it is transient, so the idle memory of the
-// service stays where the budgets of the spec §7 say.
+// They follow the OWASP recommendation: 19 mebibytes of memory, two passes
+// and one lane. The memory is the point: it is what makes a hash expensive to
+// compute, and it is transient, so the idle memory of the service stays
+// within its budget.
 const (
 	argonMemory  = 19 * 1024
 	argonTime    = 2
@@ -76,7 +76,7 @@ type hashParams struct {
 // The dummy hash is the hash of a value nobody knows. The sign-in checks a
 // password against it when the account is not there, so that the answer takes
 // as long as the answer of a wrong password and the time says nothing about
-// which names are real (spec §3.2).
+// which names are real.
 var dummyHash struct {
 	once sync.Once
 	hash string

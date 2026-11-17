@@ -404,7 +404,7 @@ func TestSignInFlow(t *testing.T) {
 	}
 }
 
-// The dance says who the provider says the person is: the name is the
+// The sign-in flow says who the provider says the person is: the name is the
 // identity, the display name is what the interface shows.
 func TestTheSignInNamesThePerson(t *testing.T) {
 	f := newProvider(t, "dev", "dev-secret", "alice", "Alice Example")
@@ -739,7 +739,7 @@ func (p *provider) serve(h http.Handler, w http.ResponseWriter, r *http.Request)
 
 // app is the sign-in of the tests: the handler behind a server.
 //
-// The callback is the one of the web layer: the dance is finished, the
+// The callback is the one of the web layer: the flow is finished, the
 // person gets a session and the browser goes on. What the web layer does
 // with the identity is not the business of this package.
 func newApp(t *testing.T, f *provider) (*httptest.Server, *OIDC) {

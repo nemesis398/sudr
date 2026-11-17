@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// The rules of the lockout (spec §3.2).
+// The rules of the lockout.
 const (
 	// LockoutFailures is how many wrong tries a name may have before the
 	// next one waits.
@@ -25,7 +25,7 @@ const (
 //
 // The count is per **name that was typed**, and not per account: a name that
 // is not an account counts as well, so that the waiting tells nothing about
-// which names are real (spec §3.2).
+// which names are real.
 //
 // A try is counted when it begins, before its password is checked, so that
 // tries sent at the same time cannot all slip past the count.

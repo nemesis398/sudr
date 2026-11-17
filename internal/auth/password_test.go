@@ -73,7 +73,7 @@ func TestTheHashIsRead(t *testing.T) {
 
 // TheHashTakesItsTime checks that the hash costs something, so that a
 // sign-in of an account that does not exist costs the same as the sign-in
-// of a wrong password (spec §3.2).
+// of a wrong password.
 func TestTheHashTakesItsTime(t *testing.T) {
 	hash, err := HashPassword("a password")
 	if err != nil {

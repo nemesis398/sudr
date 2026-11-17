@@ -24,9 +24,9 @@ const loginCookieAge = 600
 
 // OIDC is the sign-in through the identity provider.
 //
-// The dance is the one of OpenID Connect: the browser goes to the provider,
-// the provider sends it back with a code, the code is exchanged for a token,
-// and the token asks the provider who the person is. The token comes over
+// The flow is OpenID Connect's: the browser goes to the provider, the
+// provider sends it back with a code, the code is exchanged for a token, and
+// the token asks the provider who the person is. The token comes over
 // TLS, which OpenID Connect allows in place of checking the signature of an
 // ID token, so no JWT library is needed.
 type OIDC struct {
@@ -56,8 +56,8 @@ type Identity struct {
 	Provider string
 	// Display is the name the provider gives the person.
 	Display string
-	// Link says the dance was for linking an account to the one that is
-	// signed in and not for signing a person in (spec §3.3).
+	// Link says the sign-in was for linking an account to the one that is
+	// signed in and not for signing a person in.
 	Link bool
 	// Next is the path to come back to.
 	Next string
@@ -69,12 +69,11 @@ type Identity struct {
 // go into a cookie, because the browser comes back with only the state and
 // the code, and the verifier has to survive the round trip.
 //
-// The link says whether the dance links an account to the one that is signed
+// The link says whether the flow links an account to the one that is signed
 // in or signs a person in. It rides in the cookie of the sign-in, so that the
-// address the provider sends the browser back to does not have to change
-// (spec §3.3).
+// address the provider sends the browser back to does not have to change.
 //
-// The error is the one of a dance that cannot begin: the provider cannot be
+// The error is the one of a sign-in that cannot begin: the provider cannot be
 // reached, or there is no randomness for the state. Nothing is written when
 // it happens, and the caller turns it into a sentence.
 func (o *OIDC) Start(w http.ResponseWriter, r *http.Request, link bool) error {
@@ -102,12 +101,12 @@ func (o *OIDC) Start(w http.ResponseWriter, r *http.Request, link bool) error {
 	return nil
 }
 
-// Finish ends the dance and says who the provider says the person is.
+// Finish ends the sign-in flow and says who the provider says the person is.
 //
 // The cookie of the sign-in is used once and cleared, whatever the answer is:
 // a sign-in that failed is dead, and a second try starts a new one.
 //
-// Every way the dance can go wrong is an error, and the caller turns it into
+// Every way the flow can go wrong is an error, and the caller turns it into
 // a sentence. The reader learns that the sign-in did not work and not how it
 // was broken.
 func (o *OIDC) Finish(w http.ResponseWriter, r *http.Request) (Identity, error) {
@@ -188,7 +187,7 @@ func (o *OIDC) config(ep endpoints) *oauth2.Config {
 //
 // The name is the identity of the person, the display name is what the
 // interface shows. A provider that sends no name claim sends no display name
-// either (spec §3.1).
+// either.
 func (o *OIDC) userinfo(ctx context.Context, cfg *oauth2.Config, token *oauth2.Token, endpoint string) (string, string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -301,7 +300,7 @@ type discovery struct {
 }
 
 // login is what the cookie of a sign-in holds: the state of the sign-in, the
-// PKCE verifier, the path to come back to and whether the dance links an
+// PKCE verifier, the path to come back to and whether the flow links an
 // account or signs a person in.
 type login struct {
 	State    string `json:"state"`
