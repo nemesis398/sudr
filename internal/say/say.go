@@ -165,6 +165,8 @@ const (
 	SecAdminState       = "the state of the service"
 	SecAdminHouse       = "the housekeeping"
 	SecAdminNew         = "make a local account"
+	SecAdminPassword    = "give an account a password"
+	AdminPasswordSubmit = "set the password"
 	AdminHouseEmpty     = "nothing needs a person"
 	AdminRecordings     = "recordings"
 	AdminNewSubmit      = "make the account"

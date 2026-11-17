@@ -118,6 +118,51 @@ func TestTheAdminMakesALocalAccount(t *testing.T) {
 	}
 }
 
+// The admin may give an account that exists a password of its own, through
+// the form of the panel: an installation without a provider has no other way
+// back from a forgotten password.
+func TestTheAdminSetsAPassword(t *testing.T) {
+	w := adminWorld(t)
+	if _, err := w.store.MakeAccount(context.Background(), store.Account{
+		Username: "bob", DisplayName: "Bob",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The form is in the panel, with the accounts to choose from, and the
+	// script sends it with the token: it has the path in data-post.
+	body := w.get(t, "/admin").Body.String()
+	at := strings.Index(body, `id="admin-password"`)
+	if at < 0 {
+		t.Fatalf("the panel has no section for the password: %s", body)
+	}
+	section := body[at:]
+	for _, want := range []string{
+		`data-post="/admin/account/password"`, `data-page="/admin"`,
+		`name="username"`, `<option value="bob"`,
+		`name="password"`, `type="password"`, say.AdminPasswordSubmit,
+	} {
+		if !strings.Contains(section, want) {
+			t.Errorf("the password form lacks %q", want)
+		}
+	}
+
+	rec := w.post(t, "/admin/account/password", url.Values{
+		"username": {"bob"},
+		"password": {"the new password of bob"},
+	}.Encode())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the password answered %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	account, _, err := w.store.Account(context.Background(), "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !auth.CheckPassword(account.PasswordHash, "the new password of bob") {
+		t.Error("the new password does not open the door")
+	}
+}
+
 // The admin may hand the admin flag on and take it away, and switch an
 // account off and let it in again.
 func TestTheAdminMovesTheFlags(t *testing.T) {

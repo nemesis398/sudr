@@ -47,28 +47,30 @@ type adminView struct {
 	House []adminJob
 
 	// The words of the page.
-	AccountsTitle string
-	StateTitle    string
-	HouseTitle    string
-	NewTitle      string
-	HouseEmpty    string
-	UserLabel     string
-	NameLabel     string
-	PasswordLabel string
-	Recordings    string
-	Save          string
-	NewSubmit     string
-	MakeAdmin     string
-	NoAdmin       string
-	SwitchOff     string
-	SwitchOn      string
-	EnginesBtn    string
-	JobLabel      string
-	WhoseLabel    string
-	StateLabel    string
-	ReasonLabel   string
-	Requeue       string
-	Retry         string
+	AccountsTitle  string
+	StateTitle     string
+	HouseTitle     string
+	NewTitle       string
+	PasswordTitle  string
+	HouseEmpty     string
+	UserLabel      string
+	NameLabel      string
+	PasswordLabel  string
+	Recordings     string
+	Save           string
+	NewSubmit      string
+	PasswordSubmit string
+	MakeAdmin      string
+	NoAdmin        string
+	SwitchOff      string
+	SwitchOn       string
+	EnginesBtn     string
+	JobLabel       string
+	WhoseLabel     string
+	StateLabel     string
+	ReasonLabel    string
+	Requeue        string
+	Retry          string
 }
 
 // adminAccount is one account of the panel.
@@ -100,28 +102,30 @@ type engineRow struct {
 // adminOf reads what the panel of the admin shows.
 func (s *Server) adminOf(ctx context.Context) adminView {
 	v := adminView{
-		AccountsTitle: say.SecAdminAccounts,
-		StateTitle:    say.SecAdminState,
-		HouseTitle:    say.SecAdminHouse,
-		NewTitle:      say.SecAdminNew,
-		HouseEmpty:    say.AdminHouseEmpty,
-		UserLabel:     say.SignInUser,
-		NameLabel:     say.ProfileName,
-		PasswordLabel: say.ProfilePassword,
-		Recordings:    say.AdminRecordings,
-		Save:          say.ProfileSave,
-		NewSubmit:     say.AdminNewSubmit,
-		MakeAdmin:     say.AdminMake,
-		NoAdmin:       say.AdminNo,
-		SwitchOff:     say.AdminSwitchOff,
-		SwitchOn:      say.AdminSwitchOn,
-		EnginesBtn:    say.AdminEngines,
-		JobLabel:      say.AdminJob,
-		WhoseLabel:    say.AdminWhose,
-		StateLabel:    say.AdminState,
-		ReasonLabel:   say.AdminReason,
-		Requeue:       say.AdminRequeue,
-		Retry:         say.AdminRetry,
+		AccountsTitle:  say.SecAdminAccounts,
+		StateTitle:     say.SecAdminState,
+		HouseTitle:     say.SecAdminHouse,
+		NewTitle:       say.SecAdminNew,
+		PasswordTitle:  say.SecAdminPassword,
+		HouseEmpty:     say.AdminHouseEmpty,
+		UserLabel:      say.SignInUser,
+		NameLabel:      say.ProfileName,
+		PasswordLabel:  say.ProfilePassword,
+		Recordings:     say.AdminRecordings,
+		Save:           say.ProfileSave,
+		NewSubmit:      say.AdminNewSubmit,
+		PasswordSubmit: say.AdminPasswordSubmit,
+		MakeAdmin:      say.AdminMake,
+		NoAdmin:        say.AdminNo,
+		SwitchOff:      say.AdminSwitchOff,
+		SwitchOn:       say.AdminSwitchOn,
+		EnginesBtn:     say.AdminEngines,
+		JobLabel:       say.AdminJob,
+		WhoseLabel:     say.AdminWhose,
+		StateLabel:     say.AdminState,
+		ReasonLabel:    say.AdminReason,
+		Requeue:        say.AdminRequeue,
+		Retry:          say.AdminRetry,
 	}
 	if s.deps.Store == nil {
 		return v

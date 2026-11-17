@@ -48,6 +48,17 @@
 </form>
 </section>
 
+<section id="admin-password">
+<div class="sec"><b>{{.PasswordTitle}}</b><span class="rule"></span></div>
+<form class="form" method="post" data-post="/admin/account/password" data-page="/admin">
+<div class="frow"><label class="k" for="admin-password-user">{{.UserLabel}}</label>
+<span><select id="admin-password-user" name="username">{{range .Accounts}}<option value="{{.Username}}">{{.Username}}</option>{{end}}</select></span></div>
+<div class="frow"><label class="k" for="admin-password-field">{{.PasswordLabel}}</label>
+<span><input id="admin-password-field" name="password" type="password" autocomplete="new-password"></span></div>
+<div class="row"><button type="submit" class="btn">{{.PasswordSubmit}}</button></div>
+</form>
+</section>
+
 <section id="admin-state">
 <div class="sec"><b>{{.StateTitle}}</b><span class="rule"></span></div>
 <p class="note">{{.Disk}}</p>
