@@ -1,8 +1,6 @@
 module github.com/nemesis398/sudr
 
-go 1.26.0
-
-toolchain go1.26.10
+go 1.26.10
 
 require (
 	codeberg.org/go-pdf/fpdf v0.12.0
