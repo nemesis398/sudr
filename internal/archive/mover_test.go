@@ -225,8 +225,8 @@ func TestMoverKeepsOnFailure(t *testing.T) {
 	if got.AudioState != store.AudioPending {
 		t.Errorf("audio state = %q, want %q", got.AudioState, store.AudioPending)
 	}
-	if !strings.HasPrefix(got.ArchiveError, "the archive refused it: ") {
-		t.Errorf("archive error = %q, want it to start with the refusal", got.ArchiveError)
+	if !strings.Contains(got.ArchiveError, "503") {
+		t.Errorf("archive error = %q, want the archive's answer", got.ArchiveError)
 	}
 	if gone(path) {
 		t.Error("the recording is gone although the archive refused it")

@@ -13,6 +13,17 @@ import (
 	"github.com/nemesis398/sudr/internal/say"
 )
 
+const archiveRefusedText = "the archive refused it: %s · the recording stays on the server"
+
+// archiveRefusal words why the archive refused a recording. A job without a
+// reason says nothing.
+func archiveRefusal(reason string) string {
+	if reason == "" {
+		return ""
+	}
+	return fmt.Sprintf(archiveRefusedText, reason)
+}
+
 // archiveView is what the settings page shows: the archive of the reader,
 // the place where the recordings go when they leave the server (spec §5.7).
 type archiveView struct {

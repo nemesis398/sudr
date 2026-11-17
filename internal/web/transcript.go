@@ -144,7 +144,7 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 		// It can hold the address of the archive, so only the owner sees
 		// it, not a reader of a shared transcript.
 		if job.Owner == person {
-			v.Error = job.ArchiveError
+			v.Error = archiveRefusal(job.ArchiveError)
 		}
 	} else {
 		v.Error = failText(job.Error)

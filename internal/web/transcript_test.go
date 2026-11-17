@@ -256,7 +256,7 @@ func TestTranscriptThatCannotBeReadIsAnError(t *testing.T) {
 func TestTheArchiveRefusalReachesThePage(t *testing.T) {
 	w := newWorld(t, "alice")
 	id, _ := doneJob(t, w, "alice", "interview.wav", 412)
-	reason := fmt.Sprintf(say.ErrArchiveRefused, "the folder is gone")
+	reason := "the folder is gone"
 	if err := w.store.SetAudio(context.Background(), id, store.AudioPending, "", reason); err != nil {
 		t.Fatal(err)
 	}
@@ -549,7 +549,7 @@ func TestPageHasTheBarAndTheFoot(t *testing.T) {
 func TestAReaderDoesNotSeeTheOwnersArchiveError(t *testing.T) {
 	w := newWorld(t, "alice")
 	id, _ := doneJob(t, w, "alice", "interview.wav", 412)
-	reason := fmt.Sprintf(say.ErrArchiveRefused, "PUT https://nas.example.com/dav/sudr: 507")
+	reason := "the archive answered 507 for https://nas.example.com/dav/sudr"
 	if err := w.store.SetAudio(context.Background(), id, store.AudioPending, "", reason); err != nil {
 		t.Fatal(err)
 	}

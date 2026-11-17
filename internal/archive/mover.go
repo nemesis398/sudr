@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 )
 
@@ -298,10 +297,11 @@ func (m *Mover) remove(ctx context.Context, j store.Job) {
 	m.setAudio(ctx, j.ID, store.AudioDeleted, "", "")
 }
 
-// keep leaves the recording on the server and says why.
+// keep leaves the recording on the server and says why. The reason is the
+// archive's error, and the web words it.
 func (m *Mover) keep(ctx context.Context, j store.Job, err error) {
 	slog.Error("the archive refused the recording", "job", j.ID, "owner", j.Owner, "error", err)
-	m.setAudio(ctx, j.ID, store.AudioPending, "", fmt.Sprintf(say.ErrArchiveRefused, err))
+	m.setAudio(ctx, j.ID, store.AudioPending, "", err.Error())
 }
 
 // setAudio says where the recording of a job is and tells the browser.

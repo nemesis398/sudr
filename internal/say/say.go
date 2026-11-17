@@ -50,7 +50,6 @@ const (
 	ErrCancelFirst     = "that recording is being transcribed · cancel it first"
 	ErrQueueChanged    = "the queue changed · here it is again"
 	ErrArchive         = "The saved archive could not be read."
-	ErrArchiveRefused  = "the archive refused it: %s · the recording stays on the server"
 	ErrArchiveNoAnswer = "The archive does not answer, so nothing was saved."
 	// ErrArchiveForbidden is the one answer for an address that names a
 	// place the service uses itself. It does not say which place it is, so

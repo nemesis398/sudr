@@ -177,7 +177,7 @@ func (s *Server) houseOf(ctx context.Context) []adminJob {
 			ID:     j.ID,
 			Owner:  j.Owner,
 			State:  j.State,
-			Reason: j.ArchiveError,
+			Reason: archiveRefusal(j.ArchiveError),
 			Action: "retry",
 		})
 	}
