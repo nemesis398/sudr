@@ -142,6 +142,15 @@ export function uploadMode() {
   };
 }
 
+// opensChooser says whether a key press opens the file chooser: the key "u"
+// without a modifier, while no field has the focus and the confirmation
+// dialog is not open (a key behind the dialog must not start an upload).
+export function opensChooser(e, tag, dialogOpen) {
+  if (e.key !== 'u' || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (dialogOpen) return false;
+  return !(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT');
+}
+
 // plainText gives the transcript as text, one line per segment: the time in
 // brackets and the text, in the shape of the Markdown export. It is what the
 // copy button puts on the clipboard.

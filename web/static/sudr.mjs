@@ -2,7 +2,7 @@
 
 // The script and the tape of a transcript are drawn by the browser from the
 // answer of the engine (spec §4.5 and §4.6).
-import { plainText, renderScript, renderTape, uploadMode } from './script.mjs';
+import { plainText, renderScript, renderTape, uploadMode, opensChooser } from './script.mjs';
 
 // The clock in the bar shows the time in Berlin, the timezone the service
 // keeps its times in (spec §4.2).
@@ -170,11 +170,12 @@ document.getElementById('add')?.addEventListener('click', () => {
   chooser?.click();
 });
 
-// The key "u" opens the chooser, when no field has the focus.
+// The key "u" opens the chooser, when no field has the focus and the dialog
+// is not open.
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'u' || e.metaKey || e.ctrlKey || e.altKey) return;
   const tag = document.activeElement?.tagName ?? '';
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  const dialogOpen = document.getElementById('dialog')?.hidden === false;
+  if (!opensChooser(e, tag, dialogOpen)) return;
   e.preventDefault();
   mode.choose('queue');
   chooser?.click();

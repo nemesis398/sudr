@@ -19,6 +19,7 @@ import {
   renderScript,
   renderTape,
   uploadMode,
+  opensChooser,
 } from './script.mjs';
 
 const answer = JSON.parse(
@@ -231,4 +232,13 @@ test('the mode resets when the chooser is cancelled', () => {
   mode.choose('now');
   assert.equal(mode.take(), 'now');
   assert.equal(mode.take(), 'queue');
+});
+
+test('u does nothing while the dialog is open', () => {
+  const plain = { key: 'u', metaKey: false, ctrlKey: false, altKey: false };
+  assert.equal(opensChooser(plain, 'BODY', false), true);
+  assert.equal(opensChooser(plain, 'BODY', true), false);
+  assert.equal(opensChooser(plain, 'INPUT', false), false);
+  assert.equal(opensChooser({ ...plain, ctrlKey: true }, 'BODY', false), false);
+  assert.equal(opensChooser({ ...plain, key: 'x' }, 'BODY', false), false);
 });
