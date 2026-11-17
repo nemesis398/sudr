@@ -242,3 +242,22 @@ test('u does nothing while the dialog is open', () => {
   assert.equal(opensChooser({ ...plain, ctrlKey: true }, 'BODY', false), false);
   assert.equal(opensChooser({ ...plain, key: 'x' }, 'BODY', false), false);
 });
+
+test('copy and markdown take the same text', () => {
+  // The tokens say something else than the text. The Markdown export takes
+  // the text of the segment, so the copy does too.
+  const odd = {
+    segments: [
+      {
+        start: 1,
+        end: 2,
+        text: ' The text of the segment.',
+        words: [
+          { word: ' Other', probability: 0.9 },
+          { word: ' words', probability: 0.9 },
+        ],
+      },
+    ],
+  };
+  assert.equal(plainText(odd), '[00:01.00] The text of the segment.');
+});

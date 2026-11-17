@@ -153,12 +153,13 @@ export function opensChooser(e, tag, dialogOpen) {
 
 // plainText gives the transcript as text, one line per segment: the time in
 // brackets and the text, in the shape of the Markdown export. It is what the
-// copy button puts on the clipboard.
+// copy button puts on the clipboard. The text is the text of the segment and
+// not the tokens, because the export takes the text of the segment, and a
+// copy has to equal it.
 export function plainText(answer) {
   const lines = [];
   for (const seg of answer.segments ?? []) {
-    const text = segmentWords(seg).map((w) => w.text).join('');
-    lines.push(`[${formatTime(seg.start)}] ${text.trim()}`);
+    lines.push(`[${formatTime(seg.start)}] ${(seg.text ?? '').trim()}`);
   }
   return lines.join('\n');
 }
@@ -167,8 +168,7 @@ export function plainText(answer) {
 // segment with tokens is drawn from them, so its unsure words can be marked;
 // a segment without tokens is drawn from its text, as one word that is not
 // unsure. The first word carries no space in front of it, so a row drawn
-// from tokens begins in the same column as a row drawn from a text, and the
-// copy button carries the same text as the row on the page.
+// from tokens begins in the same column as a row drawn from a text.
 function segmentWords(seg) {
   const words = joinWords(seg);
   if (words.length === 0) {
