@@ -144,13 +144,13 @@ Each one is a test in `internal/web/budget_test.go`, run by `make integration`.
 | Path | Budget | Measured |
 | --- | --- | --- |
 | Any page, server time | p95 under 1 ms, p99 under 5 ms | about 0.8 ms |
-| A queue action | p95 under 1 ms, p99 under 5 ms | about 0.2 ms |
+| A queue action | p95 under 1 ms, p99 under 5 ms | about 0.24 ms |
 | A finished transcript, served | p95 under 1 ms, p99 under 5 ms | about 0.15 ms |
-| The search | p95 under 5 ms, p99 under 20 ms | about 3.5 ms |
-| An export | p95 under 50 ms, p99 under 200 ms | about 16 ms |
-| The upload of a 500 MB file | p95 under 2 s | about 0.6 s |
-| Page, style and script together | under 200 KB | 45 KB |
-| Resident memory, idle | under 100 MB | about 2 MB |
+| The search | p95 under 5 ms, p99 under 20 ms | about 2.9 ms |
+| An export | p95 under 50 ms, p99 under 200 ms | about 15 ms |
+| The upload of a 500 MB file | p95 under 2 s | about 0.64 s |
+| Page, style and script together | under 200 KB | 52 KB |
+| Resident memory, idle | under 100 MB | about 4 MB |
 
 The page is measured with the overview full: ten rows in the queue and twenty
 transcripts in the list. The search is measured over 128 transcripts, and the
