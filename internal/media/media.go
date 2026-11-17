@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package media reads an upload and turns it into what the engine wants
-// (spec §5.3): ffprobe says what the file is and how long it is, and ffmpeg
-// leaves 16 kHz mono FLAC behind.
+// Package media reads an upload and turns it into what the engine wants.
+// ffprobe says what the file is and how long it is, and ffmpeg leaves 16 kHz
+// mono FLAC behind.
 //
 // The content decides what a file is and not its name, so a phone video
 // named .mp3 and a tone named .mp4 are both read for what they are.
@@ -23,8 +23,7 @@ import (
 	"unicode/utf8"
 )
 
-// MaxSeconds is the longest recording the engine was sized for: three hours
-// (spec §5.3).
+// MaxSeconds is the longest recording the engine was sized for: three hours.
 const MaxSeconds = 10800
 
 // probeTimeout is how long ffprobe may take on one file. A file that hangs
@@ -110,7 +109,7 @@ func Probe(ctx context.Context, path string) (Info, error) {
 }
 
 // ToFLAC writes the sound of in to out as 16 kHz mono FLAC, the format the
-// engine takes (spec §5.3). The caller's context decides how long ffmpeg may
+// engine takes. The caller's context decides how long ffmpeg may
 // take; the worker gives it thirty minutes.
 //
 // When ffmpeg says no, the output file is deleted and the error carries the
@@ -215,7 +214,7 @@ func splitsTag(before, after string) bool {
 
 // CleanName gives the name to show for an upload: the last part of the
 // path, without control characters, at most 200 characters long, and
-// "recording" when nothing is left (spec §5.3).
+// "recording" when nothing is left.
 //
 // A path is stripped, so that the name is safe as a file name. A cut that
 // would fall inside a tag is not made: a name that carries markup, such as
