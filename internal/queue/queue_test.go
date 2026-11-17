@@ -549,7 +549,7 @@ func TestBackoffGrows(t *testing.T) {
 	}
 }
 
-// The backoff of the service is the one of the spec.
+// The default backoff is 30 s, then 1, 2 and 4 minutes, then 5 minutes.
 func TestDefaultBackoff(t *testing.T) {
 	want := []time.Duration{
 		30 * time.Second,

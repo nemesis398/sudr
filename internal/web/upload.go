@@ -74,8 +74,8 @@ func statfsFree(path string) (int64, error) {
 
 // upload takes a recording and puts it into the queue of its person.
 //
-// The order of the steps is the order of the spec: the person, the mode and
-// the language, the waiting count, the length the browser announced, the
+// The order of the steps matters, since the cheap checks come first: the
+// person, the mode and the language, the waiting count, the length the browser announced, the
 // file itself, the space on the disk, what the file is, and then the job.
 func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()

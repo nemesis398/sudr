@@ -31,8 +31,7 @@ import (
 // The budgets of the service. Each one is a test, and each one is
 // measured in the process, around ServeHTTP, the way skrá measures its own.
 //
-// The shapes are the ones of the spec, because a p95 without a shape is not a
-// number: a page with ten rows in the queue and twenty transcripts in the
+// The shapes are fixed, because a p95 without a shape is not a number: a page with ten rows in the queue and twenty transcripts in the
 // list, a transcript of a one-hour recording with 9,000 words, a search over
 // 128 transcripts, the PDF of the same one-hour transcript and an upload of a
 // 500 MB file.
@@ -49,7 +48,7 @@ func percentile(d []time.Duration, p int) time.Duration {
 	return s[at]
 }
 
-// within checks the measurements against a budget of the spec and says what
+// within checks the measurements against a budget and says what
 // was measured.
 func within(t *testing.T, what string, d []time.Duration, p int, budget time.Duration) {
 	t.Helper()
@@ -333,7 +332,7 @@ func TestBudgets(t *testing.T) {
 
 	t.Run("search", func(t *testing.T) {
 		w := newWorld(t, "alice")
-		// The shape of the spec: a term that is found in 128 transcripts.
+		// The shape: a term that is found in 128 transcripts.
 		for i := range 128 {
 			id := createJob(t, w, "alice", fmt.Sprintf("talk%03d.wav", i), 2520)
 			saveTranscript(t, w, id, 2520, 412,
@@ -421,7 +420,7 @@ func retained() int64 {
 func TestTheIdleMemory(t *testing.T) {
 	w := newWorld(t, "alice")
 
-	// The shape of the spec: the overview with ten rows in the queue and
+	// The shape: the overview with ten rows in the queue and
 	// twenty transcripts in the list, and a transcript of an hour.
 	for i := range 20 {
 		id := createJob(t, w, "alice", fmt.Sprintf("transcript%02d.wav", i), 2520)
@@ -433,7 +432,7 @@ func TestTheIdleMemory(t *testing.T) {
 	}
 	h := w.handler(t)
 
-	// The pages of the spec are served once: the overview, a transcript of
+	// Each page is served once: the overview, a transcript of
 	// an hour and a search.
 	for _, p := range []string{
 		"/",

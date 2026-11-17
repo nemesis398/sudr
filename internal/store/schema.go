@@ -6,8 +6,7 @@ package store
 // their order, the moment each person's last recording started, the
 // transcript of a recording and the search index over its segments.
 //
-// The tables and the columns are the ones the spec writes down, so that the
-// spec and the database can be read against each other.
+// The names of the tables and columns are the ones the store's queries use.
 const schema = `
 CREATE TABLE job (
     id             INTEGER PRIMARY KEY,
