@@ -13,7 +13,6 @@ import (
 
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/config"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 )
 
@@ -333,9 +332,9 @@ func TestServerServesThePages(t *testing.T) {
 			body := rec.Body.String()
 			for _, want := range []string{
 				"<!doctype html>", "súðr",
-				say.TabOverview, say.TabTranscripts, say.TabVocabulary,
+				"Overview", "Transcripts", "Vocabulary",
 				`name="sudr-token"`, `id="need"`, `id="clock"`, `id="foot"`,
-				`action="/transcripts"`, `name="q"`, say.SearchPlaceholder,
+				`action="/transcripts"`, `name="q"`, "search transcripts",
 				"/static/sudr.css", "/static/sudr.mjs",
 				"alice",
 			} {

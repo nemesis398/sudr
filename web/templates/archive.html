@@ -3,7 +3,7 @@
      password is never shown again, so the field is always empty. */}}
 {{define "archive"}}
 <section id="archive">
-<div class="sec"><b>{{.Title}}</b><span class="rule"></span></div>
+<div class="sec"><b>your archive</b><span class="rule"></span></div>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
 <form class="form" method="post" id="archive-form" data-post="/profile/archive" data-page="/profile">
 <div class="frow"><label class="k" for="archive-kind">kind</label>
@@ -12,13 +12,13 @@
 <span><input id="archive-address" name="address" value="{{.Address}}" spellcheck="false"></span></div>
 <div class="frow"><label class="k" for="archive-user">user</label>
 <span><input id="archive-user" name="user" value="{{.User}}" spellcheck="false"></span></div>
-<div class="frow"><label class="k" for="archive-password"><span id="password-plain"{{if .WebDAV}} hidden{{end}}>password</span><span id="password-app"{{if not .WebDAV}} hidden{{end}}>{{.AppPassword}}</span></label>
+<div class="frow"><label class="k" for="archive-password"><span id="password-plain"{{if .WebDAV}} hidden{{end}}>password</span><span id="password-app"{{if not .WebDAV}} hidden{{end}}>Nextcloud app password, not the account password</span></label>
 <span><input id="archive-password" name="password" type="password" value="" autocomplete="off"></span></div>
 <div class="row"><button type="submit" class="btn">save</button></div>
 </form>
 {{if .Has}}
 <form class="form" method="post" id="archive-remove-form" data-post="/profile/archive/remove" data-page="/profile">
-<div class="row"><button type="submit" class="btn" data-confirm-title="{{.RemoveTitle}}" data-confirm="{{.Confirm}}">remove</button></div>
+<div class="row"><button type="submit" class="btn" data-confirm-title="remove your archive?" data-confirm="{{.Confirm}}">remove</button></div>
 </form>
 {{end}}
 </section>

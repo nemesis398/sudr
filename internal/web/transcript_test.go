@@ -185,7 +185,7 @@ func TestPageStates(t *testing.T) {
 		t.Fatalf("the page answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	body = rec.Body.String()
-	if !strings.Contains(body, say.NoSpeech) {
+	if !strings.Contains(body, "no speech found in this recording") {
 		t.Errorf("the page does not say that there was no speech: %s", body)
 	}
 	if strings.Contains(body, `id="script"`) {
@@ -246,7 +246,7 @@ func TestTranscriptThatCannotBeReadIsAnError(t *testing.T) {
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("the page answered %d, want 500: %s", rec.Code, rec.Body.String())
 	}
-	if strings.Contains(rec.Body.String(), say.NoSpeech) {
+	if strings.Contains(rec.Body.String(), "no speech found in this recording") {
 		t.Errorf("the page says that there was no speech: %s", rec.Body.String())
 	}
 }

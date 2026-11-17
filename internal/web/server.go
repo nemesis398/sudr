@@ -202,13 +202,9 @@ type pageData struct {
 	// DisplayName is the name the bar shows: the display name of the
 	// account of the reader.
 	DisplayName string
-	Tabs        []tab
-	Search      string
 	// Query is what the reader searched for. The search field of the bar
 	// keeps it.
 	Query string
-	// Keep is the label of the button that closes the dialog.
-	Keep string
 	// Uploading, Lost, Unsure and Copy are the sentences the browser writes
 	// itself. They come from say, so that they are written in one place.
 	Uploading string
@@ -227,21 +223,6 @@ type pageData struct {
 	Vocabulary vocabularyView
 	Profile    profileView
 	Admin      adminView
-}
-
-// tab is one of the bar's pages.
-type tab struct {
-	Key   string
-	Label string
-	Href  string
-}
-
-// tabs are the bar's pages in the order the bar shows them. The labels come
-// from say, so that the wording is written in one place.
-var tabs = []tab{
-	{Key: "overview", Label: say.TabOverview, Href: "/"},
-	{Key: "transcripts", Label: say.TabTranscripts, Href: "/transcripts"},
-	{Key: "vocabulary", Label: say.TabVocabulary, Href: "/vocabulary"},
 }
 
 // page answers one of the bar's pages with the layout. The pages carry the
@@ -285,9 +266,6 @@ func (s *Server) barData(key string, r *http.Request, person string) pageData {
 		Token:       s.deps.Token,
 		Page:        key,
 		DisplayName: s.displayName(r.Context(), person),
-		Tabs:        tabs,
-		Search:      say.SearchPlaceholder,
-		Keep:        say.KeepIt,
 		Uploading:   uploadingPattern,
 		Lost:        say.FootLost,
 		Unsure:      say.Unsure,

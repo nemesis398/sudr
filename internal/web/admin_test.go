@@ -59,7 +59,7 @@ func TestOnlyAnAdminReachesThePanel(t *testing.T) {
 	body := rec.Body.String()
 	for _, want := range []string{
 		"alice", "Alice Example",
-		say.SecAdminAccounts, say.SecAdminState, say.SecAdminHouse,
+		"the accounts", "the state of the service", "the housekeeping",
 		"disk · ", "memory · ", "workers · ", "jobs · ",
 	} {
 		if !strings.Contains(body, want) {
@@ -140,7 +140,7 @@ func TestTheAdminSetsAPassword(t *testing.T) {
 	for _, want := range []string{
 		`data-post="/admin/account/password"`, `data-page="/admin"`,
 		`name="username"`, `<option value="bob"`,
-		`name="password"`, `type="password"`, say.AdminPasswordSubmit,
+		`name="password"`, `type="password"`, "set the password",
 	} {
 		if !strings.Contains(section, want) {
 			t.Errorf("the password form lacks %q", want)

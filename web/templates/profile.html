@@ -3,60 +3,60 @@
      (spec §4). */}}
 {{define "profile"}}
 <section id="profile-name">
-<div class="sec"><b>{{.NameLabel}}</b><span class="rule"></span></div>
+<div class="sec"><b>name</b><span class="rule"></span></div>
 <form class="form" method="post" id="profile-name-form" data-post="/profile/name" data-page="/profile">
-<div class="frow"><label class="k" for="profile-display">{{.DisplayLabel}}</label>
+<div class="frow"><label class="k" for="profile-display">display name</label>
 <span><input id="profile-display" name="name" value="{{.DisplayName}}"></span></div>
-<div class="frow"><label class="k" for="profile-username">{{.UsernameLabel}}</label>
+<div class="frow"><label class="k" for="profile-username">username</label>
 <span><input id="profile-username" value="{{.Username}}" readonly></span></div>
-<div class="row"><button type="submit" class="btn">{{.Save}}</button></div>
+<div class="row"><button type="submit" class="btn">save</button></div>
 </form>
 </section>
 
 <section id="profile-numbers">
-<div class="sec"><b>{{.NumbersLabel}}</b><span class="rule"></span></div>
+<div class="sec"><b>numbers</b><span class="rule"></span></div>
 <p class="note">{{.Numbers}}</p>
 </section>
 
 {{template "archive" .Archive}}
 
 <section id="profile-password">
-<div class="sec"><b>{{.PasswordLabel}}</b><span class="rule"></span></div>
-<p class="note">{{.PasswordNote}}</p>
+<div class="sec"><b>password</b><span class="rule"></span></div>
+<p class="note">{{if .HasPassword}}your account has a password of its own{{else}}your account has no password of its own{{end}}</p>
 <form class="form" method="post" id="profile-password-form" data-post="/profile/password" data-page="/profile">
-<div class="frow"><label class="k" for="profile-password-field">{{.PasswordLabel}}</label>
+<div class="frow"><label class="k" for="profile-password-field">password</label>
 <span><input id="profile-password-field" name="password" type="password" autocomplete="new-password"></span></div>
-<div class="frow"><label class="k" for="profile-password-again">{{.PasswordLabel2}}</label>
+<div class="frow"><label class="k" for="profile-password-again">password again</label>
 <span><input id="profile-password-again" name="password2" type="password" autocomplete="new-password"></span></div>
-<div class="row"><button type="submit" class="btn">{{.PasswordBtn}}</button></div>
+<div class="row"><button type="submit" class="btn">{{if .HasPassword}}change the password{{else}}set the password{{end}}</button></div>
 </form>
 </section>
 
 {{if .HasProvider}}
 <section id="profile-link">
-<div class="sec"><b>{{.LinkLabel}}</b><span class="rule"></span></div>
-<p class="note">{{.LinkNote}}</p>
+<div class="sec"><b>the house's sign-in</b><span class="rule"></span></div>
+<p class="note">{{if .Linked}}your account is linked to the house's sign-in{{else}}your account is not linked to the house's sign-in{{end}}</p>
 {{if .Linked}}
 <form class="form" method="post" id="profile-unlink-form" data-post="/profile/link/remove" data-page="/profile">
-<div class="row"><button type="submit" class="btn">{{.LinkBtn}}</button></div>
+<div class="row"><button type="submit" class="btn">take the link away</button></div>
 </form>
 {{else}}
-<a class="btn" href="/profile/link?next=/profile">{{.LinkBtn}}</a>
+<a class="btn" href="/profile/link?next=/profile">link the house's sign-in</a>
 {{end}}
 </section>
 {{end}}
 
 <section id="profile-danger">
-<div class="sec"><b>{{.DangerLabel}}</b><span class="rule"></span></div>
-<p class="msg">{{.DangerWhy}}</p>
+<div class="sec"><b>your recordings</b><span class="rule"></span></div>
+<p class="msg">your recordings, their transcripts and their files go away · your account, your vocabulary and your archive stay</p>
 <form class="form" method="post" id="profile-delete-form" data-post="/profile/delete" data-go="/profile">
-<div class="row"><button type="submit" class="btn" data-confirm-title="{{.DangerBtn}}" data-confirm="{{.DangerWhy}}">{{.DangerBtn}}</button></div>
+<div class="row"><button type="submit" class="btn" data-confirm-title="delete all my recordings" data-confirm="your recordings, their transcripts and their files go away · your account, your vocabulary and your archive stay">delete all my recordings</button></div>
 </form>
 </section>
 
 <section id="profile-signout">
 <form class="form" method="post" id="profile-signout-form" data-post="/logout" data-go="/login">
-<div class="row"><button type="submit" class="btn">{{.SignOut}}</button></div>
+<div class="row"><button type="submit" class="btn">sign out</button></div>
 </form>
 </section>
 {{end}}

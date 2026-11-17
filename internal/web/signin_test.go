@@ -391,8 +391,8 @@ func TestTheFirstRunRefusalKeepsItsForm(t *testing.T) {
 	if strings.Contains(body, `action="/signin"`) {
 		t.Errorf("the refusal carries the form of the ordinary sign-in: %s", body)
 	}
-	if !strings.Contains(body, say.SignInFirstSubmit) {
-		t.Errorf("the refusal lacks the first-run button %q", say.SignInFirstSubmit)
+	if !strings.Contains(body, "make the account") {
+		t.Errorf("the refusal lacks the first-run button %q", "make the account")
 	}
 }
 
@@ -528,7 +528,7 @@ func TestTheSignInPageHasNoToken(t *testing.T) {
 	for _, want := range []string{
 		"<!doctype html>", "súðr",
 		"/signin", "/login/provider",
-		say.SignInTitle, say.SignInUser, say.SignInPassword, "sign in with the house",
+		"sign in", "username", "password", "sign in with the house",
 		"/static/sudr.css",
 	} {
 		if !strings.Contains(body, want) {

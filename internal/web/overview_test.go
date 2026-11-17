@@ -19,7 +19,6 @@ import (
 	"github.com/nemesis398/sudr/internal/config"
 	"github.com/nemesis398/sudr/internal/media/mediatest"
 	"github.com/nemesis398/sudr/internal/queue"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	"github.com/nemesis398/sudr/internal/whisper/fakeengine"
 )
@@ -346,7 +345,7 @@ func TestLayoutCarriesCopy(t *testing.T) {
 func TestOverviewUsesSay(t *testing.T) {
 	w := newWorld(t, "alice")
 	body := w.get(t, "/").Body.String()
-	for _, want := range []string{say.SecDrop, say.SecDropHint, say.SecRecent} {
+	for _, want := range []string{"drop a file to transcribe", "or press u to choose one", "last transcripts"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the overview does not hold %q", want)
 		}
@@ -395,7 +394,7 @@ func TestOverviewSaysWhenNothingWaits(t *testing.T) {
 		t.Fatalf("the overview answered %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{say.SecQueueEmpty, say.SecRecentEmpty} {
+	for _, want := range []string{"nothing is waiting · drop a file above to transcribe it", "no transcript yet"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the overview does not say %q", want)
 		}
@@ -408,8 +407,8 @@ func TestOverviewSaysWhenNothingWaits(t *testing.T) {
 		t.Fatalf("the overview answered %d, want 200", rec.Code)
 	}
 	body = rec.Body.String()
-	if strings.Contains(body, say.SecQueueEmpty) {
-		t.Errorf("the overview says %q while the queue holds a recording", say.SecQueueEmpty)
+	if strings.Contains(body, "nothing is waiting") {
+		t.Error("the overview says the queue is empty while it holds a recording")
 	}
 	if !strings.Contains(body, "meeting.m4a") {
 		t.Error("the overview does not hold the recording of the queue")

@@ -20,5 +20,5 @@
 {{if .Lines}}<tr class="hits"><td colspan="6">{{range .Lines}}<a class="hit" href="{{.Href}}"><span class="time">{{.Time}}</span> {{.Text}}</a>{{end}}</td></tr>{{end}}
 {{end}}</tbody>
 </table>
-{{else}}<div class="empty">{{.Empty}}</div>{{end}}
+{{else}}<div class="empty">{{if .Searched}}nothing found{{else}}no transcript yet{{end}}</div>{{end}}
 </div>{{end}}

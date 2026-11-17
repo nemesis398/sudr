@@ -27,8 +27,6 @@ func archiveRefusal(reason string) string {
 // archiveView is what the settings page shows: the archive of the reader,
 // the place where the recordings go when they leave the server (spec §5.7).
 type archiveView struct {
-	// Title is the heading of the page.
-	Title string
 	// Kinds are the choices of the kind of the place, the stored one among
 	// them.
 	Kinds []archiveKind
@@ -40,12 +38,9 @@ type archiveView struct {
 	// WebDAV says whether the place is a WebDAV one, whose password is an
 	// app password.
 	WebDAV bool
-	// AppPassword is what the password of a WebDAV place is called.
-	AppPassword string
-	// RemoveTitle and Confirm are the words of the dialog that stands
-	// before the removal of the archive.
-	RemoveTitle string
-	Confirm     string
+	// Confirm is the text of the dialog that stands before the removal of
+	// the archive.
+	Confirm string
 	// Message says why the configuration could not be read, when it could
 	// not be.
 	Message string
@@ -73,10 +68,7 @@ func kinds(selected string) []archiveKind {
 // reader may get rid of it.
 func (s *Server) archiveOf(ctx context.Context, person string) archiveView {
 	v := archiveView{
-		Title:       say.SecArchive,
-		Kinds:       kinds(""),
-		AppPassword: say.AppPassword,
-		RemoveTitle: say.ConfirmRemove,
+		Kinds: kinds(""),
 	}
 	// The recordings that wait for the archive go with it, so the button
 	// says how many they are.

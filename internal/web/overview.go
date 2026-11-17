@@ -32,20 +32,12 @@ type view struct {
 	// Others is the household: every account and how many recordings it
 	// has waiting.
 	Others []string
-	// House is the heading of the household's list.
-	House string
 	// QueueCount is the heading of the queue.
 	QueueCount string
-	// QueueEmpty is what the queue says when it holds nothing.
-	QueueEmpty string
 	// Counter says how many recordings wait and how many are at the engine.
 	Counter string
 	// Recent are the last transcripts.
 	Recent []recentRow
-	// RecentCount is the heading of the list of the last transcripts.
-	RecentCount string
-	// RecentEmpty is what the list says when it holds nothing.
-	RecentEmpty string
 	// Need counts the recordings that want the reader, and NeedHref is
 	// the first of them.
 	Need     string
@@ -55,16 +47,8 @@ type view struct {
 	// Message is what the queue says above itself, after a write that did
 	// not work.
 	Message string
-	// The upload.
-	Drop      string
-	DropHint  string
+	// Languages are the choices of the upload.
 	Languages []language
-	Now       string
-	AddQueue  string
-	// ConfirmTitle and Confirm are the words of the dialog that stands
-	// before the cancel of every row.
-	ConfirmTitle string
-	Confirm      string
 }
 
 // queueRow is one recording of the queue.
@@ -147,22 +131,11 @@ func knownLanguage(code string) bool {
 func (s *Server) viewOf(ctx context.Context, viewer string) view {
 	now := time.Now()
 	v := view{
-		Drop:        say.SecDrop,
-		House:       say.SpaceHousehold,
-		DropHint:    say.SecDropHint,
-		RecentCount: say.SecRecent,
-		RecentEmpty: say.SecRecentEmpty,
-		Now:         say.SecNow,
-		AddQueue:    say.SecAddQueue,
-		Languages:   languages,
-		Foot:        s.foot(),
-		// The words of the dialog that stands before the cancel.
-		ConfirmTitle: say.ConfirmCancel,
-		Confirm:      say.ConfirmCancelWhy,
+		Languages: languages,
+		Foot:      s.foot(),
 		// The counts of an empty queue, so that the page says something
 		// even when the store could not be read.
 		QueueCount: fmt.Sprintf(say.SecQueue, 0),
-		QueueEmpty: say.SecQueueEmpty,
 		Counter:    fmt.Sprintf(say.Counter, 0, 0),
 	}
 

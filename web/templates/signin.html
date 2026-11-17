@@ -8,18 +8,18 @@
 </head>
 <body class="gate">
 <main class="gate">
-<h1>{{.Title}}</h1>
+<h1>{{if .First}}make the first account{{else}}sign in{{end}}</h1>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
 <form class="form" method="post" action="{{if .First}}/signin/first{{else}}/signin{{end}}">
 <input type="hidden" name="next" value="{{.Next}}">
-<div class="frow"><label class="k" for="su-user">{{.User}}</label>
+<div class="frow"><label class="k" for="su-user">username</label>
 <span><input id="su-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></span></div>
-<div class="frow"><label class="k" for="su-pass">{{.Pass}}</label>
+<div class="frow"><label class="k" for="su-pass">password</label>
 <span><input id="su-pass" name="password" type="password" autocomplete="current-password"></span></div>
-<div class="row"><button type="submit" class="btn">{{.Submit}}</button></div>
+<div class="row"><button type="submit" class="btn">{{if .First}}make the account{{else}}sign in{{end}}</button></div>
 </form>
 {{if .Provider}}
-<div class="form"><a class="btn" href="{{.ProviderHref}}">{{.ProviderBtn}}</a></div>
+<div class="form"><a class="btn" href="{{.ProviderHref}}">sign in with the house's account</a></div>
 {{end}}
 </main>
 </body>

@@ -45,18 +45,16 @@ type transcriptView struct {
 	// Words is how many words the recording has, with the word behind it.
 	Words string
 	When  string
-	// Realtime is how much faster than the real time the engine was, and
-	// RealtimeWord is the word behind it. The two are apart, because the
-	// factor gets a fixed width (spec §4.3).
-	Realtime     string
-	RealtimeWord string
+	// Realtime is how much faster than the real time the engine was. The
+	// word behind it is apart, because the factor gets a fixed width
+	// (spec §4.3).
+	Realtime string
 	// DataSrc is where the browser fetches the answer of the engine from.
 	DataSrc string
 	// Done says that the recording has a transcript.
 	Done bool
-	// NoSpeech says that the engine found no speech in the recording. It
-	// carries the sentence, and is empty when there are words.
-	NoSpeech string
+	// NoSpeech says that the engine found no speech in the recording.
+	NoSpeech bool
 	// Error is what a failed recording says.
 	Error string
 	// Shared says that the transcript is shared with the household.
@@ -65,12 +63,6 @@ type transcriptView struct {
 	CanShare bool
 	// CanDelete says that the reader owns the recording and may delete it.
 	CanDelete bool
-	// ConfirmTitle and Confirm are the words of the dialog that stands
-	// before the delete.
-	ConfirmTitle string
-	Confirm      string
-	// Overview is the name of the page the reader comes back to.
-	Overview string
 }
 
 // transcript answers the page of a recording.
@@ -104,12 +96,9 @@ func (s *Server) transcript(w http.ResponseWriter, r *http.Request) {
 // what it holds.
 func (s *Server) transcriptView(ctx context.Context, job store.Job, person string) (transcriptView, error) {
 	v := transcriptView{
-		ID:           job.ID,
-		Name:         job.Name,
-		State:        job.State,
-		ConfirmTitle: say.ConfirmDelete,
-		Confirm:      say.ConfirmDeleteWhy,
-		Overview:     say.TabOverview,
+		ID:    job.ID,
+		Name:  job.Name,
+		State: job.State,
 	}
 	if job.State == store.StateDone {
 		row, err := s.deps.Store.Transcript(ctx, job.ID)
@@ -130,12 +119,11 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 		// engine took (spec §4.4).
 		if job.Elapsed > 0 && job.AudioSeconds > 0 {
 			v.Realtime = fmt.Sprintf(say.Realtime, job.AudioSeconds/job.Elapsed)
-			v.RealtimeWord = say.RealtimeWord
 		}
 		if row.Words == 0 {
 			// The engine found no speech in the recording, so there is no
 			// script to draw (spec §5.2).
-			v.NoSpeech = say.NoSpeech
+			v.NoSpeech = true
 		} else {
 			v.DataSrc = "/transcript/" + strconv.FormatInt(job.ID, 10) + "/data"
 		}

@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 )
 
@@ -137,7 +136,7 @@ func TestSearchOddInput(t *testing.T) {
 		}
 		// The page says that nothing was found, and not that something
 		// went wrong.
-		if !strings.Contains(rec.Body.String(), say.SecNoHits) {
+		if !strings.Contains(rec.Body.String(), "nothing found") {
 			t.Errorf("the search %q does not say that nothing was found", q)
 		}
 	}

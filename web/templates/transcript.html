@@ -8,21 +8,21 @@
 <b class="tr-name">{{.Name}}</b>
 {{/* The factor has a fixed width and the word follows it, so that the
      word does not move when the factor changes (spec §4.3). */}}
-{{if .Realtime}}<span class="tr-rt"><span class="n">{{.Realtime}}</span> {{.RealtimeWord}}</span>{{end}}
+{{if .Realtime}}<span class="tr-rt"><span class="n">{{.Realtime}}</span> realtime</span>{{end}}
 </div>
 {{if .Done}}
 <div class="tr-meta">{{.Language}} · {{.Length}} · {{.Words}} · {{.When}}</div>
 {{/* The archive of the person refused the recording: the reason stands on
      its own line, because it wants the reader (spec §5.7). */}}
 {{if .Error}}<p class="tr-warn">{{.Error}}</p>{{end}}
-{{if .NoSpeech}}<p class="tr-empty">{{.NoSpeech}}</p>
+{{if .NoSpeech}}<p class="tr-empty">no speech found in this recording</p>
 {{else}}
 <div id="tape" class="tape"></div>
 <div id="script" class="script"></div>
 {{end}}
 {{else}}
 <div class="tr-meta"><span class="tr-state">{{.State}}</span>{{if .Error}} · {{.Error}}{{end}}</div>
-<p class="tr-back"><a href="/">{{.Overview}}</a></p>
+<p class="tr-back"><a href="/">Overview</a></p>
 {{end}}
 <div class="tr-acts">
 {{if .Done}}
@@ -35,7 +35,7 @@
 {{end}}
 {{if .CanShare}}{{template "share" .}}{{end}}
 {{if .CanDelete}}
-<button type="button" class="btn" id="tr-delete" data-tr-delete="{{.ID}}" data-confirm-title="{{.ConfirmTitle}}" data-confirm="{{.Confirm}}">delete</button>
+<button type="button" class="btn" id="tr-delete" data-tr-delete="{{.ID}}" data-confirm-title="delete this recording?" data-confirm="its transcript goes with it.">delete</button>
 {{end}}
 </div>
 </div>

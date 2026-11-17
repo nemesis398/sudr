@@ -14,19 +14,19 @@
 <td class="st{{.StateClass}}">{{.State}}</td>
 <td class="ln">{{.Length}}</td>
 <td class="jt">{{.When}}</td>
-<td class="ja">{{if not .Running}}<button type="button" class="btn sm" data-act="up" data-job="{{.ID}}" title="up">↑</button><button type="button" class="btn sm" data-act="down" data-job="{{.ID}}" title="down">↓</button>{{end}}{{if .Paused}}<button type="button" class="btn sm" data-act="resume" data-job="{{.ID}}">resume</button>{{else if not .Running}}<button type="button" class="btn sm" data-act="pause" data-job="{{.ID}}">pause</button>{{end}}<button type="button" class="btn sm" data-act="cancel" data-job="{{.ID}}" data-confirm-title="{{$.ConfirmTitle}}" data-confirm="{{$.Confirm}}">cancel</button></td>
+<td class="ja">{{if not .Running}}<button type="button" class="btn sm" data-act="up" data-job="{{.ID}}" title="up">↑</button><button type="button" class="btn sm" data-act="down" data-job="{{.ID}}" title="down">↓</button>{{end}}{{if .Paused}}<button type="button" class="btn sm" data-act="resume" data-job="{{.ID}}">resume</button>{{else if not .Running}}<button type="button" class="btn sm" data-act="pause" data-job="{{.ID}}">pause</button>{{end}}<button type="button" class="btn sm" data-act="cancel" data-job="{{.ID}}" data-confirm-title="cancel the transcription?" data-confirm="the engine stops and the recording is deleted.">cancel</button></td>
 </tr>
 {{end}}</tbody>
 </table>
-{{else}}<div class="empty">{{.QueueEmpty}}</div>{{end}}
-{{if .Others}}<div class="sec"><b>{{.House}}</b><span class="rule"></span></div>
+{{else}}<div class="empty">nothing is waiting · drop a file above to transcribe it</div>{{end}}
+{{if .Others}}<div class="sec"><b>the household</b><span class="rule"></span></div>
 {{range .Others}}<div class="other">{{.}}</div>{{end}}{{end}}
 </div>{{end}}
 
 {{/* The last transcripts: the ones of the reader, and in the household
      view the ones that others shared. */}}
 {{define "recent"}}<div id="recent">
-<div class="sec"><b>{{.RecentCount}}</b><span class="rule"></span></div>
+<div class="sec"><b>last transcripts</b><span class="rule"></span></div>
 {{if .Recent}}<table class="q">
 <colgroup><col><col class="c-st"><col class="c-ln"><col class="c-lg"><col class="c-wd"><col class="c-t"><col class="c-a"></colgroup>
 <thead><tr><th>name</th><th>state</th><th>length</th><th>language</th><th class="r">words</th><th>when</th><th></th></tr></thead>
@@ -42,7 +42,7 @@
 </tr>
 {{end}}</tbody>
 </table>
-{{else}}<div class="empty">{{.RecentEmpty}}</div>{{end}}
+{{else}}<div class="empty">no transcript yet</div>{{end}}
 </div>{{end}}
 
 {{/* The counter in the bar: the recordings that want the reader. */}}

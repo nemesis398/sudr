@@ -24,8 +24,9 @@ type transcripts struct {
 	Count string
 	// Rows are the transcripts, the newest first.
 	Rows []transcriptRow
-	// Empty is what the list says when it holds nothing.
-	Empty string
+	// Searched says the list is the hits of a search, so that an empty one
+	// says nothing was found and not that there is no transcript yet.
+	Searched bool
 }
 
 // transcriptRow is one transcript of the list.
@@ -59,7 +60,6 @@ type hitLine struct {
 func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcripts {
 	t := transcripts{
 		Count: fmt.Sprintf(say.SecTranscripts, 0),
-		Empty: say.SecRecentEmpty,
 	}
 	now := time.Now()
 
@@ -75,7 +75,7 @@ func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcript
 	} else {
 		// A search that finds nothing says so, and not that there is no
 		// transcript yet.
-		t.Empty = say.SecNoHits
+		t.Searched = true
 		hits, err := s.deps.Store.Search(ctx, viewer, q)
 		if err != nil {
 			slog.Error("the transcripts could not be searched", "error", err)

@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/nemesis398/sudr/internal/auth"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	webassets "github.com/nemesis398/sudr/web"
 )
@@ -37,9 +36,9 @@ func TestTheProfileHoldsThePerson(t *testing.T) {
 		"Alice Example",
 		"alice",
 		"2 recordings · 120 words · 3 minutes",
-		say.ProfileName,
-		say.ProfilePassword,
-		say.ProfileSignOut,
+		"name",
+		"password",
+		"sign out",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the profile lacks %q", want)
@@ -109,7 +108,7 @@ func TestTheProfileSetsThePassword(t *testing.T) {
 		t.Error("the password does not open the door")
 	}
 	// The page says that the account has a password now.
-	if !strings.Contains(w.get(t, "/profile").Body.String(), say.ProfileHas) {
+	if !strings.Contains(w.get(t, "/profile").Body.String(), "your account has a password of its own") {
 		t.Error("the profile does not say that the account has a password")
 	}
 }

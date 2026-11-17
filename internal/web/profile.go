@@ -30,25 +30,10 @@ type profileView struct {
 	// HasProvider says the service has a provider at all. Without one
 	// there is nothing to link.
 	HasProvider bool
-
-	// The words of the page.
-	NameLabel      string
-	DisplayLabel   string
-	UsernameLabel  string
-	Save           string
-	NumbersLabel   string
-	Numbers        string
-	PasswordLabel  string
-	PasswordLabel2 string
-	PasswordNote   string
-	PasswordBtn    string
-	LinkLabel      string
-	LinkNote       string
-	LinkBtn        string
-	DangerLabel    string
-	DangerBtn      string
-	DangerWhy      string
-	SignOut        string
+	// HasPassword says the account has a password of its own.
+	HasPassword bool
+	// Numbers counts the recordings, the words and the minutes.
+	Numbers string
 }
 
 // profileOf reads what the profile page shows.
@@ -57,21 +42,9 @@ type profileView struct {
 // the name of the account and nothing else.
 func (s *Server) profileOf(ctx context.Context, person string) profileView {
 	v := profileView{
-		NameLabel:      say.ProfileName,
-		DisplayLabel:   say.ProfileDisplay,
-		UsernameLabel:  say.ProfileUsername,
-		Save:           say.ProfileSave,
-		NumbersLabel:   say.ProfileNumbers,
-		PasswordLabel:  say.ProfilePassword,
-		PasswordLabel2: say.ProfilePassword2,
-		LinkLabel:      say.ProfileLink,
-		DangerLabel:    say.ProfileDanger,
-		DangerBtn:      say.ProfileDangerBtn,
-		DangerWhy:      say.ProfileDangerWhy,
-		SignOut:        say.ProfileSignOut,
-		HasProvider:    s.deps.OIDC != nil,
-		DisplayName:    person,
-		Username:       person,
+		HasProvider: s.deps.OIDC != nil,
+		DisplayName: person,
+		Username:    person,
 	}
 
 	account, ok, err := s.deps.Store.Account(ctx, person)
@@ -92,20 +65,7 @@ func (s *Server) profileOf(ctx context.Context, person string) profileView {
 
 	v.Archive = s.archiveOf(ctx, person)
 
-	if account.PasswordHash != "" {
-		v.PasswordNote = say.ProfileHas
-		v.PasswordBtn = say.ProfileChange
-	} else {
-		v.PasswordNote = say.ProfileHasNot
-		v.PasswordBtn = say.ProfileSet
-	}
-	if v.Linked {
-		v.LinkNote = say.ProfileLinked
-		v.LinkBtn = say.ProfileUnlinkBtn
-	} else {
-		v.LinkNote = say.ProfileNotLinked
-		v.LinkBtn = say.ProfileLinkBtn
-	}
+	v.HasPassword = account.PasswordHash != ""
 	return v
 }
 

@@ -147,7 +147,7 @@ func TestTheRealtimeFactorHasAFixedWidth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the template: %v", err)
 	}
-	if !strings.Contains(string(tpl), `<span class="n">{{.Realtime}}</span> {{.RealtimeWord}}`) {
+	if !strings.Contains(string(tpl), `<span class="n">{{.Realtime}}</span> realtime`) {
 		t.Error("the factor of the realtime does not stand in a box of its own")
 	}
 }

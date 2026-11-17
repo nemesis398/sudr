@@ -5,21 +5,8 @@
 package say
 
 const (
-	TabOverview, TabTranscripts, TabVocabulary = "Overview", "Transcripts", "Vocabulary"
-	SpaceHousehold                             = "the household"
-	SearchPlaceholder                          = "search transcripts"
-
-	SecDrop        = "drop a file to transcribe"
-	SecDropHint    = "or press u to choose one"
-	SecNow         = "transcribe now"
-	SecAddQueue    = "add to the queue"
 	SecQueue       = "queue · %d jobs"
-	SecQueueEmpty  = "nothing is waiting · drop a file above to transcribe it"
-	SecRecentEmpty = "no transcript yet"
-	SecNoHits      = "nothing found"
-	SecRecent      = "last transcripts"
 	SecTranscripts = "transcripts · %d"
-	SecArchive     = "your archive"
 	Counter        = "%d queued · %d running"
 	OthersWaiting  = "%s · %d waiting"
 
@@ -28,9 +15,8 @@ const (
 	// The factor and the word are apart, because the factor gets a fixed
 	// width and the word follows it, so that the word does not move when
 	// the factor changes (spec §4.3).
-	Realtime     = "%.1fx"
-	RealtimeWord = "realtime"
-	Words        = "%d words"
+	Realtime = "%.1fx"
+	Words    = "%d words"
 
 	FootEngineOK   = "the engine answers · %d of %d workers busy"
 	FootEngineDown = "the engine at %s does not answer: %s · trying again at %s"
@@ -61,17 +47,9 @@ const (
 	ErrSession          = "your session ended · sign in again"
 	ErrSignIn           = "the sign-in could not be finished · try again"
 	SignedOut           = "you are signed out · sign in again"
-	NoSpeech            = "no speech found in this recording"
 	Unsure              = "the model was unsure"
 
 	// The sign-in page and the two doors (spec §3.2 and §3.4).
-	SignInTitle       = "sign in"
-	SignInUser        = "username"
-	SignInPassword    = "password"
-	SignInSubmit      = "sign in"
-	SignInProvider    = "sign in with the house's account"
-	SignInFirst       = "make the first account"
-	SignInFirstSubmit = "make the account"
 	// The wrong name, the wrong password and the account that is switched
 	// off answer the same sentence, so that the answer tells nothing about
 	// which names are real.
@@ -96,7 +74,6 @@ const (
 	// first one any more.
 	ErrAccountExists = "there is already an account"
 	ErrCopy          = "the transcript could not be put on the clipboard"
-	AppPassword      = "Nextcloud app password, not the account password"
 
 	// The sentences of the server's own failures. They are visible as well:
 	// the browser writes a refusal into the footer.
@@ -111,37 +88,10 @@ const (
 	ErrReorderFailed   = "the queue could not be reordered"
 	ErrPageFailed      = "the page could not be drawn"
 
-	ConfirmDelete    = "delete this recording?"
-	ConfirmDeleteWhy = "its transcript goes with it."
-	ConfirmCancel    = "cancel the transcription?"
-	ConfirmCancelWhy = "the engine stops and the recording is deleted."
-	ConfirmRemove    = "remove your archive?"
 	ConfirmRemoveWhy = "%d recordings wait for it · they will be deleted."
-	KeepIt           = "keep it"
 
 	// The profile page (spec §4).
-	SecProfile        = "profile"
-	ProfileName       = "name"
-	ProfileDisplay    = "display name"
-	ProfileUsername   = "username"
-	ProfileSave       = "save"
-	ProfileNumbers    = "numbers"
 	ProfileCount      = "%d recordings · %d words · %d minutes"
-	ProfilePassword   = "password"
-	ProfilePassword2  = "password again"
-	ProfileSet        = "set the password"
-	ProfileChange     = "change the password"
-	ProfileHas        = "your account has a password of its own"
-	ProfileHasNot     = "your account has no password of its own"
-	ProfileLink       = "the house's sign-in"
-	ProfileLinked     = "your account is linked to the house's sign-in"
-	ProfileNotLinked  = "your account is not linked to the house's sign-in"
-	ProfileLinkBtn    = "link the house's sign-in"
-	ProfileUnlinkBtn  = "take the link away"
-	ProfileDanger     = "your recordings"
-	ProfileDangerBtn  = "delete all my recordings"
-	ProfileDangerWhy  = "your recordings, their transcripts and their files go away · your account, your vocabulary and your archive stay"
-	ProfileSignOut    = "sign out"
 	ProfileSaved      = "saved"
 	ProfileDeleted    = "your recordings are gone"
 	ErrNameEmpty      = "the name may not be empty"
@@ -154,30 +104,9 @@ const (
 	ProfileDeletedStayed = "Your other recordings are gone, but %d at the engine stayed. Delete again when they are done."
 
 	// The panel of the admin (spec §6).
-	SecAdminAccounts    = "the accounts"
-	SecAdminState       = "the state of the service"
-	SecAdminHouse       = "the housekeeping"
-	SecAdminNew         = "make a local account"
-	SecAdminPassword    = "give an account a password"
-	AdminPasswordSubmit = "set the password"
-	AdminHouseEmpty     = "nothing needs a person"
-	AdminRecordings     = "recordings"
-	AdminNewSubmit      = "make the account"
-	AdminMake           = "make an admin"
-	AdminNo             = "take the admin flag away"
-	AdminSwitchOff      = "switch the account off"
-	AdminSwitchOn       = "let the account in again"
-	AdminEngines        = "check the engines"
 	AdminEnginesAnswer  = "asked %d engines"
 	AdminEngineAnswer   = "answered %d"
 	AdminEngineNoAnswer = "no answer: %v"
-	AdminJob            = "job"
-	AdminWhose          = "whose"
-	AdminState          = "state"
-	AdminReason         = "reason"
-	AdminRequeue        = "back into the queue"
-	AdminRetry          = "try the archive again"
-	AdminFlag           = "admin"
 	AdminHung           = "the worker died"
 	AdminDisk           = "disk · %s free of %s"
 	AdminMemory         = "memory · %s"

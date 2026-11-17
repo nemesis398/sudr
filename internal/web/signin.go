@@ -22,25 +22,16 @@ import (
 
 // signInView is what the sign-in page shows.
 type signInView struct {
-	// Title is the heading of the page.
-	Title string
 	// Next is the path to come back to after the sign-in.
 	Next string
 	// Provider says the house's sign-in is there.
 	Provider bool
-	// ProviderBtn is the words of the button that starts the dance.
-	ProviderBtn string
 	// ProviderHref is where that button leads.
 	ProviderHref template.URL
 	// First says the page makes the first account.
 	First bool
 	// Message says why the last try failed.
 	Message string
-	// User and Pass are the labels of the two fields.
-	User string
-	Pass string
-	// Submit is the words of the button that signs the person in.
-	Submit string
 }
 
 // signInPage answers the sign-in page: the two doors.
@@ -57,8 +48,6 @@ func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
 
 // firstRun turns the view into the first-run page.
 func firstRun(v *signInView) {
-	v.Title = say.SignInFirst
-	v.Submit = say.SignInFirstSubmit
 	v.First = true
 }
 
@@ -67,17 +56,12 @@ func firstRun(v *signInView) {
 func (s *Server) signInView(r *http.Request) signInView {
 	next := auth.ReturnPath(r.URL.Query().Get("next"))
 	return signInView{
-		Title:       say.SignInTitle,
-		Next:        next,
-		Provider:    s.deps.OIDC != nil,
-		ProviderBtn: say.SignInProvider,
+		Next:     next,
+		Provider: s.deps.OIDC != nil,
 		// The button of the house's sign-in is a link and not a form: the
 		// dance leaves the origin of the site, and the content security
 		// policy lets a form post nowhere but the site itself.
 		ProviderHref: template.URL("/login/provider?next=" + url.QueryEscape(next)),
-		User:         say.SignInUser,
-		Pass:         say.SignInPassword,
-		Submit:       say.SignInSubmit,
 	}
 }
 

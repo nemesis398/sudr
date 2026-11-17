@@ -11,10 +11,10 @@
 <div class="app">
   <nav class="bar">
     <div class="brand">súðr</div>
-    {{range .Tabs}}<a class="tab{{if eq .Key $.Page}} on{{end}}" href="{{.Href}}">{{.Label}}</a>{{end}}
+    <a class="tab{{if eq .Page "overview"}} on{{end}}" href="/">Overview</a><a class="tab{{if eq .Page "transcripts"}} on{{end}}" href="/transcripts">Transcripts</a><a class="tab{{if eq .Page "vocabulary"}} on{{end}}" href="/vocabulary">Vocabulary</a>
     <a class="space" href="/profile">{{.DisplayName}}</a>
     <form class="search" method="get" action="/transcripts">
-      <input type="search" id="search" name="q" value="{{.Query}}" placeholder="{{.Search}}">
+      <input type="search" id="search" name="q" value="{{.Query}}" placeholder="search transcripts">
     </form>
     <div class="spacer"></div>
     {{template "need" .View}}
@@ -28,7 +28,7 @@
 <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title" hidden>
   <h4 id="dlg-title"></h4>
   <p id="dlg-text"></p>
-  <div class="row"><button type="button" class="btn" id="dlg-no">{{.Keep}}</button><button type="button" class="btn" id="dlg-yes"></button></div>
+  <div class="row"><button type="button" class="btn" id="dlg-no">keep it</button><button type="button" class="btn" id="dlg-yes"></button></div>
 </div>
 <script type="module" src="/static/sudr.mjs"></script>
 </body>
