@@ -46,7 +46,7 @@ a { color:inherit; }
 /* the heading of a section: the name, the count after it and the rule */
 .sec { display:flex; gap:0.769rem; align-items:baseline; padding:1.077rem 1.231rem 0.308rem; color:var(--subtext0); }
 .sec b { color:var(--text); }
-.sec .rule { flex:1; border-bottom:1px solid var(--surface0); transform:translateY(-0.308rem); }
+.sec .rule { flex:1 1 2rem; min-width:2rem; border-bottom:1px solid var(--surface0); transform:translateY(-0.308rem); }
 
 /* the tables of the transcripts and the queue */
 table { width:calc(100% - 2.462rem); margin:0.308rem 1.231rem 0; border-collapse:collapse; table-layout:fixed; }
@@ -129,6 +129,10 @@ footer { padding:0.769rem 1.231rem; margin:0.923rem 0 0; background:var(--mantle
   min-height:2.462rem; padding:0.154rem 0.615rem; }
 .frow:hover { background:var(--surface0); }
 .frow .k { color:var(--subtext0); }
+/* the label of a tall field stands at the top of its row, level with the
+   first line of the field */
+.frow:has(textarea) { align-items:start; }
+.frow:has(textarea) .k { padding-top:0.308rem; }
 .f { font:inherit; color:var(--text); background:var(--base); border:0; border-bottom:2px solid var(--surface1);
   padding:0.308rem 0.462rem; width:100%; }
 .f:focus { outline:none; border-bottom-color:var(--accent); }
@@ -193,7 +197,7 @@ main.gate { width:30rem; max-width:calc(100% - 2.462rem); padding:1.231rem; back
 main.gate h1 { font-size:1.077rem; color:var(--accent); margin-bottom:1.231rem; }
 main.gate .msg { margin:0 0 1.231rem; }
 main.gate .panel { margin:0; padding:0; }
-main.gate .frow { grid-template-columns:1fr; }
+main.gate .frow { grid-template-columns:1fr; padding-left:0; padding-right:0; }
 
 /* the panel of the admin: the name of an account is a field with its button
    beside it, and the two buttons of a row keep the width of their longest
