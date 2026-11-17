@@ -1,5 +1,5 @@
 {{/* The transcript page: the name of the recording, the line under it, the
-     tape, the script and the things a reader can do with it (spec §4.4).
+     tape, the script and the things a reader can do with it.
      The tape and the script are drawn by the browser from the answer of the
      engine, so the server sends the answer and gets out of the way. */}}
 {{define "transcript"}}
@@ -7,13 +7,13 @@
 <div class="tr-head">
 <b class="tr-name">{{.Name}}</b>
 {{/* The factor has a fixed width and the word follows it, so that the
-     word does not move when the factor changes (spec §4.3). */}}
+     word does not move when the factor changes. */}}
 {{if .Realtime}}<span class="tr-rt"><span class="n">{{.Realtime}}</span> realtime</span>{{end}}
 </div>
 {{if .Done}}
 <div class="tr-meta">{{.Language}} · {{.Length}} · {{.Words}} · {{.When}}</div>
 {{/* The archive of the person refused the recording: the reason stands on
-     its own line, because it wants the reader (spec §5.7). */}}
+     its own line, because it wants the reader. */}}
 {{if .Error}}<p class="tr-warn">{{.Error}}</p>{{end}}
 {{if .NoSpeech}}<p class="tr-empty">The engine found no speech in this recording.</p>
 {{else}}
@@ -29,7 +29,7 @@
 <a class="btn" href="/transcript/{{.ID}}/export/json">JSON</a>
 <a class="btn" href="/transcript/{{.ID}}/export/md">Markdown</a>
 <a class="btn" href="/transcript/{{.ID}}/export/pdf">PDF</a>
-{{/* The copy button waits for the answer of the engine: the browser shows
+{{/* The copy button waits for the engine's answer: the browser shows
      it when there is something to copy. */}}
 <button type="button" class="btn" id="tr-copy" hidden>copy</button>
 {{end}}

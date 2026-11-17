@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The browser's part of a transcript: the script and the tape (spec §4.5 and
-// §4.6). The functions here are pure, so the tests call them without a DOM,
-// and the page puts the strings they return in with innerHTML.
+// The browser's part of a transcript: the script and the tape. The functions
+// here are pure, so the tests call them without a DOM, and the page puts the
+// strings they return in with innerHTML.
 
-// THRESHOLD is the probability under which a word is marked as unsure
-// (spec §4.6). The number is a constant and not a setting.
+// THRESHOLD is the probability under which a word is marked as unsure. It is
+// a constant, not a setting.
 export const THRESHOLD = 0.6;
 
 // GAP is the silence under which two segments are drawn as one block on the
-// tape (spec §4.5). The engine cuts its segments at about 60 characters, and
+// tape. The engine cuts its segments at about 60 characters, and
 // those cuts are not pauses.
 export const GAP = 0.3;
 
@@ -53,7 +53,7 @@ export function formatTime(seconds) {
 // joinWords joins the tokens of a segment into words. The words list of the
 // engine holds tokens, not words: a token that starts with a space begins a
 // word, the others continue the current one, and the word takes the lowest
-// probability of its pieces (spec §4.6).
+// probability of its pieces.
 export function joinWords(segment) {
   const words = [];
   for (const token of segment.words ?? []) {
@@ -71,7 +71,7 @@ export function joinWords(segment) {
 }
 
 // tapeBlocks gives the stretches of speech on the tape. Segments that touch
-// or are less than 0.3 s apart are one block (spec §4.5).
+// or are less than 0.3 s apart are one block.
 export function tapeBlocks(segments) {
   const blocks = [];
   for (const seg of segments ?? []) {
@@ -87,7 +87,7 @@ export function tapeBlocks(segments) {
 
 // renderScript draws the transcript as a script: a row per segment, with the
 // time in the left column and the text in the right one. A word below the
-// threshold is marked, with the title the page passes in (spec §4.6).
+// threshold is marked, with the title the page passes in.
 export function renderScript(answer, opts = {}) {
   const threshold = opts.threshold ?? THRESHOLD;
   const unsure = opts.unsure ?? '';
@@ -103,7 +103,7 @@ export function renderScript(answer, opts = {}) {
 
 // renderTape draws the tape: the silences in one background and the speech
 // in blocks over it, each as wide as the stretch is long relative to the
-// whole recording (spec §4.5).
+// whole recording.
 export function renderTape(answer) {
   const blocks = tapeBlocks(answer.segments ?? []);
   const end = blocks.length > 0 ? blocks[blocks.length - 1].end : 0;

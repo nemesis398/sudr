@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// The tests of the browser's part: the script and the tape (spec §4.5 and
-// §4.6). The functions are pure, so they are tested without a DOM.
+// The tests of the browser's part: the script and the tape. The functions
+// are pure, so they are tested without a DOM.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,7 +29,7 @@ const answer = JSON.parse(
 );
 
 // oneHour is the shape the budget is measured on: a one-hour recording, 900
-// segments of 10 words, every word in two tokens (spec §7).
+// segments of 10 words, every word in two tokens.
 function oneHour() {
   const segments = [];
   for (let i = 0; i < 900; i++) {
@@ -139,7 +139,7 @@ test('renderScript', () => {
     'a row begins with a space',
   );
 
-  // The text of the engine is text, not markup (Review Focus 5).
+  // The text of the engine is text, not markup.
   assert.ok(html.includes('Und &lt;b&gt;das&lt;/b&gt; ist alles.'));
   assert.ok(!html.includes('<b>'), 'the script holds a tag of the engine');
 });
@@ -204,7 +204,7 @@ test('escapeHTML', () => {
 });
 
 // The budget of the browser's part: the script and the tape of a one-hour
-// recording in under 100 ms (spec §7).
+// recording in under 100 ms.
 test('the drawing of a one-hour transcript', () => {
   const big = oneHour();
   const runs = [];

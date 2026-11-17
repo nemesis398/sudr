@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The Mocha palette of the family, Mauve as the only accent, square, no
-   motion (spec §4.1 to §4.3). Every length is in rem, so the whole interface
+   motion. Every length is in rem, so the whole interface
    scales with the window. */
 :root {
   --crust:#11111b; --mantle:#181825; --base:#1e1e2e;
@@ -109,7 +109,7 @@ th.r { text-align:right; }
 .tr-name { font-size:1.077rem; overflow-wrap:anywhere; }
 .tr-rt { margin-left:auto; color:var(--mauve); font-weight:700; }
 /* The factor of the realtime gets a fixed width: the value changes, and the
-   word behind it must not move (spec §4.3). Seven characters are the widest
+   word behind it must not move. Seven characters are the widest
    factor: four digits, the point and the x. */
 .tr-rt .n { display:inline-block; width:7ch; text-align:right; }
 .tr-meta { color:var(--subtext0); margin-top:0.231rem; }
@@ -157,7 +157,7 @@ tr.hits td { padding-top:0; }
 
 /* the sign-in: the page of a person who is not signed in yet. It has no bar
    and no token, because the token reaches the browser through the layout of
-   a page that has a session (spec §3.5). */
+   a page that has a session. */
 body.gate { display:flex; align-items:center; justify-content:center; }
 main.gate { width:30rem; max-width:calc(100% - 2.462rem); padding:1.231rem; background:var(--mantle);
   outline:1px solid var(--surface0); }

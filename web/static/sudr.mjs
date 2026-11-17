@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // The script and the tape of a transcript are drawn by the browser from the
-// answer of the engine (spec §4.5 and §4.6).
+// engine's answer.
 import { plainText, renderScript, renderTape, uploadMode, opensChooser, streamLost, drawRefusal } from './script.mjs';
 
 // The clock in the bar shows the time in Berlin, the timezone the service
-// keeps its times in (spec §4.2).
+// keeps its times in.
 const clock = document.getElementById('clock');
 
 // The format of the clock is the same every minute, so it is made once.
@@ -25,7 +25,7 @@ if (clock) {
 }
 
 // The browser's part of the overview: the upload, the queue and the stream
-// of changes (spec §4.4 and §5.3).
+// of changes.
 //
 // Every write carries the token.
 const body = document.body;
@@ -252,8 +252,8 @@ document.getElementById('dlg-yes')?.addEventListener('click', () => {
   if (action) action();
 });
 
-// The transcript page: the answer of the engine, the script and the tape
-// drawn from it (spec §4.4 and §4.6).
+// The transcript page: the engine's answer, the script and the tape
+// drawn from it.
 //
 // The server sends the answer as it is stored and the browser unpacks it, so
 // that the server's part of the work is a file read and a copy.
