@@ -53,11 +53,14 @@ th { text-align:left; font-weight:400; color:var(--overlay1); font-size:0.923rem
 td { padding:0.308rem 0.615rem; height:2.462rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 tbody tr:hover td { background:var(--surface0); }
 td.r, th.r { text-align:right; }
-table.q col.c-grip { width:1.846rem; }
+/* the grip: its glyph and the cell's padding */
+table.q col.c-grip { width:2.462rem; }
 table.q col.c-st, table.q col.c-ln, table.q col.c-lg { width:6.154rem; }
 table.q col.c-wd { width:4.615rem; }
 table.q col.c-t { width:7.692rem; }
-table.q col.c-a { width:13.846rem; }
+/* the actions: the widest row is up, down, resume and cancel with their
+   2px gaps and the cell's padding, 14.524rem, and the column holds it */
+table.q col.c-a { width:15.385rem; }
 td.grip { cursor:grab; color:var(--overlay1); }
 td.jn { font-weight:700; }
 .owner { color:var(--overlay1); font-weight:400; }
@@ -69,7 +72,9 @@ td.jn { font-weight:700; }
 .btn:hover { background:var(--surface1); border-bottom-color:var(--accent); }
 .btn.sm { padding:0.231rem 0.615rem; font-size:0.923rem; }
 /* the buttons of a row stand at its right, 2px apart */
-td.ja { text-align:right; }
+/* A cell too narrow for its buttons wraps them instead of cutting the last
+   one off: the toggles of the admin on a phone. */
+td.ja { text-align:right; white-space:normal; }
 td.ja form { display:inline-flex; }
 td.ja .btn { margin-left:2px; }
 /* a button whose word swaps keeps the width of the longer word */
