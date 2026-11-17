@@ -29,25 +29,42 @@ func httptestServer(t *testing.T, h http.Handler) string {
 	return srv.URL
 }
 
-// TestFileName checks the name a recording gets in an archive: the day, the
-// name of the recording and the number when the name is taken.
+// TestFileName checks the name a recording gets in an archive: the day and
+// the name of the recording.
 func TestFileName(t *testing.T) {
+	cases := []struct {
+		name string
+		want string
+	}{
+		{"interview.m4a", "2026-11-15 interview.m4a"},
+		{"a:b?.m4a", "2026-11-15 a-b-.m4a"},
+		{"noext", "2026-11-15 noext"},
+		// Every character that a file system or SMB forbids becomes a dash.
+		{`a\b/c:d*e?f"g<h>i|j.m4a`, "2026-11-15 a-b-c-d-e-f-g-h-i-j.m4a"},
+	}
+	for _, c := range cases {
+		got := FileName(day, c.name)
+		if got != c.want {
+			t.Errorf("FileName(%q) = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// TestNumbered checks the number a taken name gets: it goes in front of the
+// extension, and the first try has none.
+func TestNumbered(t *testing.T) {
 	cases := []struct {
 		name string
 		n    int
 		want string
 	}{
-		{"interview.m4a", 1, "2026-11-15 interview.m4a"},
-		{"interview.m4a", 2, "2026-11-15 interview (2).m4a"},
-		{"a:b?.m4a", 1, "2026-11-15 a-b-.m4a"},
-		{"noext", 3, "2026-11-15 noext (3)"},
-		// Every character that a file system or SMB forbids becomes a dash.
-		{`a\b/c:d*e?f"g<h>i|j.m4a`, 1, "2026-11-15 a-b-c-d-e-f-g-h-i-j.m4a"},
+		{"2026-11-15 interview.m4a", 1, "2026-11-15 interview.m4a"},
+		{"2026-11-15 interview.m4a", 2, "2026-11-15 interview (2).m4a"},
+		{"2026-11-15 noext", 3, "2026-11-15 noext (3)"},
 	}
 	for _, c := range cases {
-		got := FileName(day, c.name, c.n)
-		if got != c.want {
-			t.Errorf("FileName(%q, %d) = %q, want %q", c.name, c.n, got, c.want)
+		if got := numbered(c.name, c.n); got != c.want {
+			t.Errorf("numbered(%q, %d) = %q, want %q", c.name, c.n, got, c.want)
 		}
 	}
 }

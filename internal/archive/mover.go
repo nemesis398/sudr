@@ -261,7 +261,7 @@ func (m *Mover) move(ctx context.Context, j store.Job) error {
 // file back.
 func (m *Mover) put(ctx context.Context, st Store, j store.Job) (string, error) {
 	// The name is the day of the upload and the name of the recording.
-	name := FileName(j.CreatedAt.Local(), j.Name, 1)
+	name := FileName(j.CreatedAt.Local(), j.Name)
 	f, err := os.Open(j.UploadPath)
 	if err != nil {
 		return "", fmt.Errorf("the recording %d could not be read: %w", j.ID, err)

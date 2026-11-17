@@ -121,13 +121,13 @@ func ParseUNC(addr string) (host string, port int, share string, err error) {
 }
 
 // FileName is the name a recording gets in an archive: the day it was
-// uploaded, a space, the name of the recording, and the number when the name
-// is taken (spec §5.7).
+// uploaded, a space and the name of the recording (spec §5.7).
 //
 // The name is safe as a file name: every character that a file system or SMB
-// forbids becomes a dash.
-func FileName(day time.Time, name string, n int) string {
-	return day.Format("2006-01-02") + " " + numbered(safeName(name), n)
+// forbids becomes a dash. The number that a taken name gets is decided by the
+// place that writes the file, which is the one that knows what is taken.
+func FileName(day time.Time, name string) string {
+	return day.Format("2006-01-02") + " " + safeName(name)
 }
 
 // safeName makes a name safe as a file name: every character that a file
