@@ -2,7 +2,7 @@
 
 // The script and the tape of a transcript are drawn by the browser from the
 // answer of the engine (spec §4.5 and §4.6).
-import { plainText, renderScript, renderTape, uploadMode, opensChooser } from './script.mjs';
+import { plainText, renderScript, renderTape, uploadMode, opensChooser, streamLost, drawRefusal } from './script.mjs';
 
 // The clock in the bar shows the time in Berlin, the timezone the service
 // keeps its times in (spec §4.2).
@@ -371,8 +371,10 @@ const openStream = () => {
   for (const name of ['queue', 'recent', 'transcripts', 'need', 'foot']) {
     stream.addEventListener(name, (e) => swap(e.data));
   }
-  stream.onerror = () => {
-    own(lost);
+  // The browser reconnects by itself after an error, so only a stream that
+  // is closed is lost.
+  stream.onerror = (e) => {
+    if (streamLost(e.target.readyState)) own(lost);
   };
 };
 
@@ -434,6 +436,11 @@ const send = async (form) => {
 const draw = async (page, id) => {
   if (!page || !id) return;
   const res = await fetch(page);
+  const refusal = drawRefusal(res);
+  if (refusal) {
+    own(refusal);
+    return;
+  }
   const html = await res.text();
   const doc = parse(html);
   const fresh = doc.querySelector('#' + id);

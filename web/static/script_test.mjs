@@ -20,6 +20,8 @@ import {
   renderTape,
   uploadMode,
   opensChooser,
+  streamLost,
+  drawRefusal,
 } from './script.mjs';
 
 const answer = JSON.parse(
@@ -260,4 +262,19 @@ test('copy and markdown take the same text', () => {
     ],
   };
   assert.equal(plainText(odd), '[00:01.00] The text of the segment.');
+});
+
+// An EventSource reconnects by itself after an error. Only a closed stream
+// is lost.
+test('lost shows only when the stream is closed', () => {
+  assert.equal(streamLost(0), false); // CONNECTING: the browser is trying again
+  assert.equal(streamLost(1), false); // OPEN
+  assert.equal(streamLost(2), true); // CLOSED
+});
+
+test('draw shows a refusal', () => {
+  const sentence = drawRefusal({ ok: false, status: 500 });
+  assert.match(sentence, /^[A-Z].*\.$/);
+  assert.equal(drawRefusal({ ok: false, status: 403 }), sentence);
+  assert.equal(drawRefusal({ ok: true, status: 200 }), '');
 });

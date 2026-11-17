@@ -151,6 +151,25 @@ export function opensChooser(e, tag, dialogOpen) {
   return !(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT');
 }
 
+// CLOSED is the readyState of an EventSource that has given up.
+const CLOSED = 2;
+
+// streamLost says whether the stream is lost. An EventSource that has an
+// error reconnects by itself and stays CONNECTING meanwhile, so only a
+// closed one is lost and worth a sentence.
+export function streamLost(readyState) {
+  return readyState === CLOSED;
+}
+
+// REFUSED is what the page says when a page it fetches again is refused.
+export const REFUSED = 'The page could not be refreshed.';
+
+// drawRefusal gives the sentence for an answer of the service that is not
+// ok, and an empty text for one that is.
+export function drawRefusal(res) {
+  return res.ok ? '' : REFUSED;
+}
+
 // plainText gives the transcript as text, one line per segment: the time in
 // brackets and the text, in the shape of the Markdown export. It is what the
 // copy button puts on the clipboard. The text is the text of the segment and
