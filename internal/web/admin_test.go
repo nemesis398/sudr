@@ -68,6 +68,22 @@ func TestOnlyAnAdminReachesThePanel(t *testing.T) {
 	}
 }
 
+// The forms of the panel carry no action: every write needs the header with
+// the token, which a plain form submit cannot send, so an action would be a
+// fallback that never works. The script sends them from their data-post.
+func TestThePanelFormsCarryNoAction(t *testing.T) {
+	w := adminWorld(t)
+	body := w.get(t, "/admin").Body.String()
+	// The search form of the page frame has an action of its own, and a read
+	// needs no token.
+	if strings.Contains(body, `action="/admin`) {
+		t.Errorf("a form of the panel carries an action: %s", body)
+	}
+	if !strings.Contains(body, `data-post="/admin/account"`) {
+		t.Errorf("the form of the new account lost its data-post")
+	}
+}
+
 // The admin may make a local account with a username and a password, and the
 // account may come in with it.
 func TestTheAdminMakesALocalAccount(t *testing.T) {
