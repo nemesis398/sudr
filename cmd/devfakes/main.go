@@ -3,9 +3,9 @@
 // Command devfakes runs the fakes the development needs: two engines, an
 // identity provider and a WebDAV server.
 //
-// They stand in for the parts of the estate that are not there while the
-// service is written: the two whisper-servers, the identity provider and the
-// server of the archive. Nothing of them is used outside the development.
+// They stand in for the services súðr talks to: the two whisper-servers, the
+// identity provider and the archive server. Nothing here is used outside
+// development.
 package main
 
 import (
@@ -33,7 +33,7 @@ func main() {
 
 	body, err := os.ReadFile(*answer)
 	if err != nil {
-		slog.Error("the answer could not be read", "path", *answer, "error", err)
+		slog.Error("read answer file", "path", *answer, "error", err)
 		os.Exit(1)
 	}
 
@@ -60,8 +60,8 @@ func serve(addr string, handler http.Handler) {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	slog.Info("listening on " + addr)
+	slog.Info("listen on " + addr)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		slog.Error("the server stopped", "address", addr, "error", err)
+		slog.Error("serve requests", "address", addr, "error", err)
 	}
 }

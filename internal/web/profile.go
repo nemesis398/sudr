@@ -30,7 +30,7 @@ const (
 
 // profileView is what the profile page shows: the person, their numbers,
 // their archive, their password, the link of the house's sign-in, the danger
-// zone and the sign-out (spec §4).
+// zone and the sign-out.
 type profileView struct {
 	// DisplayName is the name the interface shows.
 	DisplayName string
@@ -63,7 +63,7 @@ func (s *Server) profileOf(ctx context.Context, person string) profileView {
 
 	account, ok, err := s.deps.Store.Account(ctx, person)
 	if err != nil {
-		slog.Error("the account could not be read", "error", err)
+		slog.Error("read account", "error", err)
 	} else if ok {
 		v.DisplayName = account.DisplayName
 		v.Username = account.Username
@@ -72,7 +72,7 @@ func (s *Server) profileOf(ctx context.Context, person string) profileView {
 
 	totals, err := s.deps.Store.Totals(ctx, person)
 	if err != nil {
-		slog.Error("the totals could not be read", "error", err)
+		slog.Error("read totals", "error", err)
 	} else {
 		v.Numbers = fmt.Sprintf(numbersText, totals.Recordings, totals.Words, totals.Minutes)
 	}
@@ -86,7 +86,7 @@ func (s *Server) profileOf(ctx context.Context, person string) profileView {
 // profileName saves the display name of the reader.
 //
 // The username stays: it is a path and a column, and changing it would take
-// the recordings with it (spec §4).
+// the recordings with it.
 func (s *Server) profileName(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	if err := r.ParseForm(); err != nil {
@@ -99,7 +99,7 @@ func (s *Server) profileName(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.deps.Store.RenameAccount(r.Context(), person, name); err != nil {
-		slog.Error("the name could not be changed", "error", err)
+		slog.Error("change name", "error", err)
 		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
@@ -107,7 +107,7 @@ func (s *Server) profileName(w http.ResponseWriter, r *http.Request) {
 }
 
 // profilePassword sets the password of the reader, which opens the second
-// door (spec §3.2).
+// door.
 //
 // The password is written twice, because a password that is typed wrong locks
 // the person out of their own recordings, and an installation without a
@@ -132,14 +132,14 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.deps.Store.SetPassword(r.Context(), person, hash); err != nil {
-		slog.Error("the password could not be saved", "error", err)
+		slog.Error("save password", "error", err)
 		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
 	// The other sessions end with the old password: one of them may be the
 	// reason the password changes.
 	if err := s.renewSession(r.Context(), w, person); err != nil {
-		slog.Error("the sessions could not be ended", "error", err)
+		slog.Error("end sessions", "error", err)
 		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
@@ -150,18 +150,18 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 func hashOf(ctx context.Context, w http.ResponseWriter, password string) (string, bool) {
 	hash, err := hashGated(ctx, password)
 	if err != nil {
-		slog.Error("the hash of the password could not be made", "error", err)
+		slog.Error("hash password", "error", err)
 		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return "", false
 	}
 	return hash, true
 }
 
-// profileLinkRemove takes the link of the house's sign-in away (spec §3.3).
+// profileLinkRemove takes the link of the house's sign-in away.
 func (s *Server) profileLinkRemove(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	if err := s.deps.Store.SetProvider(r.Context(), person, ""); err != nil {
-		slog.Error("the link could not be taken away", "error", err)
+		slog.Error("remove provider link", "error", err)
 		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
@@ -172,7 +172,7 @@ func (s *Server) profileLinkRemove(w http.ResponseWriter, r *http.Request) {
 //
 // The account, the vocabulary and the archive settings stay: they are the
 // person's settings and not a recording. What already went into the archive
-// stays there too, because the server does not hold it any more (spec §4).
+// stays there too, because the server does not hold it any more.
 func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
@@ -181,7 +181,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 	// stops and does not write a transcript into a row that is gone.
 	jobs, err := s.deps.Store.JobsOf(ctx, person)
 	if err != nil {
-		slog.Error("the recordings could not be read", "error", err)
+		slog.Error("read recordings", "error", err)
 		refuse(w, http.StatusInternalServerError, deleteFailedText)
 		return
 	}
@@ -190,7 +190,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if err := s.deps.Queue.Cancel(ctx, person, j.ID); err != nil {
-			slog.Error("the recording could not be canceled", "id", j.ID, "error", err)
+			slog.Error("cancel recording", "id", j.ID, "error", err)
 			refuse(w, http.StatusConflict, cancelFirstText)
 			return
 		}
@@ -198,7 +198,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 
 	deleted, stayed, err := s.deps.Store.DeleteAll(ctx, person)
 	if err != nil {
-		slog.Error("the recordings could not be deleted", "error", err)
+		slog.Error("delete recordings", "error", err)
 		refuse(w, http.StatusInternalServerError, deleteFailedText)
 		return
 	}

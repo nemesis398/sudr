@@ -33,7 +33,7 @@ func adminWorld(t *testing.T) *world {
 }
 
 // Only an admin reaches the panel: a person who is not one gets a refusal
-// and not a page that hides things (spec §6).
+// and not a page that hides things.
 func TestOnlyAnAdminReachesThePanel(t *testing.T) {
 	// A person who is not an admin.
 	w := newWorld(t, "alice")

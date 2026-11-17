@@ -23,7 +23,7 @@ const (
 // action does one of the things a row of the queue offers.
 //
 // Only the owner may act on a recording: a recording of somebody else is
-// not there, so that a number tells nobody anything (spec §5.4).
+// not there, so that guessing numbers shows nothing.
 func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
@@ -63,13 +63,13 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusConflict, cancelFirstText)
 		case errors.Is(err, store.ErrState) && act == "cancel":
 			// The recording is already finished: its state is the answer,
-			// and nothing went wrong (spec §5.2).
+			// and nothing went wrong.
 			s.answerAction(w, r, id)
 		case errors.Is(err, store.ErrState):
 			// A recording that is at the engine keeps its place.
 			refuse(w, http.StatusConflict, cancelFirstText)
 		default:
-			slog.Error("the recording could not be changed", "action", act, "error", err)
+			slog.Error("change recording", "action", act, "error", err)
 			refuse(w, http.StatusInternalServerError, actionFailedText)
 		}
 		return
@@ -84,13 +84,13 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 }
 
 // removeFiles takes the files of a deleted recording away: the upload of the
-// person and the transcript of the engine. The disk is small, and the rules
-// of §5.5 and §5.6 exist to keep it free.
+// person and the transcript of the engine. The disk is small, so a file
+// that nothing points to any more must not stay on it.
 func (s *Server) removeFiles(j store.Job) {
 	if j.UploadPath != "" {
 		remove(j.UploadPath)
 	}
-	// The transcript lies where the queue wrote it (spec §5.4).
+	// The transcript lies where the queue wrote it.
 	remove(transcript.Path(s.cfg.StateDir, j.Owner, j.ID))
 }
 
@@ -113,7 +113,7 @@ func (s *Server) answerAction(w http.ResponseWriter, r *http.Request, id int64) 
 //
 // A list that does not match the queue is refused, and the answer carries
 // the queue as it is: the queue in the browser is not the queue in the
-// database any more (spec §5.2).
+// database any more.
 func (s *Server) reorder(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
@@ -141,7 +141,7 @@ func (s *Server) reorder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		slog.Error("the queue could not be reordered", "error", err)
+		slog.Error("reorder queue", "error", err)
 		refuse(w, http.StatusInternalServerError, reorderFailedText)
 		return
 	}

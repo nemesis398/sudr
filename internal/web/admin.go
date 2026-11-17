@@ -52,12 +52,11 @@ const (
 // engineTimeout is how long the check of an engine waits for its answer.
 //
 // The check is a button and not the page, because an engine that is busy
-// answers in seconds and the page has to answer in a millisecond
-// (spec §6).
+// answers in seconds and the page has to answer in a millisecond.
 const engineTimeout = 2 * time.Second
 
 // adminView is what the panel of the admin shows: the accounts, the state of
-// the service and the housekeeping (spec §6).
+// the service and the housekeeping.
 type adminView struct {
 	// Accounts is the household, with the number of recordings of each.
 	Accounts []adminAccount
@@ -69,7 +68,7 @@ type adminView struct {
 	Workers string
 	// Jobs says how many recordings wait, run and are done.
 	Jobs string
-	// Engines are the answers of the engines, after a check.
+	// Engines are the engines' answers, after a check.
 	Engines []engineRow
 	// House is the list of the jobs that need a person.
 	House []adminJob
@@ -107,12 +106,12 @@ func (s *Server) adminOf(ctx context.Context) adminView {
 
 	accounts, err := s.deps.Store.ListAccounts(ctx)
 	if err != nil {
-		slog.Error("the accounts could not be read", "error", err)
+		slog.Error("read accounts", "error", err)
 		return v
 	}
 	counts, err := s.deps.Store.CountsByOwner(ctx)
 	if err != nil {
-		slog.Error("the recordings could not be counted", "error", err)
+		slog.Error("count recordings", "error", err)
 		return v
 	}
 	for _, a := range accounts {
@@ -138,15 +137,14 @@ func (s *Server) adminOf(ctx context.Context) adminView {
 // died, and the ones whose archive refused them.
 //
 // The list names the job and the reason, and nothing else: an admin is an
-// admin of the service, not a reader of the household's recordings
-// (spec §6).
+// admin of the service, not a reader of the household's recordings.
 func (s *Server) houseOf(ctx context.Context) []adminJob {
 	out := []adminJob{}
 
 	// The recordings that wait for their archive.
 	pending, err := s.deps.Store.PendingArchive(ctx)
 	if err != nil {
-		slog.Error("the recordings that wait for an archive could not be read", "error", err)
+		slog.Error("list pending archives", "error", err)
 		return out
 	}
 	for _, j := range pending {
@@ -167,7 +165,7 @@ func (s *Server) houseOf(ctx context.Context) []adminJob {
 	// no worker holds them.
 	running, err := s.deps.Store.Running(ctx)
 	if err != nil {
-		slog.Error("the running recordings could not be read", "error", err)
+		slog.Error("read running recordings", "error", err)
 		return out
 	}
 	atEngine := s.deps.Queue.AtEngine()
@@ -189,7 +187,7 @@ func (s *Server) houseOf(ctx context.Context) []adminJob {
 // admin asks for the admin flag before the panel.
 //
 // A person who is not an admin gets a refusal and not a page that hides
-// things (spec §6).
+// things.
 func (s *Server) admin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		person := auth.FromContext(r.Context())
@@ -206,7 +204,7 @@ func (s *Server) admin(next http.Handler) http.Handler {
 func (s *Server) isAdmin(ctx context.Context, person string) bool {
 	account, ok, err := s.deps.Store.Account(ctx, person)
 	if err != nil {
-		slog.Error("the account could not be read", "error", err)
+		slog.Error("read account", "error", err)
 		return false
 	}
 	return ok && account.IsAdmin && !account.IsDisabled
@@ -215,7 +213,7 @@ func (s *Server) isAdmin(ctx context.Context, person string) bool {
 // adminAccount makes a local account with a username and a password.
 //
 // The username goes through the slug of the name, so that it is a name like
-// every other (spec §3.2).
+// every other.
 func (s *Server) adminAccount(w http.ResponseWriter, r *http.Request) {
 	username, hash, ok := s.accountForm(w, r)
 	if !ok {
@@ -235,7 +233,7 @@ func (s *Server) adminAccount(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusConflict, accountTakenText)
 			return
 		}
-		slog.Error("the account could not be made", "error", err)
+		slog.Error("make account", "error", err)
 		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
@@ -250,7 +248,7 @@ func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	if err := s.deps.Store.SetPassword(ctx, username, hash); err != nil {
-		refuseAccountWrite(w, "the password could not be saved", err)
+		refuseAccountWrite(w, "save password", err)
 		return
 	}
 	// A new password ends the sessions of the account. The admin who sets
@@ -262,7 +260,7 @@ func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
 		err = s.endSessions(ctx, username)
 	}
 	if err != nil {
-		slog.Error("the sessions could not be ended", "error", err)
+		slog.Error("end sessions", "error", err)
 		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return
 	}
@@ -322,25 +320,25 @@ func (s *Server) adminChange(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.deps.Store.RenameAccount(r.Context(), username, name); err != nil {
-			refuseAccountWrite(w, "the name could not be changed", err)
+			refuseAccountWrite(w, "change name", err)
 			return
 		}
 	case "admin":
 		if err := s.deps.Store.SetAdmin(r.Context(), username, r.PostFormValue("admin") == "on"); err != nil {
-			refuseAccountWrite(w, "the admin flag could not be changed", err)
+			refuseAccountWrite(w, "change admin flag", err)
 			return
 		}
 	case "disable":
 		off := r.PostFormValue("disabled") == "on"
 		if err := s.deps.Store.SetDisabled(r.Context(), username, off); err != nil {
-			refuseAccountWrite(w, "the account could not be switched", err)
+			refuseAccountWrite(w, "switch account", err)
 			return
 		}
 		// The sessions of a switched-off account end, so that letting it in
 		// again does not bring them back.
 		if off {
 			if err := s.endSessions(r.Context(), username); err != nil {
-				slog.Error("the sessions could not be ended", "error", err)
+				slog.Error("end sessions", "error", err)
 				refuse(w, http.StatusInternalServerError, saveFailedText)
 				return
 			}
@@ -388,7 +386,7 @@ func (s *Server) housekeeping(w http.ResponseWriter, r *http.Request) {
 				refuse(w, http.StatusConflict, notRunningText)
 				return
 			}
-			slog.Error("the recording could not be requeued", "id", id, "error", err)
+			slog.Error("requeue recording", "id", id, "error", err)
 			refuse(w, http.StatusInternalServerError, actionFailedText)
 			return
 		}
@@ -404,7 +402,7 @@ func (s *Server) housekeeping(w http.ResponseWriter, r *http.Request) {
 				refuse(w, http.StatusConflict, notWaitingText)
 				return
 			}
-			slog.Error("the archive could not be tried again", "id", id, "error", err)
+			slog.Error("retry archive", "id", id, "error", err)
 			refuse(w, http.StatusBadGateway, archiveNoAnswerText)
 			return
 		}
@@ -418,8 +416,7 @@ func (s *Server) housekeeping(w http.ResponseWriter, r *http.Request) {
 // checkEngines asks every engine whether it answers, and keeps what came
 // back, so that the page shows it.
 //
-// The check is a write of its own, so that the page itself stays quick
-// (spec §6).
+// The check is a write of its own, so that the page itself stays quick.
 func (s *Server) checkEngines(w http.ResponseWriter, r *http.Request) {
 	rows := make([]engineRow, 0, len(s.cfg.Instances))
 	for _, base := range s.cfg.Instances {
@@ -431,7 +428,7 @@ func (s *Server) checkEngines(w http.ResponseWriter, r *http.Request) {
 	answer(w, fmt.Sprintf(enginesAskedText, len(rows)))
 }
 
-// enginesOf gives the answers of the last check of the engines.
+// enginesOf gives the engines' answers to the last check.
 func (s *Server) enginesOf() []engineRow {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -472,8 +469,7 @@ func diskOf(path string) string {
 // memoryOf says how much memory the service holds.
 //
 // The memory comes from /proc/self/statm and not from runtime.ReadMemStats,
-// which stops the world and would cost more than the page it is asked for
-// (spec §6).
+// which stops the world and would cost more than the page it is asked for.
 func memoryOf() string {
 	data, err := os.ReadFile("/proc/self/statm")
 	if err != nil {
@@ -503,7 +499,7 @@ func workersOf(q *queue.Queue) string {
 func jobsOf(ctx context.Context, st *store.Store) string {
 	counts, err := st.CountsByState(ctx)
 	if err != nil {
-		slog.Error("the recordings could not be counted", "error", err)
+		slog.Error("count recordings", "error", err)
 		return fmt.Sprintf(jobsText, 0, 0, 0)
 	}
 	waiting := counts[store.StateQueued] + counts[store.StatePaused]

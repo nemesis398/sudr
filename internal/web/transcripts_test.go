@@ -24,7 +24,7 @@ func transcribed(t *testing.T, w *world, owner, name string, segs ...store.Segme
 }
 
 // The line of a hit is escaped before it is marked, so that a transcript
-// that holds markup can never inject it (spec §4.8, Review Focus 5).
+// that holds markup can never inject it.
 func TestMarkEscapesFirst(t *testing.T) {
 	got := string(markHTML("a <b> \uE000c\uE001 & d"))
 	want := "a &lt;b&gt; <mark>c</mark> &amp; d"
@@ -105,7 +105,7 @@ func TestSearchPage(t *testing.T) {
 
 // The link of a hit names the line in hundredths of a second, the way the
 // browser names the lines of the script. A broken answer with a time below
-// zero names the line at zero and not with a minus (spec §4.6).
+// zero names the line at zero and not with a minus.
 func TestHitLinkNamesTheLine(t *testing.T) {
 	w := newWorld(t, "alice")
 	id := transcribed(t, w, "alice", "interview.wav",
@@ -191,7 +191,7 @@ func TestSearchKeepsTheQuery(t *testing.T) {
 }
 
 // The bar shows the name of the person and it leads to the profile. The
-// switch of the space is gone: the household is one view now (spec §4).
+// switch of the space is gone: the household is one view now.
 func TestTheBarShowsTheName(t *testing.T) {
 	w := newWorld(t, "alice")
 	body := w.get(t, "/").Body.String()
@@ -221,7 +221,7 @@ func TestTranscriptsCarriesNoIDTwice(t *testing.T) {
 }
 
 // The list of the transcripts page is a piece like every other, so that the
-// event stream can push it when the hits change (spec §4.8). The query comes
+// event stream can push it when the hits change. The query comes
 // with the subscriber, because the hits depend on what was searched for.
 func TestFragmentsOfTheTranscriptsPage(t *testing.T) {
 	w := newWorld(t, "alice")

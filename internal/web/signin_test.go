@@ -51,7 +51,7 @@ func storeWith(t *testing.T, accounts ...store.Account) *store.Store {
 }
 
 // localServer is a server without a provider: the accounts of the house have
-// their own passwords (spec §3.2).
+// their own passwords.
 func localServer(t *testing.T, st *store.Store) *Server {
 	t.Helper()
 	return New(testConfig(t, config.Config{
@@ -68,7 +68,7 @@ func localServer(t *testing.T, st *store.Store) *Server {
 }
 
 // providerServer is a server with a provider behind a server, so that the
-// whole dance can be walked.
+// whole flow can be walked.
 func providerServer(t *testing.T, st *store.Store, username, name string) (*Server, *httptest.Server) {
 	t.Helper()
 	// The provider has to know its own address, and it only has one after
@@ -124,7 +124,7 @@ func cookieOf(rec *httptest.ResponseRecorder, name string) *http.Cookie {
 	return nil
 }
 
-// dance walks the provider's dance and gives the answer of the callback.
+// dance walks the provider's flow and gives the answer of the callback.
 //
 // The steps are made by hand, because the guard of the service wants the
 // site's own host and the fake provider has no guard.
@@ -150,7 +150,7 @@ func dance(t *testing.T, h http.Handler, fake *httptest.Server, path string, coo
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The browser keeps its own cookies across the dance: the cookie of the
+	// The browser keeps its own cookies across the flow: the cookie of the
 	// sign-in and, in a link, the session of the reader.
 	all := append([]*http.Cookie{}, cookies...)
 	all = append(all, login)

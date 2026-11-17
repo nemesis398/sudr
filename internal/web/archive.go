@@ -38,7 +38,7 @@ func archiveRefusal(reason string) string {
 }
 
 // archiveView is what the settings page shows: the archive of the reader,
-// the place where the recordings go when they leave the server (spec §5.7).
+// the place where the recordings go when they leave the server.
 type archiveView struct {
 	// Kinds are the choices of the kind of the place, the stored one among
 	// them.
@@ -88,7 +88,7 @@ func (s *Server) archiveOf(ctx context.Context, person string) archiveView {
 	pending := 0
 	list, err := s.deps.Store.PendingFor(ctx, person)
 	if err != nil {
-		slog.Error("the recordings that wait for an archive could not be read", "error", err)
+		slog.Error("list pending archives", "error", err)
 	} else {
 		pending = len(list)
 	}
@@ -99,7 +99,7 @@ func (s *Server) archiveOf(ctx context.Context, person string) archiveView {
 		// The configuration is there and cannot be read. The fields stay
 		// empty, the page says why, and the archive may still be taken
 		// away.
-		slog.Error("the archive could not be read", "person", person, "error", err)
+		slog.Error("read archive", "person", person, "error", err)
 		v.Has = true
 		v.Message = archiveUnreadableText
 		return v
@@ -118,13 +118,13 @@ func (s *Server) archiveOf(ctx context.Context, person string) archiveView {
 // saveArchive writes the archive of the reader.
 //
 // The place is checked before it is saved: a setting that does not work is
-// no setting (spec §5.7). The password of a person is never shown again,
+// no setting. The password of a person is never shown again,
 // so an empty field keeps the one that is stored.
 func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
 	if err := r.ParseForm(); err != nil {
-		slog.Error("the archive form could not be read", "person", person, "error", err)
+		slog.Error("read archive form", "person", person, "error", err)
 		refuse(w, http.StatusBadRequest, archiveNotSavedText)
 		return
 	}
@@ -142,7 +142,7 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			// The stored password cannot be known, so the save is
 			// refused and the page says what is wrong.
-			slog.Error("the archive could not be read", "person", person, "error", err)
+			slog.Error("read archive", "person", person, "error", err)
 			refuse(w, http.StatusBadRequest, archiveUnreadableText)
 			return
 		}
@@ -155,26 +155,26 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 	// log: the error of a connection holds addresses, and a person could
 	// use them to probe what the service can reach.
 	if err := archive.Check(c, s.cfg.Reserved()); err != nil {
-		slog.Warn("the archive address was refused", "person", person, "error", err)
+		slog.Warn("check archive address", "person", person, "error", err)
 		refuse(w, http.StatusBadRequest, archiveForbiddenText)
 		return
 	}
 	st, err := archive.Open(c)
 	if err != nil {
-		slog.Warn("the archive could not be opened", "person", person, "error", err)
+		slog.Warn("open archive", "person", person, "error", err)
 		refuse(w, http.StatusBadRequest, archiveAddressText)
 		return
 	}
 	// The check has a budget of its own: the archive package gives it 20 s,
 	// so that a place that does not answer may not hold the page.
 	if err := st.Check(ctx); err != nil {
-		slog.Warn("the archive does not answer", "person", person, "error", err)
+		slog.Warn("check archive", "person", person, "error", err)
 		refuse(w, http.StatusBadRequest, archiveNoAnswerText)
 		return
 	}
 
 	if err := archive.Save(s.cfg.StateDir, person, c); err != nil {
-		slog.Error("the archive could not be written", "person", person, "error", err)
+		slog.Error("write archive", "person", person, "error", err)
 		refuse(w, http.StatusInternalServerError, archiveNotSavedText)
 		return
 	}
@@ -184,7 +184,7 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 // removeArchive takes the archive of the reader away.
 //
 // The recordings that wait for the archive go with it: they have nowhere to
-// go (spec §5.5). The answer carries no sentence: the page shows that the
+// go. The answer carries no sentence: the page shows that the
 // archive is gone.
 func (s *Server) removeArchive(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -193,13 +193,13 @@ func (s *Server) removeArchive(w http.ResponseWriter, r *http.Request) {
 	// recordings that wait for it deleted by the rule that moves the
 	// recordings, so nothing is lost when the deletion below fails.
 	if err := archive.Remove(s.cfg.StateDir, person); err != nil {
-		slog.Error("the archive could not be removed", "person", person, "error", err)
+		slog.Error("remove archive", "person", person, "error", err)
 		refuse(w, http.StatusInternalServerError, archiveNotRemovedText)
 		return
 	}
 	if s.deps.Mover != nil {
 		if _, err := s.deps.Mover.DropPending(ctx, person); err != nil {
-			slog.Error("the recordings that wait for an archive could not be deleted", "error", err)
+			slog.Error("delete pending archive recordings", "error", err)
 			refuse(w, http.StatusInternalServerError, archiveNotRemovedText)
 			return
 		}

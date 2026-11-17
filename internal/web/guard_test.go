@@ -164,7 +164,7 @@ func TestZeroIsNoPage(t *testing.T) {
 }
 
 // The health check answers ok to any host: it carries no data, and the
-// checker sends the address of the container.
+// checker sends the host's own address.
 func TestGuardHealthCheckAnswersAnyHost(t *testing.T) {
 	rec := do(guarded(testToken), "GET", "/healthz", "192.0.2.10:8090", nil)
 	if rec.Code != 200 {
@@ -266,7 +266,7 @@ func TestGuardRefusesAWrongTokenOfTheRightLength(t *testing.T) {
 // The sign-in and the first-run page are written without a session, so they
 // carry no token: the token reaches the browser only through the layout of a
 // page that has one, and handing it out on the sign-in page would make it
-// public and take away its protection of every other write (spec §3.5).
+// public and take away its protection of every other write.
 //
 // Every other write still needs the token, and a write from another site is
 // still refused.

@@ -19,7 +19,7 @@ import (
 const transcriptsCountText = "transcripts · %d"
 
 // transcripts is what the transcripts page draws: the transcripts the reader
-// may see, or the hits of a search (spec §4.8).
+// may see, or the hits of a search.
 type transcripts struct {
 	// Count is the heading of the list.
 	Count string
@@ -57,7 +57,7 @@ type hitLine struct {
 //
 // The results are drawn here and not by the browser, because the index marks
 // the hits and the marks have to be turned into HTML after the line is
-// escaped (spec §4.8).
+// escaped.
 func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcripts {
 	t := transcripts{
 		Count: fmt.Sprintf(transcriptsCountText, 0),
@@ -67,7 +67,7 @@ func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcript
 	if strings.TrimSpace(q) == "" {
 		listed, err := s.deps.Store.Transcripts(ctx, viewer)
 		if err != nil {
-			slog.Error("the transcripts could not be read", "error", err)
+			slog.Error("read transcripts", "error", err)
 			return t
 		}
 		for _, l := range listed {
@@ -79,7 +79,7 @@ func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcript
 		t.Searched = true
 		hits, err := s.deps.Store.Search(ctx, viewer, q)
 		if err != nil {
-			slog.Error("the transcripts could not be searched", "error", err)
+			slog.Error("search transcripts", "error", err)
 			return t
 		}
 		for _, h := range hits {
@@ -106,7 +106,7 @@ func transcriptRowOf(l store.Listed, viewer string, lines []store.Line, now time
 	for _, line := range lines {
 		// The line is named in hundredths of a second, the way the
 		// browser names the lines of the script, so that the link finds
-		// the line (spec §4.6).
+		// the line.
 		cs := transcript.Centiseconds(line.Start)
 		row.Lines = append(row.Lines, hitLine{
 			Href: "/transcript/" + strconv.FormatInt(l.Job.ID, 10) + "#t-" + strconv.FormatInt(cs, 10),
@@ -119,7 +119,7 @@ func transcriptRowOf(l store.Listed, viewer string, lines []store.Line, now time
 
 // markHTML turns a line of a hit into HTML: the text is escaped first, and
 // only then do the two private-use characters become <mark> and </mark>, so
-// that a transcript that holds markup can never inject it (spec §4.8).
+// that a transcript that holds markup can never inject it.
 func markHTML(s string) template.HTML {
 	escaped := html.EscapeString(s)
 	escaped = strings.ReplaceAll(escaped, store.MarkOpen, "<mark>")

@@ -44,12 +44,12 @@ type Deps struct {
 	// Sessions sign the session cookie and check it.
 	Sessions auth.Sessions
 	// OIDC is the sign-in through the identity provider. It may be nil, and
-	// then the accounts of the house have their own passwords (spec §3.2).
+	// then the accounts of the house have their own passwords.
 	OIDC *auth.OIDC
 	// Lockout counts the wrong tries of the sign-in. Without one the
 	// server makes one.
 	Lockout *auth.Lockout
-	// Token is the secret every write has to carry (spec §8).
+	// Token is the secret every write has to carry.
 	Token string
 }
 
@@ -62,7 +62,7 @@ type Server struct {
 	// test can put a person into the context itself (auth.WithPerson) and
 	// use the same routes.
 	gate func(http.Handler) http.Handler
-	// mu guards the answers of the last check of the engines.
+	// mu guards the engines' answers to the last check.
 	mu sync.Mutex
 	// engines are the answers of the last check, so that the page shows
 	// them after the button was pressed.
@@ -136,7 +136,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.Handle("GET /transcripts", s.gate(s.page("transcripts")))
 	mux.Handle("GET /vocabulary", s.gate(s.page("vocabulary")))
 	mux.Handle("GET /profile", s.gate(s.page("profile")))
-	// The settings page is the profile page now (spec §4). The old address
+	// The settings page is the profile page now. The old address
 	// leads there, so that a bookmark of it still works.
 	mux.HandleFunc("GET /settings", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/profile", http.StatusSeeOther)
@@ -160,7 +160,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.Handle("POST /profile/archive/remove", s.gate(http.HandlerFunc(s.removeArchive)))
 
 	// The panel of the admin is for the admins, and a person who is not one
-	// gets a refusal and not a page (spec §6).
+	// gets a refusal and not a page.
 	mux.Handle("GET /admin", s.gate(s.admin(s.page("admin"))))
 	mux.Handle("POST /admin/account", s.gate(s.admin(http.HandlerFunc(s.adminAccount))))
 	mux.Handle("POST /admin/account/password", s.gate(s.admin(http.HandlerFunc(s.adminPassword))))
@@ -190,7 +190,7 @@ func (s *Server) session(next http.Handler) http.Handler {
 func (s *Server) current(ctx context.Context, person string, epoch int64) bool {
 	account, ok, err := s.deps.Store.Account(ctx, person)
 	if err != nil {
-		slog.Error("the account of the session could not be read", "error", err)
+		slog.Error("read session account", "error", err)
 		return false
 	}
 	return ok && !account.IsDisabled && account.SessionEpoch == epoch
@@ -233,7 +233,7 @@ func (s *Server) page(key string) http.HandlerFunc {
 		ctx := r.Context()
 		person := auth.FromContext(ctx)
 		// The overview shows the queue and the last transcripts; the other
-		// pages show the counter and the footer only (spec §7).
+		// pages show the counter and the footer only.
 		var v view
 		if key == "overview" {
 			v = s.viewOf(ctx, person)
@@ -274,11 +274,11 @@ func (s *Server) barData(key string, r *http.Request, person string) pageData {
 // the reader, and the username when the account cannot be read.
 //
 // The bar shows the name of the person: the household is one view now, and
-// the switch of the space is gone (spec §5).
+// the switch of the space is gone.
 func (s *Server) displayName(ctx context.Context, person string) string {
 	account, ok, err := s.deps.Store.Account(ctx, person)
 	if err != nil {
-		slog.Error("the account could not be read", "error", err)
+		slog.Error("read account", "error", err)
 		return person
 	}
 	if !ok || account.DisplayName == "" {
@@ -304,7 +304,7 @@ func (s *Server) drawTemplate(w http.ResponseWriter, status int, name string, da
 		// The error says which template and which field: a page that
 		// cannot be drawn is a bug in the binary, and the reader only
 		// sees that something went wrong.
-		slog.Error("the page could not be drawn", "template", name, "error", err)
+		slog.Error("draw page", "template", name, "error", err)
 		http.Error(w, pageFailedText, http.StatusInternalServerError)
 		return
 	}

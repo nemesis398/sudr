@@ -23,7 +23,7 @@ import (
 	"github.com/nemesis398/sudr/internal/transcript"
 )
 
-// fixture is the answer of the engine that the tests store: the file of the
+// fixture is the engine's answer that the tests store: the file of the
 // fixture of the repository, read once.
 func fixture(t *testing.T) []byte {
 	t.Helper()
@@ -102,7 +102,7 @@ func unpack(t *testing.T, b []byte) []byte {
 
 // The owner of a recording sees the share and the delete. Another person sees
 // nothing of it while it is not shared, and the transcript without the share
-// and the delete once it is shared (spec §5.4).
+// and the delete once it is shared.
 func TestPageOwnerAndShared(t *testing.T) {
 	w := newWorld(t, "alice")
 	id, _ := doneJob(t, w, "alice", "interview.wav", 412)
@@ -215,7 +215,7 @@ func TestPageStates(t *testing.T) {
 	}
 	body = rec.Body.String()
 	// The factor of the realtime stands in a box of its own, and the word
-	// follows it (spec §4.3).
+	// follows it.
 	for _, want := range []string{"german", "3.1 min", "412 words", ">18.6x</span> realtime"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page does not hold %q: %s", want, body)
@@ -225,7 +225,7 @@ func TestPageStates(t *testing.T) {
 
 // A transcript that cannot be read is an error and not a recording without
 // speech: the page must not say that a recording has no speech when nobody
-// knows what it holds (spec §4.9).
+// knows what it holds.
 func TestTranscriptThatCannotBeReadIsAnError(t *testing.T) {
 	w := newWorld(t, "alice")
 	id, _ := doneJob(t, w, "alice", "interview.wav", 412)
@@ -251,7 +251,7 @@ func TestTranscriptThatCannotBeReadIsAnError(t *testing.T) {
 }
 
 // A recording whose archive refused it says so on its page: the reason is
-// the only thing the person can act on (spec §5.7).
+// the only thing the person can act on.
 func TestTheArchiveRefusalReachesThePage(t *testing.T) {
 	w := newWorld(t, "alice")
 	id, _ := doneJob(t, w, "alice", "interview.wav", 412)
@@ -270,8 +270,8 @@ func TestTheArchiveRefusalReachesThePage(t *testing.T) {
 	}
 }
 
-// The answer of the engine is sent as it is stored: compressed for a browser
-// that takes gzip, and unpacked for one that does not (spec §4.6).
+// The engine's answer is sent as it is stored: compressed for a browser
+// that takes gzip, and unpacked for one that does not.
 func TestDataIsTheAnswer(t *testing.T) {
 	w := newWorld(t, "alice")
 	id, answer := doneJob(t, w, "alice", "interview.wav", 412)
@@ -343,13 +343,13 @@ func TestDataRefusesGzipWhenTheClientSaysSo(t *testing.T) {
 	}
 }
 
-// The three exports of a transcript (spec §4.10).
+// The three exports of a transcript.
 func TestExports(t *testing.T) {
 	w := newWorld(t, "alice")
 	id, answer := doneJob(t, w, "alice", "interview.wav", 412)
 	base := "/transcript/" + strconv.FormatInt(id, 10) + "/export/"
 
-	// JSON: the answer of the engine, as it is.
+	// JSON: the engine's answer, as it is.
 	rec := w.get(t, base+"json")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the json answered %d, want 200: %s", rec.Code, rec.Body.String())
@@ -397,8 +397,8 @@ func TestExports(t *testing.T) {
 }
 
 // The delete of the transcript page takes the files of the recording away:
-// the answer of the engine of a done recording and the kept upload of a
-// failed one (spec §5.5).
+// the engine's answer for a done recording and the kept upload of a
+// failed one.
 func TestDeleteRemovesFiles(t *testing.T) {
 	w := newWorld(t, "alice")
 
@@ -473,7 +473,7 @@ func TestShareOnlyOwner(t *testing.T) {
 	}
 }
 
-// A name is shown and never interpreted (Review Focus 5).
+// A name is shown and never interpreted as markup.
 func TestNameEscaped(t *testing.T) {
 	w := newWorld(t, "alice")
 	id, _ := doneJob(t, w, "alice", "<script>alert(1)</script>.m4a", 412)
@@ -491,7 +491,7 @@ func TestNameEscaped(t *testing.T) {
 	}
 }
 
-// Only a number is a recording (spec §5.4).
+// Only a number is a recording.
 func TestNumbersOnly(t *testing.T) {
 	w := newWorld(t, "alice")
 	for _, path := range []string{"/transcript/abc", "/transcript/1x", "/transcript/-1"} {
@@ -502,7 +502,7 @@ func TestNumbersOnly(t *testing.T) {
 	}
 }
 
-// The copy button waits for the answer of the engine: a recording without
+// The copy button waits for the engine's answer: a recording without
 // speech has nothing to copy, and the button comes out of its hiding when
 // the answer is there.
 func TestCopyWaitsForTheAnswer(t *testing.T) {
@@ -528,7 +528,7 @@ func TestCopyWaitsForTheAnswer(t *testing.T) {
 }
 
 // The transcript page carries the bar and the footer, and not the queue of
-// the reader: it shows no recording that waits (spec §7).
+// the reader: it shows no recording that waits.
 func TestPageHasTheBarAndTheFoot(t *testing.T) {
 	w := newWorld(t, "alice")
 	id, _ := doneJob(t, w, "alice", "interview.wav", 412)

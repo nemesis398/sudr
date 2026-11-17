@@ -24,7 +24,7 @@ const (
 )
 
 // vocabularyView is what the vocabulary page shows: the file of the reader
-// and the number of its words (spec §4.7).
+// and the number of its words.
 type vocabularyView struct {
 	// Count is the heading of the page.
 	Count string
@@ -42,7 +42,7 @@ type vocabularyView struct {
 func (s *Server) vocabularyOf(person string) vocabularyView {
 	text, err := vocab.Load(vocab.Path(s.cfg.StateDir, person))
 	if err != nil {
-		slog.Error("the vocabulary could not be read", "person", person, "error", err)
+		slog.Error("read vocabulary", "person", person, "error", err)
 		msg, ok := vocabReason(err)
 		if !ok {
 			msg = vocabFailedText
@@ -66,7 +66,7 @@ func (s *Server) vocabularyOf(person string) vocabularyView {
 func (s *Server) saveVocabulary(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	if err := r.ParseForm(); err != nil {
-		slog.Error("the vocabulary form could not be read", "person", person, "error", err)
+		slog.Warn("read vocabulary form", "person", person, "error", err)
 		refuse(w, http.StatusBadRequest, vocabFailedText)
 		return
 	}
@@ -74,7 +74,7 @@ func (s *Server) saveVocabulary(w http.ResponseWriter, r *http.Request) {
 	if err := vocab.Save(vocab.Path(s.cfg.StateDir, person), text); err != nil {
 		msg, ok := vocabReason(err)
 		if !ok {
-			slog.Error("the vocabulary could not be saved", "person", person, "error", err)
+			slog.Error("save vocabulary", "person", person, "error", err)
 			msg = vocabNotSavedText
 		}
 		refuse(w, http.StatusBadRequest, msg)

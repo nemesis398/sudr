@@ -17,7 +17,7 @@ const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 
 // Every request must carry the Host of the site, which stops a hostile name
 // that resolves to the service from reading the page. One path is exempt:
 // GET /healthz answers ok to any host, because it carries no data and the
-// health checker sends the address of the container. A HEAD is exempt with
+// health checker sends the host's own address. A HEAD is exempt with
 // it, because the route answers that too.
 //
 // Every request that is not a GET or a HEAD must be a POST, and it must carry
@@ -30,7 +30,7 @@ const contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 
 // through the layout of a page that has one. Handing the token out on the
 // sign-in page would make it public and take away its protection of every
 // other write, so the guard exempts these two paths by name and keeps the
-// other rules for them (spec §3.5).
+// other rules for them.
 //
 // A request that the browser marks as coming from another site
 // (Sec-Fetch-Site of cross-site or same-site) is refused unless it is a

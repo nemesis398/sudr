@@ -53,7 +53,7 @@ var (
 	errNoFile   = errors.New("web: the body carries no file")
 )
 
-// The limits of an upload (spec §5.3): four gigabytes, three hours and five
+// The limits of an upload: four gigabytes, three hours and five
 // gigabytes that stay free on the state directory's file system. Variables
 // so a test can lower them.
 var (
@@ -72,8 +72,7 @@ func statfsFree(path string) (int64, error) {
 	return int64(st.Bavail) * int64(st.Bsize), nil
 }
 
-// upload takes a recording and puts it into the queue of its person
-// (spec §5.3).
+// upload takes a recording and puts it into the queue of its person.
 //
 // The order of the steps is the order of the spec: the person, the mode and
 // the language, the waiting count, the length the browser announced, the
@@ -98,10 +97,10 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// The waiting count: the eleventh recording is refused before any of it
-	// is stored (spec §5.2).
+	// is stored.
 	counts, err := s.deps.Store.WaitingByOwner(ctx)
 	if err != nil {
-		slog.Error("the queues could not be read", "error", err)
+		slog.Error("read queues", "error", err)
 		refuse(w, http.StatusInternalServerError, queueUnreadableText)
 		return
 	}
@@ -127,9 +126,9 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	part, err := filePart(r)
 	if err != nil {
 		if errors.Is(err, errNoFile) {
-			slog.Error("the body carries no file")
+			slog.Error("find file in upload")
 		} else {
-			slog.Error("the body could not be read", "error", err)
+			slog.Error("read body", "error", err)
 		}
 		refuse(w, http.StatusUnprocessableEntity, notMediaText)
 		return
@@ -137,13 +136,13 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 	name := media.CleanName(part.FileName())
 	dir := filepath.Join(s.cfg.StateDir, "uploads", person)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		slog.Error("the upload directory could not be made", "path", dir, "error", err)
+		slog.Error("make upload directory", "path", dir, "error", err)
 		refuse(w, http.StatusInternalServerError, storeFailedText)
 		return
 	}
 	path, err := uploadPath(dir, media.Ext(part.FileName()))
 	if err != nil {
-		slog.Error("the name of the recording could not be made", "error", err)
+		slog.Error("name upload file", "error", err)
 		refuse(w, http.StatusInternalServerError, storeFailedText)
 		return
 	}
@@ -164,7 +163,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	case err != nil:
 		remove(path)
-		slog.Error("the recording could not be written", "path", path, "error", err)
+		slog.Error("write recording", "path", path, "error", err)
 		refuse(w, http.StatusInternalServerError, writeFailedText)
 		return
 	}
@@ -176,7 +175,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// What the file is: ffprobe decides, not the name (spec §5.3).
+	// What the file is: ffprobe decides, not the name.
 	//
 	// A probe that ran out of time and a host without ffprobe are not the
 	// file's fault, so they get their own sentences and their own status:
@@ -190,13 +189,13 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, media.ErrNotMedia):
 			refuse(w, http.StatusUnprocessableEntity, notMediaText)
 		case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
-			slog.Error("the probe did not finish", "error", err)
+			slog.Error("probe upload", "error", err)
 			refuse(w, http.StatusInternalServerError, probeTimeoutText)
 		case errors.Is(err, exec.ErrNotFound):
-			slog.Error("ffprobe is not installed", "error", err)
+			slog.Error("find ffprobe", "error", err)
 			refuse(w, http.StatusInternalServerError, noProbeText)
 		default:
-			slog.Error("the recording could not be read", "error", err)
+			slog.Error("read recording", "error", err)
 			refuse(w, http.StatusUnprocessableEntity, notMediaText)
 		}
 		return
@@ -223,7 +222,7 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusConflict, fmt.Sprintf(queueFullText, store.MaxWaiting, store.MaxWaiting))
 			return
 		}
-		slog.Error("the recording could not be queued", "error", err)
+		slog.Error("queue recording", "error", err)
 		refuse(w, http.StatusInternalServerError, jobFailedText)
 		return
 	}
@@ -313,7 +312,7 @@ func writeUpload(path string, part io.Reader, limit int64) (int64, error) {
 func (s *Server) room(size int64) bool {
 	free, err := freeSpace(s.cfg.StateDir)
 	if err != nil {
-		slog.Error("the free space could not be read", "error", err)
+		slog.Error("read free space", "error", err)
 		return false
 	}
 	return free-size >= freeReserve
@@ -322,6 +321,6 @@ func (s *Server) room(size int64) bool {
 // remove takes a file away. A file that is not there is not an error.
 func remove(path string) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		slog.Error("the file could not be deleted", "path", path, "error", err)
+		slog.Error("delete file", "path", path, "error", err)
 	}
 }

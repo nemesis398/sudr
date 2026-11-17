@@ -16,8 +16,8 @@ import (
 	"github.com/nemesis398/sudr/internal/vocab"
 )
 
-// theFile is the vocabulary file of the plan, the one Task 7 reads: a word
-// per line, then the fields after " | ".
+// theFile is a vocabulary file: a word per line, then the fields after
+// " | ".
 const theFile = `# comment
    # an indented comment
 Huginn | lang=de,en | heard=Hugin;who gin

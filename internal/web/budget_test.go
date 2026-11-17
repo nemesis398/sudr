@@ -28,7 +28,7 @@ import (
 	"github.com/nemesis398/sudr/internal/transcript"
 )
 
-// The budgets of the service (spec §7). Each one is a test, and each one is
+// The budgets of the service. Each one is a test, and each one is
 // measured in the process, around ServeHTTP, the way skrá measures its own.
 //
 // The shapes are the ones of the spec, because a p95 without a shape is not a
@@ -87,7 +87,7 @@ func measure(t *testing.T, n int, h http.Handler, req func() *http.Request) []ti
 	return d
 }
 
-// engineWord and engineSegment are the parts of the answer of the engine that
+// engineWord and engineSegment are the parts of the engine's answer that
 // the test writes. The shape is the one of the fixture of the repository.
 type engineWord struct {
 	Word        string  `json:"word"`
@@ -104,9 +104,9 @@ type engineSegment struct {
 	Words []engineWord `json:"words"`
 }
 
-// oneHourAnswer is the answer of the engine for a one-hour recording: 900
+// oneHourAnswer is the engine's answer for a one-hour recording: 900
 // segments of ten words, 9,000 words in all. It is the shape the budgets of
-// the transcript and of the export are measured on (spec §7).
+// the transcript and of the export are measured on.
 func oneHourAnswer(t *testing.T) []byte {
 	t.Helper()
 	segments := make([]engineSegment, 0, 900)
@@ -169,7 +169,7 @@ func oneHourJob(t *testing.T, w *world, owner, name string, answer []byte) int64
 }
 
 // bigWav is the file of the upload budget: 500 MB of WAV, made once with
-// ffmpeg (spec §7).
+// ffmpeg.
 func bigWav(t *testing.T) string {
 	t.Helper()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
@@ -218,7 +218,7 @@ func uploadRequest(t *testing.T, path string) *http.Request {
 }
 
 // overview is the shape the budgets are measured on: the overview with ten
-// rows in the queue and twenty transcripts in the list (spec §7).
+// rows in the queue and twenty transcripts in the list.
 //
 // The transcripts come first, so that the queue of the person never holds
 // more than the limit of ten waiting recordings.
@@ -235,9 +235,9 @@ func overview(t testing.TB) *world {
 	return w
 }
 
-// BenchmarkPage draws the overview in the shape of the page budget. It
-// weighs what the pool of the page buffers and the reuse of the row reader
-// of the store save, against the budget of TestBudgets.
+// BenchmarkPage draws the overview in the shape of the page budget and
+// reports its allocations, so that a change to the page can be compared
+// against the budget TestBudgets holds.
 func BenchmarkPage(b *testing.B) {
 	w := overview(b)
 	h := w.handler(b)
@@ -254,7 +254,7 @@ func BenchmarkPage(b *testing.B) {
 	}
 }
 
-// TestBudgets holds súðr to the budgets of the spec §7.
+// TestBudgets holds súðr to its budgets.
 func TestBudgets(t *testing.T) {
 	t.Run("page", func(t *testing.T) {
 		w := overview(t)
@@ -320,7 +320,7 @@ func TestBudgets(t *testing.T) {
 		within(t, "GET /transcript/"+strconv.FormatInt(id, 10), page, 99, 5*time.Millisecond)
 
 		// The browser takes the answer as it is stored, compressed, and draws
-		// the words itself (spec §4.6).
+		// the words itself.
 		data := measure(t, 200, h, func() *http.Request {
 			req := httptest.NewRequest("GET", "/transcript/"+strconv.FormatInt(id, 10)+"/data", nil)
 			req.Host = testHost
@@ -412,8 +412,7 @@ func retained() int64 {
 	return int64(ms.HeapSys - ms.HeapReleased)
 }
 
-// TestTheIdleMemory holds the idle service to the memory budget of the spec
-// §7.
+// TestTheIdleMemory holds the idle service to its memory budget.
 //
 // The service has worked before the measurement, so that the caches are warm
 // and the number is of a service that has been used. The memory goes back to

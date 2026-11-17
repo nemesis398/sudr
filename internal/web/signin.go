@@ -72,7 +72,7 @@ type signInView struct {
 // signInPage answers the sign-in page: the two doors.
 //
 // An installation without a provider and without an account has nobody to
-// sign in as, so its page is the first-run page instead (spec §3.2).
+// sign in as, so its page is the first-run page instead.
 func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
 	v := s.signInView(r)
 	if !v.Provider && s.noAccount(r.Context()) {
@@ -94,7 +94,7 @@ func (s *Server) signInView(r *http.Request) signInView {
 		Next:     next,
 		Provider: s.deps.OIDC != nil,
 		// The button of the house's sign-in is a link and not a form: the
-		// dance leaves the origin of the site, and the content security
+		// sign-in flow leaves the origin of the site, and the content security
 		// policy lets a form post nowhere but the site itself.
 		ProviderHref: template.URL("/login/provider?next=" + url.QueryEscape(next)),
 	}
@@ -104,7 +104,7 @@ func (s *Server) signInView(r *http.Request) signInView {
 //
 // A name that is no account, an account that is switched off and a wrong
 // password answer the same sentence and take the same time, so that the
-// answer tells nothing about which names are real (spec §3.2).
+// answer tells nothing about which names are real.
 func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
 	if !s.parseSignInForm(w, r) {
 		return
@@ -136,7 +136,7 @@ func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
 		account, found, err = s.deps.Store.Account(r.Context(), username)
 		if err != nil {
 			release(false)
-			slog.Error("the account could not be read", "error", err)
+			slog.Error("read account", "error", err)
 			s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 			return
 		}
@@ -187,7 +187,7 @@ func (s *Server) parseSignInForm(w http.ResponseWriter, r *http.Request) bool {
 //
 // The account is made in one transaction that fails when an account is
 // already there, so that two people who find the page at the same time
-// cannot both become the first admin (spec §3.2).
+// cannot both become the first admin.
 func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 	if s.deps.OIDC != nil {
 		// With a provider the page is not offered: the provider's policy is
@@ -209,7 +209,7 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := hashGated(r.Context(), password)
 	if err != nil {
-		slog.Error("the hash of the password could not be made", "error", err)
+		slog.Error("hash password", "error", err)
 		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
@@ -224,7 +224,7 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 			s.signInRefused(w, r, http.StatusConflict, accountExistsText)
 			return
 		}
-		slog.Error("the first account could not be made", "error", err)
+		slog.Error("make first account", "error", err)
 		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
@@ -246,26 +246,26 @@ func (s *Server) startLink(w http.ResponseWriter, r *http.Request) {
 
 // startProvider sends the browser to the provider.
 //
-// The link says whether the dance signs a person in or links an account to
-// the house's sign-in; both are the same dance otherwise.
+// The link says whether the flow signs a person in or links an account to
+// the house's sign-in; both are the same flow otherwise.
 func (s *Server) startProvider(w http.ResponseWriter, r *http.Request, link bool) {
 	if s.deps.OIDC == nil {
 		s.signInRefused(w, r, http.StatusNotFound, signInFailedText)
 		return
 	}
 	if err := s.deps.OIDC.Start(w, r, link); err != nil {
-		slog.Error("the dance could not begin", "error", err)
+		slog.Error("start provider sign-in", "error", err)
 		s.signInRefused(w, r, http.StatusBadGateway, signInFailedText)
 		return
 	}
 }
 
-// providerCallback ends the provider's dance.
+// providerCallback ends the provider sign-in.
 //
 // The account that carries the provider's name is found, and the person
 // signs in. An account that is not there is made, unless another account
 // holds the username the slug of the provider's name would give: that
-// account is not taken over (spec §3.1).
+// account is not taken over.
 func (s *Server) providerCallback(w http.ResponseWriter, r *http.Request) {
 	if s.deps.OIDC == nil {
 		s.signInRefused(w, r, http.StatusNotFound, signInFailedText)
@@ -273,7 +273,7 @@ func (s *Server) providerCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.deps.OIDC.Finish(w, r)
 	if err != nil {
-		slog.Error("the sign-in could not be finished", "error", err)
+		slog.Error("finish provider sign-in", "error", err)
 		s.signInRefused(w, r, http.StatusBadRequest, signInFailedText)
 		return
 	}
@@ -290,7 +290,7 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 	ctx := r.Context()
 	account, found, err := s.deps.Store.AccountByProvider(ctx, id.Provider)
 	if err != nil {
-		slog.Error("the account of the provider could not be read", "error", err)
+		slog.Error("read provider account", "error", err)
 		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
@@ -313,7 +313,7 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 	// itself like an account of the house does not get that account.
 	_, exists, err := s.deps.Store.Account(ctx, username)
 	if err != nil {
-		slog.Error("the account could not be read", "error", err)
+		slog.Error("read account", "error", err)
 		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
@@ -338,7 +338,7 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 			s.signInRefused(w, r, http.StatusConflict, fmt.Sprintf(nameTakenText, username))
 			return
 		}
-		slog.Error("the account could not be made", "error", err)
+		slog.Error("make account", "error", err)
 		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
@@ -352,7 +352,7 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 //
 // The flag is set when the account is made and only then: after that the
 // panel owns it, so that an admin who takes the flag away does not get it
-// back with the next restart (spec §6).
+// back with the next restart.
 func (s *Server) isFirstAdmin(username string) bool {
 	return slices.Contains(s.cfg.Admins, username)
 }
@@ -362,7 +362,7 @@ func (s *Server) isFirstAdmin(username string) bool {
 //
 // The link refuses when the provider's name already sits on another account:
 // two accounts are never merged, because a merge would take one person's
-// recordings into another's account (spec §3.3).
+// recordings into another's account.
 //
 // The session is read here and not taken from the context: the callback is
 // not behind the gate, because a sign-in has no session yet, and the link
@@ -381,7 +381,7 @@ func (s *Server) linkProvider(w http.ResponseWriter, r *http.Request, id auth.Id
 			s.signInRefused(w, r, http.StatusConflict, providerTakenText)
 			return
 		}
-		slog.Error("the provider's name could not be written", "error", err)
+		slog.Error("save provider name", "error", err)
 		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
@@ -395,7 +395,7 @@ func (s *Server) linkProvider(w http.ResponseWriter, r *http.Request, id auth.Id
 func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 	s.deps.Sessions.Clear(w)
 	if err := s.endSessions(r.Context(), auth.FromContext(r.Context())); err != nil {
-		slog.Error("the sessions could not be ended", "error", err)
+		slog.Error("end sessions", "error", err)
 		refuse(w, http.StatusInternalServerError, signOutFailedText)
 		return
 	}
@@ -462,7 +462,7 @@ func (s *Server) drawSignIn(w http.ResponseWriter, status int, v signInView) {
 func (s *Server) noAccount(ctx context.Context) bool {
 	n, err := s.deps.Store.CountAccounts(ctx)
 	if err != nil {
-		slog.Error("the accounts could not be counted", "error", err)
+		slog.Error("count accounts", "error", err)
 		return false
 	}
 	return n == 0
@@ -484,14 +484,14 @@ func slug(name string) (string, bool) {
 //
 // The sign-in checks a password against it when there is no account, so that
 // the answer takes as long as the answer of a wrong password and the time
-// says nothing about which names are real (spec §3.2).
+// says nothing about which names are real.
 func dummyHash() string {
 	hash, err := auth.DummyHash()
 	if err != nil {
 		// The random source is broken. The check is skipped, and the
 		// answer is the same either way: a name without an account is
 		// refused.
-		slog.Error("the hash of a throwaway value could not be made", "error", err)
+		slog.Error("hash dummy password", "error", err)
 		return ""
 	}
 	return hash

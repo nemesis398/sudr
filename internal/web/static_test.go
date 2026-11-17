@@ -131,7 +131,7 @@ func TestTheStylesheetKeepsItsBreakpoint(t *testing.T) {
 }
 
 // The factor of the realtime gets a fixed width: the value changes with every
-// recording, and the word behind it must not move (spec §4.3).
+// recording, and the word behind it must not move.
 func TestTheRealtimeFactorHasAFixedWidth(t *testing.T) {
 	body, err := webassets.Assets.ReadFile("static/sudr.css")
 	if err != nil {

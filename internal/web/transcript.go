@@ -30,11 +30,10 @@ const (
 	notSharableText   = "That recording has no transcript to share yet."
 )
 
-// transcriptView is what the transcript page draws (spec §4.4).
+// transcriptView is what the transcript page draws.
 //
 // The tape and the script are not here: the browser draws them from the
-// answer of the engine, so that the server sends a file and gets out of the
-// way (spec §4.6).
+// engine's answer, so that the server sends a file and gets out of the way.
 type transcriptView struct {
 	// ID is the number of the recording.
 	ID int64
@@ -49,10 +48,9 @@ type transcriptView struct {
 	Words string
 	When  string
 	// Realtime is how much faster than the real time the engine was. The
-	// word behind it is apart, because the factor gets a fixed width
-	// (spec §4.3).
+	// word behind it is apart, because the factor gets a fixed width.
 	Realtime string
-	// DataSrc is where the browser fetches the answer of the engine from.
+	// DataSrc is where the browser fetches the engine's answer from.
 	DataSrc string
 	// Done says that the recording has a transcript.
 	Done bool
@@ -70,8 +68,8 @@ type transcriptView struct {
 
 // transcript answers the page of a recording.
 //
-// A recording of somebody else that is not shared is not there, so that a
-// number tells nobody anything (spec §5.4).
+// A recording of somebody else that is not shared is not there, so that
+// guessing numbers shows nothing.
 func (s *Server) transcript(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
@@ -81,7 +79,7 @@ func (s *Server) transcript(w http.ResponseWriter, r *http.Request) {
 	}
 	view, err := s.transcriptView(ctx, job, person)
 	if err != nil {
-		slog.Error("the transcript of the recording could not be read",
+		slog.Error("read transcript",
 			"recording", job.ID, "error", err)
 		refuse(w, http.StatusInternalServerError, pageFailedText)
 		return
@@ -108,7 +106,7 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 		if err != nil {
 			// A transcript that cannot be read is an error and not an
 			// empty transcript: the page must not say that a recording has
-			// no speech when nobody knows what it holds (spec §4.9).
+			// no speech when nobody knows what it holds.
 			return v, err
 		}
 		v.Done = true
@@ -119,13 +117,13 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 		v.Shared = job.Shared
 		v.CanShare = job.Owner == person
 		// The realtime is the length of the recording over the time the
-		// engine took (spec §4.4).
+		// engine took.
 		if job.Elapsed > 0 && job.AudioSeconds > 0 {
 			v.Realtime = fmt.Sprintf(realtimeText, job.AudioSeconds/job.Elapsed)
 		}
 		if row.Words == 0 {
 			// The engine found no speech in the recording, so there is no
-			// script to draw (spec §5.2).
+			// script to draw.
 			v.NoSpeech = true
 		} else {
 			v.DataSrc = "/transcript/" + strconv.FormatInt(job.ID, 10) + "/data"
@@ -141,7 +139,7 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 		v.Error = failText(job.Error)
 	}
 	// Only the owner may act on a recording, and a recording that is at the
-	// engine keeps its place (spec §5.4).
+	// engine keeps its place.
 	v.CanDelete = job.Owner == person && job.State != store.StateRunning
 	return v, nil
 }
@@ -167,10 +165,10 @@ func failText(reason string) string {
 	return reason
 }
 
-// transcriptData answers the answer of the engine.
+// transcriptData sends the engine's answer.
 //
 // The file is sent as it is stored: compressed for a browser that takes
-// gzip, and unpacked for one that does not (spec §4.6).
+// gzip, and unpacked for one that does not.
 func (s *Server) transcriptData(w http.ResponseWriter, r *http.Request) {
 	job, ok := s.transcriptJob(w, r)
 	if !ok {
@@ -225,9 +223,8 @@ func gzipAllowed(params string) bool {
 	return true
 }
 
-// transcriptExport answers one of the three exports of a transcript
-// (spec §4.10): the answer of the engine as JSON, the transcript as Markdown
-// and the transcript as a PDF.
+// transcriptExport answers one of the three exports of a transcript: the
+// engine's answer as JSON, the transcript as Markdown, or as a PDF.
 func (s *Server) transcriptExport(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	job, ok := s.transcriptJob(w, r)
@@ -237,8 +234,8 @@ func (s *Server) transcriptExport(w http.ResponseWriter, r *http.Request) {
 	format := r.PathValue("format")
 	switch format {
 	case "json":
-		// The JSON export is the answer of the engine as it is, sent from
-		// the compressed file (spec §4.10).
+		// The JSON export is the engine's answer as it is, sent from
+		// the compressed file.
 		body, found := s.answerOf(w, job, true)
 		if !found {
 			return
@@ -256,14 +253,14 @@ func (s *Server) transcriptExport(w http.ResponseWriter, r *http.Request) {
 		}
 		parsed, err := transcript.Parse(answer)
 		if err != nil {
-			slog.Error("the answer of the engine could not be read",
+			slog.Error("read engine answer",
 				"recording", job.ID, "error", err)
 			refuse(w, http.StatusInternalServerError, pageFailedText)
 			return
 		}
 		model, err := s.exportModel(ctx, job, parsed)
 		if err != nil {
-			slog.Error("the transcript of the recording could not be read",
+			slog.Error("read transcript",
 				"recording", job.ID, "error", err)
 			refuse(w, http.StatusInternalServerError, pageFailedText)
 			return
@@ -278,7 +275,7 @@ func (s *Server) transcriptExport(w http.ResponseWriter, r *http.Request) {
 			err = export.PDF(&buf, model, true)
 		}
 		if err != nil {
-			slog.Error("the export could not be written", "recording", job.ID, "error", err)
+			slog.Error("write export", "recording", job.ID, "error", err)
 			refuse(w, http.StatusInternalServerError, pageFailedText)
 			return
 		}
@@ -293,7 +290,7 @@ func (s *Server) transcriptExport(w http.ResponseWriter, r *http.Request) {
 
 // exportModel is the transcript of a recording, ready to be written out: the
 // title, the source file, the language, the length, the number of words, the
-// moment it was transcribed and the segments with their times (spec §4.10).
+// moment it was transcribed and the segments with their times.
 func (s *Server) exportModel(ctx context.Context, job store.Job, answer transcript.Answer) (export.Model, error) {
 	row, err := s.deps.Store.Transcript(ctx, job.ID)
 	if err != nil {
@@ -312,8 +309,7 @@ func (s *Server) exportModel(ctx context.Context, job store.Job, answer transcri
 
 // share shares a transcript with the household, or takes it back.
 //
-// Only the owner may do it, so a transcript of somebody else is not there
-// (spec §5.4).
+// Only the owner may do it, so a transcript of somebody else is not there.
 func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id, ok := jobID(r.PathValue("id"))
@@ -343,7 +339,7 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusConflict, notSharableText)
 		return
 	default:
-		slog.Error("the transcript could not be shared", "recording", id, "error", err)
+		slog.Error("share transcript", "recording", id, "error", err)
 		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
@@ -357,8 +353,8 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 
 // visibleJob reads the recording of the path as the reader may see it.
 //
-// A recording of somebody else that is not shared is not there, so that a
-// number tells nobody anything (spec §5.4).
+// A recording of somebody else that is not shared is not there, so that
+// guessing numbers shows nothing.
 func (s *Server) visibleJob(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	id, ok := jobID(r.PathValue("id"))
 	if !ok {
@@ -387,7 +383,7 @@ func (s *Server) transcriptJob(w http.ResponseWriter, r *http.Request) (store.Jo
 	return job, true
 }
 
-// answerOf reads the answer of the engine and refuses when it cannot be
+// answerOf reads the engine's answer and refuses when it cannot be
 // read.
 //
 // The refusal is the same everywhere: the answer is not there, so the
@@ -395,7 +391,7 @@ func (s *Server) transcriptJob(w http.ResponseWriter, r *http.Request) (store.Jo
 func (s *Server) answerOf(w http.ResponseWriter, job store.Job, packed bool) ([]byte, bool) {
 	body, err := s.answer(job, packed)
 	if err != nil {
-		slog.Error("the answer of the engine could not be read",
+		slog.Error("read engine answer",
 			"recording", job.ID, "error", err)
 		refuse(w, http.StatusNotFound, noSuchText)
 		return nil, false
@@ -403,8 +399,8 @@ func (s *Server) answerOf(w http.ResponseWriter, job store.Job, packed bool) ([]
 	return body, true
 }
 
-// answer reads the answer of the engine of a recording: the stored bytes of
-// the compressed file, or what is in them.
+// answer reads the engine's answer for a recording: the bytes of the
+// compressed file as stored, or what is in them.
 func (s *Server) answer(job store.Job, packed bool) ([]byte, error) {
 	path := transcript.Path(s.cfg.StateDir, job.Owner, job.ID)
 	if packed {

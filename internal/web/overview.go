@@ -29,7 +29,7 @@ const (
 // recentLimit is how many of the last transcripts the overview shows.
 const recentLimit = 20
 
-// needGlyph marks the recordings that want the reader (spec §4.4).
+// needGlyph marks the recordings that want the reader.
 const needGlyph = "⚠"
 
 // view is what the pieces of the page draw.
@@ -87,7 +87,7 @@ type recentRow struct {
 	Owner string
 }
 
-// stateClass is the colour a state carries (spec §5.1): a recording that
+// stateClass is the colour a state carries: a recording that
 // could not be transcribed is red, one that was stopped is grey and one that
 // waits for a person is peach. A state is a word in the row and, where it
 // applies, a colour: never a colour alone.
@@ -116,7 +116,7 @@ type language struct {
 const langAuto = "auto"
 
 // languages are the choices of the upload: the language of the recording
-// or the one the engine is to hear (spec §5.3). The upload refuses every
+// or the one the engine is to hear. The upload refuses every
 // other language, so the list is the one place that says which there are.
 var languages = []language{
 	{Value: langAuto, Label: langAuto, Selected: true},
@@ -149,7 +149,7 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 	// The queue of the reader.
 	queue, err := s.deps.Store.Queue(ctx, viewer)
 	if err != nil {
-		slog.Error("the queue could not be read", "error", err)
+		slog.Error("read queue", "error", err)
 		return v
 	}
 	waiting, running := 0, 0
@@ -177,7 +177,7 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 	// others shared.
 	recent, err := s.deps.Store.Recent(ctx, viewer, recentLimit)
 	if err != nil {
-		slog.Error("the last transcripts could not be read", "error", err)
+		slog.Error("list latest transcripts", "error", err)
 		return v
 	}
 	for _, l := range recent {
@@ -196,15 +196,15 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 	}
 
 	// The household: every account, with how many recordings each has
-	// waiting. An account without a recording is in it too (spec §5).
+	// waiting. An account without a recording is in it too.
 	accounts, err := s.deps.Store.ListAccounts(ctx)
 	if err != nil {
-		slog.Error("the accounts could not be read", "error", err)
+		slog.Error("read accounts", "error", err)
 		return v
 	}
 	counts, err := s.deps.Store.WaitingByOwner(ctx)
 	if err != nil {
-		slog.Error("the queues of the household could not be read", "error", err)
+		slog.Error("read all queues", "error", err)
 		return v
 	}
 	for _, a := range accounts {
@@ -220,7 +220,7 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 // the counter of the recordings that want the reader and what the engines do.
 //
 // The transcript page shows neither the queue nor the last transcripts, so
-// it does not read them (spec §7).
+// it does not read them.
 func (s *Server) barOf(ctx context.Context, viewer string) view {
 	v := view{Foot: s.foot()}
 	v.Need, v.NeedHref = s.needOf(ctx, viewer)
@@ -228,11 +228,11 @@ func (s *Server) barOf(ctx context.Context, viewer string) view {
 }
 
 // needOf is the counter in the bar: how many recordings want the reader and
-// the first of them (spec §4.4). Nothing is shown when there are none.
+// the first of them. Nothing is shown when there are none.
 func (s *Server) needOf(ctx context.Context, viewer string) (string, string) {
 	count, first, err := s.deps.Store.Attention(ctx, viewer)
 	if err != nil {
-		slog.Error("the recordings that want attention could not be read", "error", err)
+		slog.Error("list recordings that need attention", "error", err)
 		return "", ""
 	}
 	if count == 0 {
@@ -287,7 +287,7 @@ func piecesOf(page string) []string {
 //
 // The query comes with it: the list of the transcripts page is the hits of
 // the search, and the hits depend on what was searched for, so the list is
-// a piece like every other and the stream can push it (spec §4.8).
+// a piece like every other and the stream can push it.
 func (s *Server) fragments(viewer, page, q string) map[string]string {
 	ctx := context.Background()
 	out := map[string]string{}
@@ -320,7 +320,7 @@ func (s *Server) piece(name string, v view) []byte {
 func drawPiece[T any](tpl *template.Template, name string, data T) []byte {
 	var buf bytes.Buffer
 	if err := tpl.ExecuteTemplate(&buf, name, data); err != nil {
-		slog.Error("a piece of the page could not be drawn", "piece", name, "error", err)
+		slog.Error("draw page piece", "piece", name, "error", err)
 		return nil
 	}
 	return buf.Bytes()
@@ -332,7 +332,7 @@ func (s *Server) foot() string {
 }
 
 // footText is the sentence of the footer: what the engines answer, and
-// which one does not answer and when it is tried again (spec §5.2).
+// which one does not answer and when it is tried again.
 func footText(status []queue.InstanceStatus, now time.Time) string {
 	busy := busyOf(status)
 	for _, in := range status {

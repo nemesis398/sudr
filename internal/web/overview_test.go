@@ -392,7 +392,7 @@ func TestOverviewSaysWhenNothingWaits(t *testing.T) {
 }
 
 // The pieces of a page without a queue are the counter and the footer: the
-// pages that show no recording do not draw the queue (spec §7).
+// pages that show no recording do not draw the queue.
 func TestFragmentsOfAPageWithoutAQueue(t *testing.T) {
 	w := newWorld(t, "alice")
 	createJob(t, w, "alice", "waiting.wav", 10)
@@ -408,7 +408,7 @@ func TestFragmentsOfAPageWithoutAQueue(t *testing.T) {
 }
 
 // A failed recording is red and a stopped one is grey, and the word is
-// always there as well (spec §5.1). A state is never a colour alone.
+// always there as well. A state is never a colour alone.
 func TestTheStateOfARecordingHasItsColour(t *testing.T) {
 	w := newWorld(t, "alice")
 	ctx := context.Background()

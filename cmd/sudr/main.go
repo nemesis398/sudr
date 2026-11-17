@@ -32,37 +32,36 @@ func main() {
 
 	cfg, err := config.Load(*path)
 	if err != nil {
-		slog.Error("the configuration is not usable", "error", err)
+		slog.Error("load configuration", "error", err)
 		os.Exit(1)
 	}
 
 	if err := os.MkdirAll(cfg.StateDir, 0o700); err != nil {
-		slog.Error("the state directory could not be made", "error", err)
+		slog.Error("make state directory", "error", err)
 		os.Exit(1)
 	}
 
 	sessionKey, err := web.LoadOrCreateSecret(filepath.Join(cfg.StateDir, "session-key"))
 	if err != nil {
-		slog.Error("the session key could not be read", "error", err)
+		slog.Error("read session key", "error", err)
 		os.Exit(1)
 	}
 
 	token, err := web.LoadOrCreateSecret(filepath.Join(cfg.StateDir, "token"))
 	if err != nil {
-		slog.Error("the token could not be read", "error", err)
+		slog.Error("read token", "error", err)
 		os.Exit(1)
 	}
 
 	sessions := auth.Sessions{Key: sessionKey, Secure: cfg.Secure()}
 
-	// The provider is optional: an installation without one has the
-	// accounts of the house and their own passwords, and no client secret
-	// to read (spec §3.2).
+	// The provider is optional. Without one, accounts sign in with their own
+	// passwords and there is no client secret to read.
 	var oidc *auth.OIDC
 	if cfg.OIDC.Issuer != "" {
 		secret, err := readSecret(cfg.OIDC.ClientSecretFile)
 		if err != nil {
-			slog.Error("the client secret could not be read", "error", err)
+			slog.Error("read client secret", "error", err)
 			os.Exit(1)
 		}
 		oidc = &auth.OIDC{
@@ -79,7 +78,7 @@ func main() {
 	// background beside the server.
 	st, err := store.Open(cfg.StateDir, nil)
 	if err != nil {
-		slog.Error("the store could not be opened", "error", err)
+		slog.Error("open store", "error", err)
 		os.Exit(1)
 	}
 
@@ -143,14 +142,14 @@ func main() {
 		shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdown); err != nil {
-			slog.Error("the shutdown did not finish", "error", err)
+			slog.Error("shut down server", "error", err)
 		}
 	}()
 
-	slog.Info("listening on " + cfg.Listen)
+	slog.Info("listen on " + cfg.Listen)
 	err = srv.ListenAndServe()
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		slog.Error("the server stopped", "error", err)
+		slog.Error("serve requests", "error", err)
 		// The workers are told to stop as well, and the exit waits for them.
 		stop()
 	}
@@ -159,7 +158,7 @@ func main() {
 	<-stopped
 	background.Wait()
 	if err := st.Close(); err != nil {
-		slog.Error("the store did not close", "error", err)
+		slog.Error("close store", "error", err)
 	}
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		os.Exit(1)

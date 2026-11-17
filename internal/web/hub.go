@@ -11,7 +11,7 @@ import (
 	"github.com/nemesis398/sudr/internal/auth"
 )
 
-// Hub tells the open pages that something changed (spec §10).
+// Hub tells the open pages that something changed.
 //
 // One goroutine serves one subscriber: it draws the pieces of the page,
 // compares them with what it sent last and sends only what changed. Notify
