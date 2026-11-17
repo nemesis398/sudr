@@ -302,7 +302,7 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 		return
 	}
-	id, ok := recordingID(r.PathValue("id"))
+	id, ok := jobID(r.PathValue("id"))
 	if !ok {
 		refuse(w, http.StatusNotFound, say.ErrNoSuch)
 		return
@@ -351,7 +351,7 @@ func (s *Server) visibleJob(w http.ResponseWriter, r *http.Request) (store.Job, 
 		refuse(w, http.StatusInternalServerError, say.ErrPageFailed)
 		return store.Job{}, false
 	}
-	id, ok := recordingID(r.PathValue("id"))
+	id, ok := jobID(r.PathValue("id"))
 	if !ok {
 		refuse(w, http.StatusNotFound, say.ErrNoSuch)
 		return store.Job{}, false
@@ -402,24 +402,4 @@ func (s *Server) answer(job store.Job, packed bool) ([]byte, error) {
 		return os.ReadFile(path)
 	}
 	return transcript.ReadGz(path)
-}
-
-// recordingID reads the number of a recording from the path.
-//
-// Only digits are a number: a name and a negative number are not a
-// recording, so that a number tells nobody anything (spec §5.4).
-func recordingID(raw string) (int64, bool) {
-	if raw == "" {
-		return 0, false
-	}
-	for _, r := range raw {
-		if r < '0' || r > '9' {
-			return 0, false
-		}
-	}
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, false
-	}
-	return id, true
 }

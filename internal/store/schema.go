@@ -83,3 +83,29 @@ CREATE TABLE account (
 const epochSchema = `
 ALTER TABLE account ADD COLUMN session_epoch INTEGER NOT NULL DEFAULT 0;
 `
+
+// numberSchema is the fourth version of the database: the last recording
+// number given, so that a number is never given twice.
+//
+// Without it, the job table numbers a recording with SQLite's rowid, the
+// largest number plus one: deleting the newest recording handed its number
+// to the next upload, of anybody, and an old link to the transcript or a late
+// write of the archive then reached the other person's recording. The table
+// is not rebuilt with AUTOINCREMENT instead, because a rebuild drops the job
+// table on the live database, and with the foreign keys on that drop deletes
+// every transcript. This table touches no row that exists.
+//
+// It holds one row, seeded with the largest number in use. A number above
+// that one which was deleted before this version is not known to it and can
+// be given once more; every number given after this version is kept. The
+// trigger refuses a recording whose number did not come from here, so that a
+// later INSERT cannot go back to the rowid by mistake.
+const numberSchema = `
+CREATE TABLE job_seq (last INTEGER NOT NULL);
+INSERT INTO job_seq (last) SELECT COALESCE(MAX(id), 0) FROM job;
+CREATE TRIGGER job_takes_its_number BEFORE INSERT ON job
+WHEN NEW.id IS NOT (SELECT last FROM job_seq)
+BEGIN
+    SELECT RAISE(ABORT, 'a recording takes its number from job_seq');
+END;
+`

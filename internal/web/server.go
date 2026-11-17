@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -383,3 +384,23 @@ func answerHTML(w http.ResponseWriter, status int, html []byte) {
 // The browser fills the placeholders itself, so the escaped percent of the
 // Go format string is one percent here. It never changes, so it is made once.
 var uploadingPattern = strings.ReplaceAll(say.FootUploading, "%%", "%")
+
+// jobID reads a recording number: digits only, with no sign and no space,
+// above 0 and within int64. It is the one reading of a number, for the
+// routes and for the guard, so that "+5" is not the recording 5 and no part
+// of the service finds a page at a number the router does not.
+func jobID(raw string) (int64, bool) {
+	if raw == "" {
+		return 0, false
+	}
+	for _, r := range raw {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
+}

@@ -134,6 +134,26 @@ func TestGuard(t *testing.T) {
 	}
 }
 
+// ZeroIsNoPage checks that the guard and the router agree on what a
+// recording number is: there is no recording 0, so another site may not
+// navigate to its page either, and neither to one with a sign.
+func TestZeroIsNoPage(t *testing.T) {
+	nav := map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}
+	for path, want := range map[string]int{
+		"/transcript/1":                   200,
+		"/transcript/0":                   403,
+		"/transcript/00":                  403,
+		"/transcript/+1":                  403,
+		"/transcript/-1":                  403,
+		"/transcript/1/x":                 403,
+		"/transcript/9223372036854775808": 403,
+	} {
+		if rec := do(guarded(testToken), "GET", path, testHost, nav); rec.Code != want {
+			t.Errorf("a link from another site to %s: status %d, want %d", path, rec.Code, want)
+		}
+	}
+}
+
 // The health check answers ok to any host: it carries no data, and the
 // checker sends the address of the container.
 func TestGuardHealthCheckAnswersAnyHost(t *testing.T) {

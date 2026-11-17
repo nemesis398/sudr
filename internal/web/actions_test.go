@@ -266,3 +266,25 @@ func TestReorderStale(t *testing.T) {
 		t.Errorf("the answer does not carry the current queue: %s", body)
 	}
 }
+
+// PlusFiveIsNoRecordingNumber checks that a number with a sign is not a
+// recording: "+5" must not pause the recording 5.
+func TestPlusFiveIsNoRecordingNumber(t *testing.T) {
+	w := newWorld(t, "alice")
+	var five int64
+	for i := range 5 {
+		five = createJob(t, w, "alice", "take"+strconv.Itoa(i)+".wav", 10)
+	}
+	if five != 5 {
+		t.Fatalf("the fifth recording has the number %d, want 5", five)
+	}
+	for _, raw := range []string{"+5", "-5", "0", "%205", "5.0", "9223372036854775808"} {
+		rec := w.action(t, raw, "pause")
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%q answered %d, want 404", raw, rec.Code)
+		}
+	}
+	if got := w.job(t, five).State; got != store.StateQueued {
+		t.Errorf("the recording 5 is %q, want %q", got, store.StateQueued)
+	}
+}

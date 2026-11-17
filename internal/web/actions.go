@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/nemesis398/sudr/internal/auth"
@@ -27,8 +26,8 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 		return
 	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
+	id, ok := jobID(r.PathValue("id"))
+	if !ok {
 		refuse(w, http.StatusNotFound, say.ErrNoSuch)
 		return
 	}
@@ -36,6 +35,7 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 	act := r.PathValue("action")
 	// deleted is the recording a delete took away: its files go with it.
 	var deleted store.Job
+	var err error
 	switch act {
 	case "pause":
 		err = s.deps.Store.SetPaused(ctx, person, id, true)
@@ -134,8 +134,8 @@ func (s *Server) reorder(w http.ResponseWriter, r *http.Request) {
 		if part == "" {
 			continue
 		}
-		id, err := strconv.ParseInt(part, 10, 64)
-		if err != nil {
+		id, ok := jobID(part)
+		if !ok {
 			s.answerStale(w, r)
 			return
 		}

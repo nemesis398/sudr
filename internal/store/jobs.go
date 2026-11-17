@@ -119,16 +119,18 @@ func (s *Store) CreateJob(ctx context.Context, n NewJob) (Job, error) {
 	// The name carries no marks of the search: they are private-use
 	// characters, and a name that holds one would show a <mark> in the page
 	// (spec §4.8).
-	res, err := tx.ExecContext(ctx, `INSERT INTO job (
-			owner, name, state, position, bytes, upload_path, language,
-			audio_seconds, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		n.Owner, stripMarks(n.Name), StateQueued, position, n.Bytes, n.UploadPath, language,
-		n.AudioSeconds, stamp(s.moment()))
-	if err != nil {
-		return Job{}, fmt.Errorf("store: create the recording: %w", err)
+	// The number comes from job_seq and not from the rowid, so that the
+	// number of a deleted recording is never given again.
+	var id int64
+	if err := tx.QueryRowContext(ctx, `UPDATE job_seq SET last = last + 1 RETURNING last`).Scan(&id); err != nil {
+		return Job{}, fmt.Errorf("store: number the recording: %w", err)
 	}
-	id, err := res.LastInsertId()
+	_, err = tx.ExecContext(ctx, `INSERT INTO job (
+			id, owner, name, state, position, bytes, upload_path, language,
+			audio_seconds, created_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, n.Owner, stripMarks(n.Name), StateQueued, position, n.Bytes, n.UploadPath, language,
+		n.AudioSeconds, stamp(s.moment()))
 	if err != nil {
 		return Job{}, fmt.Errorf("store: create the recording: %w", err)
 	}

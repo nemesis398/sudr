@@ -390,8 +390,8 @@ func (s *Server) housekeeping(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, say.ErrActionFailed)
 		return
 	}
-	id, err := strconv.ParseInt(r.PostFormValue("job"), 10, 64)
-	if err != nil {
+	id, ok := jobID(r.PostFormValue("job"))
+	if !ok {
 		refuse(w, http.StatusBadRequest, say.ErrNoSuch)
 		return
 	}

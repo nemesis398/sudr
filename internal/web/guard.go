@@ -128,6 +128,8 @@ func pagePath(path string) bool {
 	if !ok {
 		return false
 	}
-	// The rest has to be a number, the only thing a recording number may be.
-	return rest != "" && strings.Trim(rest, "0123456789") == ""
+	// The rest has to be a recording number as the router reads it, so that
+	// the two cannot disagree about a path such as /transcript/0.
+	_, ok = jobID(rest)
+	return ok
 }

@@ -563,3 +563,40 @@ func TestRequeueRefusesAJobThatIsNotRunning(t *testing.T) {
 		}
 	}
 }
+
+// ADeletedNumberIsNotGivenAgain checks that the number of a deleted
+// recording goes to nobody else: an old link to it, or a late write of the
+// archive for it, must not reach the next person's recording.
+func TestADeletedNumberIsNotGivenAgain(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+
+	create(t, s, "alice", "first.wav")
+	newest := create(t, s, "alice", "newest.wav")
+	if _, err := s.Delete(ctx, "alice", newest.ID); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	next := create(t, s, "bob", "next.wav")
+	if next.ID <= newest.ID {
+		t.Errorf("the next recording took the number %d, want above %d", next.ID, newest.ID)
+	}
+
+	// Every recording gone does not start the count again either.
+	if _, err := s.DeleteAll(ctx, "alice"); err != nil {
+		t.Fatalf("delete all: %v", err)
+	}
+	if _, err := s.DeleteAll(ctx, "bob"); err != nil {
+		t.Fatalf("delete all: %v", err)
+	}
+	after := create(t, s, "carol", "after.wav")
+	if after.ID <= next.ID {
+		t.Errorf("the recording after an empty table took the number %d, want above %d", after.ID, next.ID)
+	}
+
+	// A recording that does not take its number from the count is refused,
+	// so that no later INSERT can go back to the largest number plus one.
+	if _, err := s.w.ExecContext(ctx, `INSERT INTO job (owner, name, state, position, bytes, upload_path, audio_seconds, created_at)
+		VALUES ('carol', 'x.wav', 'queued', 9, 0, '/u/x', 0, '2026-11-17T09:00:00.000000000Z')`); err == nil {
+		t.Error("a recording without a number from the count was taken in")
+	}
+}
