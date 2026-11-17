@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package vocab reads a person's vocabulary and builds the prompt that goes
-// with a recording (spec §4.7).
+// with a recording.
 //
 // The file is the one ravnix's ravnix-dict writes: a word per line, then the
 // fields after " | ", among them lang=. A word without a language is in every
@@ -146,7 +146,7 @@ func Validate(text string) error {
 }
 
 // Path is the file that holds the person's vocabulary. The person is the
-// space of spec §5.4: the name auth.Person made safe.
+// name that auth.Person made safe to use in a path.
 func Path(stateDir, person string) string {
 	return filepath.Join(stateDir, "vocabulary", person+".txt")
 }

@@ -13,8 +13,7 @@ import (
 	"testing"
 )
 
-// theFile is the vocabulary of the plan, in the format ravnix's ravnix-dict
-// writes: a word, then fields after " | ".
+// theFile is a vocabulary in the format ravnix's ravnix-dict writes: a word, then fields after " | ".
 const theFile = `# comment
    # an indented comment
 Huginn | lang=de,en | heard=Hugin;who gin
@@ -96,8 +95,8 @@ func TestPromptUpperCaseLanguage(t *testing.T) {
 }
 
 // ravnix-dict refuses a word that holds a control character, so a line like
-// this one would be skipped by it. The plan gives Validate three refusals and
-// not this one, so sudr takes the word as it is for now.
+// this one would be skipped by it. Validate has three refusals and not this
+// one, so sudr takes the word as it is for now.
 func TestParseControlCharacter(t *testing.T) {
 	checkTerms(t, Parse("Hu\tginn | lang=de\n"), []Term{
 		{Word: "Hu\tginn", Langs: []string{"de"}},
