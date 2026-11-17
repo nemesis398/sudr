@@ -182,7 +182,7 @@ func (s *Store) list(ctx context.Context, viewer string, n int, states []string)
 	}
 	defer rows.Close()
 	reader := newListedReader()
-	out := make([]Listed, 0, n)
+	out := make([]Listed, 0, max(n, 0))
 	for rows.Next() {
 		l, err := scanListed(reader, rows)
 		if err != nil {

@@ -263,6 +263,37 @@ func TestRecentAndTranscripts(t *testing.T) {
 	}
 }
 
+// A limit of zero lists all the recordings, as the comment of Recent says.
+func TestAZeroLimitListsAll(t *testing.T) {
+	s := newStore(t)
+	for _, name := range []string{"one", "two", "three"} {
+		transcribed(t, s, "alice", name, Segment{Start: 0, Text: " Ein Wort."})
+	}
+	list, err := s.Recent(context.Background(), "alice", 0)
+	if err != nil {
+		t.Fatalf("the list: %v", err)
+	}
+	if got := listed(t, list); !slices.Equal(got, []string{"three", "two", "one"}) {
+		t.Errorf("the list = %v, want three two one", got)
+	}
+}
+
+// A negative limit lists all the recordings too, and does not panic when the
+// list is made ready for its rows.
+func TestANegativeLimitListsAll(t *testing.T) {
+	s := newStore(t)
+	for _, name := range []string{"one", "two", "three"} {
+		transcribed(t, s, "alice", name, Segment{Start: 0, Text: " Ein Wort."})
+	}
+	list, err := s.Recent(context.Background(), "alice", -1)
+	if err != nil {
+		t.Fatalf("the list: %v", err)
+	}
+	if got := listed(t, list); !slices.Equal(got, []string{"three", "two", "one"}) {
+		t.Errorf("the list = %v, want three two one", got)
+	}
+}
+
 func TestDelete(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()
