@@ -4,8 +4,11 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,6 +19,25 @@ import (
 	"github.com/nemesis398/sudr/internal/queue"
 	"github.com/nemesis398/sudr/internal/store"
 )
+
+// testConfig is c as Load gives it back: Load parses the public URL, and
+// the guard needs the host and the origin of it.
+func testConfig(t *testing.T, c config.Config) config.Config {
+	t.Helper()
+	body, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "sudr.json")
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loaded
+}
 
 // idleQueue is a queue that never runs: a server draws the footer from its
 // queue, and these tests send no recording to an engine.
@@ -45,12 +67,12 @@ func serverWithProvider(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 
-	return New(config.Config{
+	return New(testConfig(t, config.Config{
 		Listen:    "192.0.2.10:8090",
 		PublicURL: "https://transcribe.example.com",
 		StateDir:  "/var/lib/sudr",
 		Instances: []string{"http://127.0.0.1:8081"},
-	}, Deps{
+	}), Deps{
 		Store: st,
 		Queue: idleQueue(st),
 		Token: testToken,
@@ -67,12 +89,12 @@ func serverWithProvider(t *testing.T) *Server {
 // A server without a session key has no pages: the health check answers, the
 // rest is not there.
 func TestServerWithoutASession(t *testing.T) {
-	h := New(config.Config{
+	h := New(testConfig(t, config.Config{
 		Listen:    "192.0.2.10:8090",
 		PublicURL: "https://transcribe.example.com",
 		StateDir:  "/var/lib/sudr",
 		Instances: []string{"http://127.0.0.1:8081"},
-	}, Deps{Token: testToken}).Handler()
+	}), Deps{Token: testToken}).Handler()
 
 	if rec := do(h, "GET", "/healthz", "192.0.2.10:8090", nil); rec.Code != http.StatusOK {
 		t.Errorf("the health check answered %d, want 200", rec.Code)

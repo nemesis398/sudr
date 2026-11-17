@@ -26,6 +26,9 @@ type Config struct {
 	// Admins are the accounts that get the admin flag when they are made.
 	// After that the panel owns the flag (spec §6).
 	Admins []string `json:"admins"`
+
+	// public is PublicURL as Load parsed it.
+	public *url.URL
 }
 
 // OIDC is the identity provider the sign-in goes through.
@@ -61,14 +64,17 @@ func Load(path string) (Config, error) {
 	return cfg, nil
 }
 
-// check refuses a configuration that would not run as it is written.
-func (c Config) check() error {
+// check refuses a configuration that would not run as it is written, and
+// keeps the public URL it parsed.
+func (c *Config) check() error {
 	if err := c.checkListen(); err != nil {
 		return err
 	}
-	if err := c.checkPublicURL(); err != nil {
+	u, err := c.checkPublicURL()
+	if err != nil {
 		return err
 	}
+	c.public = u
 	if err := c.checkStateDir(); err != nil {
 		return err
 	}
@@ -126,26 +132,26 @@ func (c Config) checkListen() error {
 //
 // The URL is the site and nothing else: no path, no query and no fragment,
 // or the paths built from it would not be the ones the browser asks for.
-func (c Config) checkPublicURL() error {
+func (c Config) checkPublicURL() (*url.URL, error) {
 	u, err := checkURL("public_url", c.PublicURL)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if u.Path != "" {
-		return fmt.Errorf("public_url: %q has a path", c.PublicURL)
+		return nil, fmt.Errorf("public_url: %q has a path", c.PublicURL)
 	}
 	if u.RawQuery != "" || u.Fragment != "" {
-		return fmt.Errorf("public_url: %q has a query or a fragment", c.PublicURL)
+		return nil, fmt.Errorf("public_url: %q has a query or a fragment", c.PublicURL)
 	}
 	if u.Scheme == "http" {
 		if !c.loopbackListen() {
-			return fmt.Errorf("public_url: %q is plain http, but the service does not listen on the loopback", c.PublicURL)
+			return nil, fmt.Errorf("public_url: %q is plain http, but the service does not listen on the loopback", c.PublicURL)
 		}
 		if !Loopback(u.Hostname()) {
-			return fmt.Errorf("public_url: %q is plain http, but the host is not the loopback", c.PublicURL)
+			return nil, fmt.Errorf("public_url: %q is plain http, but the host is not the loopback", c.PublicURL)
 		}
 	}
-	return nil
+	return u, nil
 }
 
 // checkURL reads the URL in a field and refuses one that is not an http or
@@ -259,42 +265,28 @@ func (c Config) checkOIDC() error {
 
 // PublicHost is the host the browser sends in the Host header: the host of
 // the public URL with its port, unless the port is the default of the scheme.
+//
+// The public URL is the one Load parsed. A configuration that was built by
+// hand has none, and then the three answers about it are empty.
 func (c Config) PublicHost() string {
-	u, ok := c.publicURL()
-	if !ok {
+	if c.public == nil {
 		return ""
 	}
-	return publicHost(u)
+	return publicHost(c.public)
 }
 
 // PublicOrigin is the scheme and the host the browser sends in the Origin
 // header of a write.
 func (c Config) PublicOrigin() string {
-	u, ok := c.publicURL()
-	if !ok {
+	if c.public == nil {
 		return ""
 	}
-	return u.Scheme + "://" + publicHost(u)
+	return c.public.Scheme + "://" + publicHost(c.public)
 }
 
 // Secure tells whether the site speaks TLS.
 func (c Config) Secure() bool {
-	u, ok := c.publicURL()
-	if !ok {
-		return false
-	}
-	return u.Scheme == "https"
-}
-
-// publicURL is the parsed public URL. Load has refused a URL that does not
-// parse, so a configuration that came from there has one; a configuration
-// that was built by hand may not.
-func (c Config) publicURL() (*url.URL, bool) {
-	u, err := url.Parse(c.PublicURL)
-	if err != nil {
-		return nil, false
-	}
-	return u, true
+	return c.public != nil && c.public.Scheme == "https"
 }
 
 // publicHost is the host of a parsed public URL, with its port unless the

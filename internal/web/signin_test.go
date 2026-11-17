@@ -55,12 +55,12 @@ func storeWith(t *testing.T, accounts ...store.Account) *store.Store {
 // their own passwords (spec §3.2).
 func localServer(t *testing.T, st *store.Store) *Server {
 	t.Helper()
-	return New(config.Config{
+	return New(testConfig(t, config.Config{
 		Listen:    "192.0.2.10:8090",
 		PublicURL: "https://transcribe.example.com",
 		StateDir:  "/var/lib/sudr",
 		Instances: []string{"http://127.0.0.1:8081"},
-	}, Deps{
+	}), Deps{
 		Store:    st,
 		Queue:    idleQueue(st),
 		Token:    testToken,
@@ -83,12 +83,12 @@ func providerServer(t *testing.T, st *store.Store, username, name string) (*Serv
 	fake.Start()
 	t.Cleanup(fake.Close)
 
-	srv := New(config.Config{
+	srv := New(testConfig(t, config.Config{
 		Listen:    "192.0.2.10:8090",
 		PublicURL: "https://transcribe.example.com",
 		StateDir:  "/var/lib/sudr",
 		Instances: []string{"http://127.0.0.1:8081"},
-	}, Deps{
+	}), Deps{
 		Store:    st,
 		Queue:    idleQueue(st),
 		Token:    testToken,
@@ -786,11 +786,12 @@ func TestAnOpenStreamEndsWithTheSessions(t *testing.T) {
 		store.Account{Username: "alice", DisplayName: "Alice Example"},
 		store.Account{Username: "bob", DisplayName: "Bob", IsAdmin: true},
 	)
-	srv := New(config.Config{
+	srv := New(testConfig(t, config.Config{
 		Listen:    "192.0.2.10:8090",
 		PublicURL: "https://transcribe.example.com",
 		StateDir:  t.TempDir(),
-	}, Deps{
+		Instances: []string{"http://127.0.0.1:8081"},
+	}), Deps{
 		Store:    st,
 		Queue:    idleQueue(st),
 		Token:    testToken,

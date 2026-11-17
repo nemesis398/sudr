@@ -71,12 +71,12 @@ func testServer(t *testing.T) *Server {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return New(config.Config{
+	return New(testConfig(t, config.Config{
 		Listen:    "192.0.2.10:8090",
 		PublicURL: "https://transcribe.example.com",
 		StateDir:  "/var/lib/sudr",
 		Instances: []string{"http://127.0.0.1:8081"},
-	}, Deps{
+	}), Deps{
 		Store: st,
 		Queue: idleQueue(st),
 		Token: testToken,

@@ -72,12 +72,12 @@ func newWorld(t *testing.T, person string) *world {
 		Notify:    hub.Notify,
 	})
 
-	srv := New(config.Config{
+	srv := New(testConfig(t, config.Config{
 		Listen:    "192.0.2.10:8090",
 		PublicURL: "https://transcribe.example.com",
 		StateDir:  dir,
 		Instances: instances,
-	}, Deps{
+	}), Deps{
 		Store: st,
 		Queue: q,
 		Hub:   hub,
