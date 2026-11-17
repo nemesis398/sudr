@@ -160,9 +160,10 @@ func TestMigrateLogsEachStep(t *testing.T) {
 	}
 }
 
-// TheMigrationKeepsEverything checks that a filled database of the version
-// before the recording numbers stopped being reused comes through the
-// migration with every row and every hit of the index as it was.
+// TheMigrationKeepsEverything checks that a filled database of version 2,
+// the version a house runs before the session epoch and the recording
+// numbers that are never reused, comes through migrations 3 and 4 with every
+// row and every hit of the index as it was.
 //
 // The database is the one of a house at the deployment, so this is the test
 // of the data loss that must not happen.
@@ -183,15 +184,15 @@ func TestTheMigrationKeepsEverything(t *testing.T) {
 	defer db.Close()
 	db.SetMaxOpenConns(1)
 
-	// The three versions before this one, and what a house holds: jobs in
-	// every state, a gap where a recording was deleted, transcripts, a
-	// shared one, the index, the turns and the accounts.
-	const before = 3
+	// The two versions before the session epoch, and what a house holds:
+	// jobs in every state, a gap where a recording was deleted,
+	// transcripts, a shared one, the index, the turns and the accounts.
+	const before = 2
 	fill := append(slices.Clone(migrations[:before]),
 		fmt.Sprintf(`PRAGMA user_version = %d`, before),
-		`INSERT INTO account (username, display_name, password_hash, provider_name, is_admin, is_disabled, created_at, session_epoch) VALUES
-			('alice', 'Alice', 'hash-a', NULL, 1, 0, '2026-11-01T09:00:00.000000000Z', 2),
-			('bob', 'Bob', '', 'bob@example.com', 0, 0, '2026-11-02T09:00:00.000000000Z', 0)`,
+		`INSERT INTO account (username, display_name, password_hash, provider_name, is_admin, is_disabled, created_at) VALUES
+			('alice', 'Alice', 'hash-a', NULL, 1, 0, '2026-11-01T09:00:00.000000000Z'),
+			('bob', 'Bob', '', 'bob@example.com', 0, 0, '2026-11-02T09:00:00.000000000Z')`,
 		`INSERT INTO job (id, owner, name, state, position, bytes, upload_path, language, vocabulary,
 			audio_seconds, created_at, started_at, finished_at, elapsed, attempts, error,
 			audio_state, archived_to, archive_error, shared) VALUES
@@ -233,7 +234,9 @@ func TestTheMigrationKeepsEverything(t *testing.T) {
 		`SELECT * FROM job ORDER BY id`,
 		`SELECT * FROM transcript ORDER BY job_id`,
 		`SELECT rowid, job_id, start, text FROM segment_fts ORDER BY rowid`,
-		`SELECT * FROM account ORDER BY username`,
+		// The columns of version 2: the migration adds session_epoch,
+		// which is checked on its own below.
+		`SELECT username, display_name, password_hash, provider_name, is_admin, is_disabled, created_at FROM account ORDER BY username`,
 		`SELECT * FROM turn ORDER BY owner`,
 		`SELECT rowid, job_id, start FROM segment_fts WHERE segment_fts MATCH 'fjord' ORDER BY rowid`,
 		`SELECT rowid, job_id, start FROM segment_fts WHERE segment_fts MATCH 'boot OR boat' ORDER BY rowid`,
@@ -263,6 +266,17 @@ func TestTheMigrationKeepsEverything(t *testing.T) {
 		if !slices.Equal(old[q], now[q]) {
 			t.Errorf("%s\nbefore: %v\nafter:  %v", q, old[q], now[q])
 		}
+	}
+	// Every account starts at epoch 0: the sessions of the house before the
+	// deployment carry no epoch, and the new ones start counting there.
+	if epochs := dumpRows(t, db, `SELECT username, session_epoch FROM account ORDER BY username`); !slices.Equal(epochs, []string{
+		`[]interface {}{"alice", 0}`,
+		`[]interface {}{"bob", 0}`,
+	}) {
+		t.Errorf("the session epochs are %v, want 0 for alice and bob", epochs)
+	}
+	if v := dumpRows(t, db, `PRAGMA user_version`); !slices.Equal(v, []string{`[]interface {}{4}`}) {
+		t.Errorf("the schema version is %v, want 4", v)
 	}
 	if broken := dumpRows(t, db, `PRAGMA foreign_key_check`); len(broken) != 0 {
 		t.Errorf("the foreign keys are broken: %v", broken)
