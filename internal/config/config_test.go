@@ -225,6 +225,19 @@ func TestLoadRefuses(t *testing.T) {
 	}
 }
 
+// The name localhost is the loopback, as an IP literal of it is: the archive
+// addresses go by the same rule.
+func TestLoadTakesLocalhostAsTheLoopback(t *testing.T) {
+	_, err := Load(with(t, map[string]any{
+		"public_url":  "http://localhost:8090",
+		"instances":   []string{"http://localhost:8081"},
+		"oidc.issuer": "http://localhost:18400",
+	}))
+	if err != nil {
+		t.Errorf("a configuration on localhost was refused: %v", err)
+	}
+}
+
 // The reserved places are the engines and the listen address, with the
 // default port of an instance filled in.
 func TestReserved(t *testing.T) {

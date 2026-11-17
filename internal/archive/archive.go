@@ -27,6 +27,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/nemesis398/sudr/internal/config"
+	"github.com/nemesis398/sudr/internal/statedir"
 )
 
 // Store is a place recordings are kept once they leave the server.
@@ -112,11 +115,11 @@ func ParseUNC(addr string) (host string, port int, share string, err error) {
 	}
 	host, port = parts[0], 445
 	if h, p, splitErr := net.SplitHostPort(host); splitErr == nil {
-		n, convErr := strconv.Atoi(p)
-		if convErr != nil || n < 1 || n > 65535 {
+		n, convErr := strconv.ParseUint(p, 10, 16)
+		if convErr != nil || n < 1 {
 			return "", 0, "", fmt.Errorf("%q has no port", addr)
 		}
-		host, port = h, n
+		host, port = h, int(n)
 	}
 	return host, port, parts[1], nil
 }
@@ -183,9 +186,8 @@ func Load(stateDir, person string) (Config, bool, error) {
 
 // Save writes the archive of a person.
 //
-// The file holds the password of a person, so it is written with mode 0600.
-// It is written in a temporary file in the same directory and renamed into
-// place, so that a reader never sees half of it.
+// The file holds the password of a person, so it is written with mode 0600,
+// and in one piece: a reader never sees half of it.
 func Save(stateDir, person string, c Config) error {
 	dir := filepath.Join(stateDir, "archive")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -201,28 +203,7 @@ func Save(stateDir, person string, c Config) error {
 	}
 	data = append(data, '\n')
 
-	path := confPath(stateDir, person)
-	tmp, err := os.CreateTemp(dir, ".conf-*")
-	if err != nil {
-		return fmt.Errorf("create a temporary file in %s: %w", dir, err)
-	}
-	name := tmp.Name()
-	defer os.Remove(name)
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		return fmt.Errorf("restrict %s: %w", name, err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return fmt.Errorf("write %s: %w", name, err)
-	}
-	if err := errors.Join(tmp.Sync(), tmp.Close()); err != nil {
-		return fmt.Errorf("write %s: %w", name, err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		return fmt.Errorf("rename %s: %w", name, err)
-	}
-	return nil
+	return statedir.WriteFileAtomic(confPath(stateDir, person), data, 0o600)
 }
 
 // Remove takes the archive of a person away. A person without an archive has
@@ -233,17 +214,6 @@ func Remove(stateDir, person string) error {
 		return fmt.Errorf("remove %s: %w", path, err)
 	}
 	return nil
-}
-
-// loopback says whether a host is the machine itself. A place on the
-// machine itself may be reached over plain http, because the traffic never
-// leaves it.
-func loopback(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }
 
 // ErrForbidden says that an address names a place the service uses itself.
@@ -316,17 +286,17 @@ func target(c Config) (host, port string, ok bool) {
 // the machine itself. A port is compared as a number, because the socket
 // layer reads "08081" as 8081.
 func place(host, port string) string {
-	if n, err := strconv.Atoi(port); err == nil {
-		port = strconv.Itoa(n)
+	if n, err := strconv.ParseUint(port, 10, 16); err == nil {
+		port = strconv.FormatUint(n, 10)
 	}
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	if i := strings.IndexByte(host, '%'); i >= 0 {
 		host = host[:i]
 	}
-	if host == "localhost" {
+	if config.Loopback(host) {
 		host = "loopback"
 	} else if ip := net.ParseIP(host); ip != nil {
-		if ip.IsLoopback() || ip.IsUnspecified() {
+		if ip.IsUnspecified() {
 			host = "loopback"
 		} else {
 			host = ip.String()

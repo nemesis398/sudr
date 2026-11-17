@@ -12,6 +12,8 @@ import (
 	"path"
 	"strings"
 	"time"
+
+	"github.com/nemesis398/sudr/internal/config"
 )
 
 // folder is the folder the recordings go into, inside the place.
@@ -64,7 +66,9 @@ func openWebDAV(c Config) (Store, error) {
 	switch u.Scheme {
 	case "https":
 	case "http":
-		if !loopback(u.Hostname()) {
+		// A place on the machine itself may be reached over plain http,
+		// because the traffic never leaves it.
+		if !config.Loopback(u.Hostname()) {
 			return nil, errors.New("the address has to be reached over https")
 		}
 	default:

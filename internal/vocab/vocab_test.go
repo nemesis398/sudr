@@ -286,7 +286,7 @@ func TestSaveTwice(t *testing.T) {
 		t.Fatalf("read %s: %v", filepath.Dir(path), err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".vocab-") {
+		if entry.Name() != filepath.Base(path) {
 			t.Errorf("the temporary file %s is still there", entry.Name())
 		}
 	}

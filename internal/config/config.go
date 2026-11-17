@@ -127,15 +127,9 @@ func (c Config) checkListen() error {
 // The URL is the site and nothing else: no path, no query and no fragment,
 // or the paths built from it would not be the ones the browser asks for.
 func (c Config) checkPublicURL() error {
-	u, err := url.Parse(c.PublicURL)
+	u, err := checkURL("public_url", c.PublicURL)
 	if err != nil {
-		return fmt.Errorf("public_url: %q is not a URL: %w", c.PublicURL, err)
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("public_url: %q is not an http or https URL", c.PublicURL)
-	}
-	if u.Host == "" {
-		return fmt.Errorf("public_url: %q names no host", c.PublicURL)
+		return err
 	}
 	if u.Path != "" {
 		return fmt.Errorf("public_url: %q has a path", c.PublicURL)
@@ -147,11 +141,27 @@ func (c Config) checkPublicURL() error {
 		if !c.loopbackListen() {
 			return fmt.Errorf("public_url: %q is plain http, but the service does not listen on the loopback", c.PublicURL)
 		}
-		if !isLoopback(u.Hostname()) {
+		if !Loopback(u.Hostname()) {
 			return fmt.Errorf("public_url: %q is plain http, but the host is not the loopback", c.PublicURL)
 		}
 	}
 	return nil
+}
+
+// checkURL reads the URL in a field and refuses one that is not an http or
+// https URL with a host. The refusal names the field.
+func checkURL(field, raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %q is not a URL: %w", field, raw, err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return nil, fmt.Errorf("%s: %q is not an http or https URL", field, raw)
+	}
+	if u.Host == "" {
+		return nil, fmt.Errorf("%s: %q names no host", field, raw)
+	}
+	return u, nil
 }
 
 // checkStateDir refuses a directory that is not one path. The state holds the
@@ -201,17 +211,11 @@ func (c Config) checkInstances() error {
 		return errors.New("instances: there is none")
 	}
 	for _, instance := range c.Instances {
-		u, err := url.Parse(instance)
+		u, err := checkURL("instances", instance)
 		if err != nil {
-			return fmt.Errorf("instances: %q is not a URL: %w", instance, err)
+			return err
 		}
-		if u.Scheme != "http" && u.Scheme != "https" {
-			return fmt.Errorf("instances: %q is not an http or https URL", instance)
-		}
-		if u.Host == "" {
-			return fmt.Errorf("instances: %q names no host", instance)
-		}
-		if !isLoopback(u.Hostname()) {
+		if !Loopback(u.Hostname()) {
 			return fmt.Errorf("instances: %q is not on the loopback", instance)
 		}
 		if u.Path != "" {
@@ -243,17 +247,11 @@ func (c Config) checkOIDC() error {
 	case c.OIDC.ClientSecretFile == "":
 		return errors.New("oidc.client_secret_file: it is empty")
 	}
-	u, err := url.Parse(c.OIDC.Issuer)
+	u, err := checkURL("oidc.issuer", c.OIDC.Issuer)
 	if err != nil {
-		return fmt.Errorf("oidc.issuer: %q is not a URL: %w", c.OIDC.Issuer, err)
+		return err
 	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return fmt.Errorf("oidc.issuer: %q is not an http or https URL", c.OIDC.Issuer)
-	}
-	if u.Host == "" {
-		return fmt.Errorf("oidc.issuer: %q names no host", c.OIDC.Issuer)
-	}
-	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
+	if u.Scheme == "http" && !Loopback(u.Hostname()) {
 		return fmt.Errorf("oidc.issuer: %q is plain http, but the host is not the loopback", c.OIDC.Issuer)
 	}
 	return nil
@@ -316,25 +314,26 @@ func (c Config) loopbackListen() bool {
 	if err != nil {
 		return false
 	}
-	return isLoopback(host)
+	return Loopback(host)
 }
 
-// isLoopback tells whether a host is the loopback of the machine.
-func isLoopback(host string) bool {
+// Loopback tells whether a host is the machine itself: "localhost" or a
+// loopback address. A name that only resolves to the loopback does not
+// count, because its answer can change. The configuration and the archive
+// addresses go by this one rule.
+func Loopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
 }
 
 // usablePort tells whether a string is a port a listener can use: digits
-// only, and a number a port can be.
+// only, and a number from 1 to 65535.
 func usablePort(port string) bool {
-	for _, r := range port {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	n, err := strconv.Atoi(port)
-	return err == nil && n >= 1 && n <= 65535
+	n, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && n >= 1
 }
 
 // defaultPort is the port a browser leaves out of the Host header.

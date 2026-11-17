@@ -9,15 +9,17 @@
 package transcript
 
 import (
+	"bytes"
 	"compress/gzip"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/nemesis398/sudr/internal/statedir"
 )
 
 // Answer is what the engine answered: the language of the recording, how
@@ -100,9 +102,8 @@ func Path(stateDir, owner string, id int64) string {
 
 // WriteGz writes the answer of the engine compressed to path.
 //
-// The file is written to a temporary file in the same directory and renamed
-// into place, so a reader never sees half an answer. It is 0600, because the
-// transcript belongs to the person who recorded it.
+// The file is written in one piece, so a reader never sees half an answer.
+// It is 0600, because the transcript belongs to the person who recorded it.
 //
 // The directory of the file is made when it is not there, with mode 0700, so
 // the caller does not have to know the layout of the state directory.
@@ -111,35 +112,15 @@ func WriteGz(path string, b []byte) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create the directory %s: %w", dir, err)
 	}
-	tmp, err := os.CreateTemp(dir, ".answer-*.json.gz")
-	if err != nil {
-		return fmt.Errorf("create a temporary file in %s: %w", dir, err)
-	}
-	name := tmp.Name()
-	// The temporary file goes away with any error; after a rename there is
-	// nothing left to remove.
-	defer os.Remove(name)
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		return fmt.Errorf("chmod %s: %w", name, err)
-	}
-	w := gzip.NewWriter(tmp)
+	var buf bytes.Buffer
+	w := gzip.NewWriter(&buf)
 	if _, err := w.Write(b); err != nil {
-		w.Close()
-		tmp.Close()
 		return fmt.Errorf("compress the answer: %w", err)
 	}
 	if err := w.Close(); err != nil {
-		tmp.Close()
 		return fmt.Errorf("compress the answer: %w", err)
 	}
-	if err := errors.Join(tmp.Sync(), tmp.Close()); err != nil {
-		return fmt.Errorf("write %s: %w", name, err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	return nil
+	return statedir.WriteFileAtomic(path, buf.Bytes(), 0o600)
 }
 
 // ReadGz reads the answer of the engine from its compressed file, byte for

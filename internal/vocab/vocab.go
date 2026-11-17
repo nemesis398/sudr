@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/nemesis398/sudr/internal/say"
+	"github.com/nemesis398/sudr/internal/statedir"
 )
 
 const (
@@ -169,9 +170,8 @@ func Load(path string) (string, error) {
 }
 
 // Save writes a vocabulary file: the directory with mode 0700, the file with
-// mode 0600. The text is written to a temporary file in the same directory
-// and renamed into place, so a page that reads the file never sees half of
-// it.
+// mode 0600, and in one piece, so a page that reads the file never sees half
+// of it.
 //
 // The text is validated first: a file that sudr would refuse to read back is
 // not written.
@@ -187,25 +187,5 @@ func Save(path, text string) error {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return fmt.Errorf("restrict %s: %w", dir, err)
 	}
-	tmp, err := os.CreateTemp(dir, ".vocab-*")
-	if err != nil {
-		return fmt.Errorf("create a temporary file in %s: %w", dir, err)
-	}
-	name := tmp.Name()
-	defer os.Remove(name)
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		return fmt.Errorf("restrict %s: %w", name, err)
-	}
-	if _, err := tmp.WriteString(text); err != nil {
-		tmp.Close()
-		return fmt.Errorf("write %s: %w", name, err)
-	}
-	if err := errors.Join(tmp.Sync(), tmp.Close()); err != nil {
-		return fmt.Errorf("write %s: %w", name, err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		return fmt.Errorf("rename %s: %w", name, err)
-	}
-	return nil
+	return statedir.WriteFileAtomic(path, []byte(text), 0o600)
 }
