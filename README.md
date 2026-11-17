@@ -173,6 +173,11 @@ busiest.
   or longer is refused before it is stored, and nothing of it is left behind.
 - **Ten recordings wait at a time.** The eleventh is refused, and the page
   says so.
+- **A broken upload may leave a partial file.** When the archive refuses a
+  recording or the connection breaks while it is sent, sudr deletes nothing,
+  because the name may belong to an older recording. A half written file can
+  stay on the archive, and the retry saves the recording under the next free
+  name.
 
 ## 📄 License
 

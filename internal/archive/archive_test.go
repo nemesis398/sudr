@@ -234,6 +234,69 @@ func TestWebDAVPutsABodyThatCannotBeRewound(t *testing.T) {
 	}
 }
 
+// TestAFailedPutKeepsTheOldFile checks that a place which refuses the write
+// does not lose the recording that is already archived under that name.
+func TestAFailedPutKeepsTheOldFile(t *testing.T) {
+	ctx := context.Background()
+	dav := davtest.New("alice", "alice-pass-1")
+	srv := httptestServer(t, dav)
+
+	st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := "the older recording"
+	if _, err := st.Put(ctx, "2026-11-15 interview.m4a", strings.NewReader(old), int64(len(old))); err != nil {
+		t.Fatal(err)
+	}
+
+	// The place is full: it refuses the write with 507.
+	dav.FailPut(http.StatusInsufficientStorage)
+	body := "the newer recording"
+	_, err = st.Put(ctx, "2026-11-15 interview.m4a", strings.NewReader(body), int64(len(body)))
+	if err == nil {
+		t.Fatal("the put of a full place went through")
+	}
+	if !strings.Contains(err.Error(), "507") {
+		t.Errorf("the error does not name the status: %v", err)
+	}
+
+	files := dav.Files()
+	got, ok := files["sudr/2026-11-15 interview.m4a"]
+	if !ok {
+		t.Fatalf("the archive holds %v, the older recording is gone", files)
+	}
+	if string(got) != old {
+		t.Errorf("the archive holds %q, want %q", got, old)
+	}
+}
+
+// TestA204PutIsSuccess checks that a server which answers a PUT with 204
+// counts as written: every 2xx says the file is there.
+func TestA204PutIsSuccess(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "MKCOL" {
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(srv.Close)
+
+	st, err := Open(Config{Kind: "webdav", Address: srv.URL, User: "alice", Password: "alice-pass-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	where, err := st.Put(context.Background(), "x.m4a", strings.NewReader("hello"), 5)
+	if err != nil {
+		t.Fatalf("a 204 was taken for a failure: %v", err)
+	}
+	if where != "sudr/x.m4a" {
+		t.Errorf("where = %q, want sudr/x.m4a", where)
+	}
+}
+
 // TestWebDAVPutIsBounded checks that a place which answers nothing does not
 // hold the caller: the put gives up.
 func TestWebDAVPutIsBounded(t *testing.T) {
@@ -263,9 +326,10 @@ func TestWebDAVPutIsBounded(t *testing.T) {
 	}
 }
 
-// TestWebDAVRemovesTheRefusedFile checks that a file the place did not take
-// is gone again: the name has to be free for the retry.
-func TestWebDAVRemovesTheRefusedFile(t *testing.T) {
+// TestWebDAVNeverDeletesAfterARefusedPut checks that a place which falls
+// over during a write is never asked to delete the file: the name may hold
+// an older recording, and nothing shows that this request made the file.
+func TestWebDAVNeverDeletesAfterARefusedPut(t *testing.T) {
 	var deleted atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -289,8 +353,8 @@ func TestWebDAVRemovesTheRefusedFile(t *testing.T) {
 	if _, err := st.Put(context.Background(), "2026-11-15 interview.m4a", strings.NewReader("hello"), 5); err == nil {
 		t.Fatal("the put did not fail")
 	}
-	if deleted.Load() != 1 {
-		t.Errorf("the place was asked to delete the file %d times, want once", deleted.Load())
+	if deleted.Load() != 0 {
+		t.Errorf("the place was asked to delete the file %d times, want never", deleted.Load())
 	}
 }
 

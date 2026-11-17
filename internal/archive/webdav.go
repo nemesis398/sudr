@@ -26,10 +26,6 @@ const maxNames = 100
 // can be written in, and it does not wait for a slow place (spec §5.7).
 const checkTimeout = 20 * time.Second
 
-// removeTimeout is how long the taking away of a file may take. It is the
-// last thing that happens after a write that failed.
-const removeTimeout = 10 * time.Second
-
 // webdav is a place on a WebDAV server.
 type webdav struct {
 	base   *url.URL
@@ -143,23 +139,21 @@ func (w *webdav) Put(ctx context.Context, name string, r io.Reader, size int64) 
 		where := folder + "/" + file
 		code, err := w.do(ctx, http.MethodPut, where, body, size)
 		if err != nil {
-			// The file may be half written: it goes, so that the name is
-			// free again and the retry does not leave a second copy of it.
-			w.discard(where)
+			// Nothing shows that this request made the file, so nothing
+			// is deleted: the name may belong to an older recording.
 			return "", err
 		}
-		switch code {
-		case http.StatusCreated, http.StatusOK:
+		switch {
+		case code >= 200 && code < 300:
 			return where, nil
-		case http.StatusPreconditionFailed:
+		case code == http.StatusPreconditionFailed:
 			// The name is taken: the next one.
 			if err := rewind(body); err != nil {
 				return "", err
 			}
 		default:
-			// The place refused the recording. The file may be half
-			// written as well, so it goes too.
-			w.discard(where)
+			// The place refused the recording. The file is not touched,
+			// for the same reason as after a transport error.
 			return "", fmt.Errorf("the archive answered %d for %s", code, where)
 		}
 	}
@@ -225,15 +219,6 @@ func (w *webdav) do(ctx context.Context, method, where string, body io.Reader, s
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	return resp.StatusCode, nil
-}
-
-// discard takes a file away that may be half written. It gets a context of
-// its own: the context of the write may be over, and the file has to go
-// anyway.
-func (w *webdav) discard(where string) {
-	ctx, cancel := context.WithTimeout(context.Background(), removeTimeout)
-	defer cancel()
-	_ = w.remove(ctx, where)
 }
 
 // url builds the address of a thing in the place.

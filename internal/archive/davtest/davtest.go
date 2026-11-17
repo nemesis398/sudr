@@ -24,6 +24,7 @@ type Server struct {
 	files   map[string][]byte
 	folders map[string]bool
 	fail    int
+	failPut int
 }
 
 // New makes a server that wants the given name and password.
@@ -52,6 +53,16 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok || user != s.user || pass != s.pass {
 		w.Header().Set("WWW-Authenticate", `Basic realm="sudr"`)
 		http.Error(w, "the name or the password is wrong", http.StatusUnauthorized)
+		return
+	}
+
+	s.mu.Lock()
+	failPut := s.failPut
+	s.mu.Unlock()
+	if failPut != 0 && r.Method == http.MethodPut {
+		// Only the write is refused, the way a full disk or a quota does
+		// it. The other methods keep working.
+		w.WriteHeader(failPut)
 		return
 	}
 
@@ -152,4 +163,13 @@ func (s *Server) Fail(status int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.fail = status
+}
+
+// FailPut makes the server answer every PUT with the given status and leave
+// the other methods alone, until it is called with 0. Fail hides what a
+// refused write does to the other requests, because it breaks them all.
+func (s *Server) FailPut(status int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failPut = status
 }
