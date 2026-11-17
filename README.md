@@ -98,9 +98,10 @@ of its own.
 The acceptance against the live site runs in a browser of its own, with a
 debug port: the content security policy of the pages lets a page talk to
 nothing but itself, and the headless browser of the tools has no clipboard,
-so a password would end up in the transcript. `dev/drive.mjs` drives that
-browser over the protocol and puts what is in the clipboard into a field, so
-that a secret never goes through a command line.
+so a password would end up in the transcript. The command `cdp-drive` (kept
+in the maintainer's dotfiles, not in this repository) drives that browser over the
+protocol and puts what is in the clipboard into a field, so that a secret never
+goes through a command line.
 
 ## ⚙️ Configuration
 
