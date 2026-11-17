@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -598,5 +599,36 @@ func TestADeletedNumberIsNotGivenAgain(t *testing.T) {
 	if _, err := s.w.ExecContext(ctx, `INSERT INTO job (owner, name, state, position, bytes, upload_path, audio_seconds, created_at)
 		VALUES ('carol', 'x.wav', 'queued', 9, 0, '/u/x', 0, '2026-11-17T09:00:00.000000000Z')`); err == nil {
 		t.Error("a recording without a number from the count was taken in")
+	}
+}
+
+// TestUploadPathsAreCleaned checks that the paths of the recordings come
+// back cleaned the way filepath.Clean cleans them. The sweep at the start
+// moves aside every upload file whose cleaned path is not in the set, so a
+// path stored with a doubled slash or a dot must still name its file.
+func TestUploadPathsAreCleaned(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	for _, n := range []NewJob{
+		{Owner: "alice", Name: "a.wav", UploadPath: "/state/uploads/alice//a.wav"},
+		{Owner: "bob", Name: "b.wav", UploadPath: "/state/uploads/./bob/../bob/b.wav"},
+		{Owner: "carol", Name: "c.wav", UploadPath: "/state/uploads/carol/c.wav"},
+	} {
+		if _, err := s.CreateJob(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := s.UploadPaths(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{
+		"/state/uploads/alice/a.wav": true,
+		"/state/uploads/bob/b.wav":   true,
+		"/state/uploads/carol/c.wav": true,
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("the upload paths are %v, want %v", got, want)
 	}
 }
