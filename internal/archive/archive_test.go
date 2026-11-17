@@ -422,3 +422,63 @@ func TestWriteBudget(t *testing.T) {
 		t.Errorf("the budget of four gigabytes = %s, want more than %s", big, writeBudgetMin)
 	}
 }
+
+// TestAnArchiveCannotNameAnEngine checks that an archive may not be an
+// engine instance, however its address is spelled: the engine would take the
+// writes of the check and the moves for requests.
+func TestAnArchiveCannotNameAnEngine(t *testing.T) {
+	forbidden := []string{"127.0.0.1:8081", "127.0.0.1:8082", "192.0.2.10:8090"}
+	for _, c := range []Config{
+		{Kind: "webdav", Address: "http://127.0.0.1:8081/"},
+		{Kind: "webdav", Address: "http://localhost:8082/dav"},
+		{Kind: "webdav", Address: "http://LOCALHOST.:8081/"},
+		{Kind: "webdav", Address: "http://[::1]:8081/"},
+		{Kind: "webdav", Address: "http://[::ffff:127.0.0.1]:8081/"},
+		{Kind: "smb", Address: `\\127.0.0.1:8081\share`},
+		{Kind: "smb", Address: `//localhost:8082/share`},
+	} {
+		if err := Check(c, forbidden); err == nil {
+			t.Errorf("Check(%s %q) let an engine through", c.Kind, c.Address)
+		}
+	}
+}
+
+// TestAnArchiveCannotNameSudr checks that an archive may not be the service
+// itself, with the default port of the scheme filled in.
+func TestAnArchiveCannotNameSudr(t *testing.T) {
+	forbidden := []string{"192.0.2.10:8090", "127.0.0.1:443", "127.0.0.1:445"}
+	for _, c := range []Config{
+		{Kind: "webdav", Address: "https://192.0.2.10:8090/"},
+		{Kind: "webdav", Address: "https://localhost/"},
+		{Kind: "smb", Address: `\\localhost\share`},
+	} {
+		if err := Check(c, forbidden); err == nil {
+			t.Errorf("Check(%s %q) let the service through", c.Kind, c.Address)
+		}
+	}
+}
+
+// TestCheckLetsTheOtherPlacesThrough checks that the LAN stays open and that
+// a loopback fake on another port is fine: only the engines and the service
+// are refused.
+func TestCheckLetsTheOtherPlacesThrough(t *testing.T) {
+	forbidden := []string{"127.0.0.1:8081", "192.0.2.10:8090"}
+	for _, c := range []Config{
+		{Kind: "webdav", Address: "http://127.0.0.1:18500/"},
+		{Kind: "webdav", Address: "https://192.0.2.20/dav"},
+		{Kind: "webdav", Address: "https://192.0.2.10:8091/"},
+		{Kind: "webdav", Address: "https://cloud.example.com/"},
+		{Kind: "smb", Address: `\\192.0.2.20\personal_folder`},
+		{Kind: "smb", Address: `\\192.0.2.10\share`},
+		// Addresses that Open refuses on its own are none of Check's business.
+		{Kind: "webdav", Address: "://"},
+		{Kind: "ftp", Address: "x"},
+	} {
+		if err := Check(c, forbidden); err != nil {
+			t.Errorf("Check(%s %q) = %v, want nil", c.Kind, c.Address, err)
+		}
+	}
+	if err := Check(Config{Kind: "webdav", Address: "http://127.0.0.1:8081/"}, nil); err != nil {
+		t.Errorf("Check with nothing forbidden = %v, want nil", err)
+	}
+}

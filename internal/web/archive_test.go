@@ -3,10 +3,12 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -131,12 +133,8 @@ func TestArchiveRefused(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("the save answered %d, want 400: %s", rec.Code, rec.Body.String())
 	}
-	if want := strings.Split(say.ErrArchiveNoAnswer, "%s")[0]; !strings.HasPrefix(rec.Body.String(), want) {
-		t.Errorf("the answer is %q, want it to start with %q", rec.Body.String(), want)
-	}
-	// The reason says what the place said.
-	if !strings.Contains(rec.Body.String(), "401") {
-		t.Errorf("the answer holds no reason: %q", rec.Body.String())
+	if got := strings.TrimSpace(rec.Body.String()); got != say.ErrArchiveNoAnswer {
+		t.Errorf("the answer is %q, want %q", got, say.ErrArchiveNoAnswer)
 	}
 	path := filepath.Join(w.state, "archive", "alice.conf")
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
@@ -359,5 +357,78 @@ func TestArchiveRemoveKeepsTheRecordingsWhenItFails(t *testing.T) {
 	}
 	if len(list) != 1 {
 		t.Errorf("%d recordings wait for the archive, want the one that was there", len(list))
+	}
+}
+
+// logged runs f and gives back what the service logged meanwhile.
+func logged(t *testing.T, f func()) string {
+	t.Helper()
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(old)
+	f()
+	return buf.String()
+}
+
+// The person gets a sentence when the archive does not answer, and the log
+// gets the detail: the raw error of a connection carries addresses that let
+// a person probe the network.
+func TestTheArchiveErrorIsPlainForThePerson(t *testing.T) {
+	w := newWorld(t, "alice")
+	dav, _ := davServer(t, "alice", "s3cret")
+
+	var rec *httptest.ResponseRecorder
+	logs := logged(t, func() {
+		rec = w.post(t, "/profile/archive", url.Values{
+			"kind":     {"webdav"},
+			"address":  {dav.URL},
+			"user":     {"alice"},
+			"password": {"wrong"},
+		}.Encode())
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("the save answered %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if got := strings.TrimSpace(rec.Body.String()); got != say.ErrArchiveNoAnswer {
+		t.Errorf("the answer is %q, want %q", got, say.ErrArchiveNoAnswer)
+	}
+	if strings.Contains(rec.Body.String(), "%") {
+		t.Errorf("the answer holds a format verb: %q", rec.Body.String())
+	}
+	for _, leak := range []string{"401", dav.URL, "127.0.0.1"} {
+		if strings.Contains(rec.Body.String(), leak) {
+			t.Errorf("the answer holds %q: %q", leak, rec.Body.String())
+		}
+	}
+	if !strings.Contains(logs, "401") {
+		t.Errorf("the log holds no detail: %q", logs)
+	}
+}
+
+// An address that names an engine or the service is refused with one
+// sentence that does not say which of them it was, and nothing is written.
+func TestTheSaveRefusesTheEnginesAndTheService(t *testing.T) {
+	w := newWorld(t, "alice")
+	for _, address := range []string{
+		w.server.cfg.Instances[0],
+		strings.Replace(w.server.cfg.Instances[1], "127.0.0.1", "localhost", 1),
+		"https://192.0.2.10:8090/",
+	} {
+		rec := w.post(t, "/profile/archive", url.Values{
+			"kind":    {"webdav"},
+			"address": {address},
+			"user":    {"alice"},
+		}.Encode())
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: the save answered %d, want 400: %s", address, rec.Code, rec.Body.String())
+		}
+		if got := strings.TrimSpace(rec.Body.String()); got != say.ErrArchiveForbidden {
+			t.Errorf("%s: the answer is %q, want %q", address, got, say.ErrArchiveForbidden)
+		}
+	}
+	path := filepath.Join(w.state, "archive", "alice.conf")
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the file %s is there after refused saves: %v", path, err)
 	}
 }

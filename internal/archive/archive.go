@@ -21,6 +21,7 @@ import (
 	"io"
 	"io/fs"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -242,4 +243,87 @@ func loopback(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// ErrForbidden says that an address names a place the service uses itself.
+var ErrForbidden = errors.New("the address names a place the service uses itself")
+
+// Check refuses an archive whose host and port are in forbidden, a list of
+// host:port pairs: the engine instances and the address the service listens
+// on. A person who may set an archive address could otherwise make the
+// service send its writes to an engine or to itself, and read the errors
+// that came back. The rest of the network stays open, because the archive
+// of the house is on it.
+//
+// A host and a port are compared as the machine would reach them: the
+// default port of the scheme is filled in, and "localhost" and every
+// loopback address are one place. An address that Open refuses for another
+// reason passes here, because Open says why.
+func Check(c Config, forbidden []string) error {
+	host, port, ok := target(c)
+	if !ok {
+		return nil
+	}
+	here := place(host, port)
+	for _, f := range forbidden {
+		h, p, err := net.SplitHostPort(f)
+		if err != nil {
+			continue
+		}
+		if place(h, p) == here {
+			return ErrForbidden
+		}
+	}
+	return nil
+}
+
+// target is the host and the port an archive is reached on. The last answer
+// is false when the address cannot be read, which is for Open to refuse.
+func target(c Config) (host, port string, ok bool) {
+	switch c.Kind {
+	case "smb":
+		h, p, _, err := ParseUNC(c.Address)
+		if err != nil {
+			return "", "", false
+		}
+		return h, strconv.Itoa(p), true
+	case "webdav":
+		u, err := url.Parse(c.Address)
+		if err != nil || u.Hostname() == "" {
+			return "", "", false
+		}
+		port = u.Port()
+		if port == "" {
+			switch u.Scheme {
+			case "http":
+				port = "80"
+			case "https":
+				port = "443"
+			default:
+				return "", "", false
+			}
+		}
+		return u.Hostname(), port, true
+	}
+	return "", "", false
+}
+
+// place is the name of a host and a port that is the same for every way of
+// writing them. Every loopback address and "localhost" are one place: an
+// engine that listens on 127.0.0.1 is reached through any of them.
+func place(host, port string) string {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	if i := strings.IndexByte(host, '%'); i >= 0 {
+		host = host[:i]
+	}
+	if host == "localhost" {
+		host = "loopback"
+	} else if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() {
+			host = "loopback"
+		} else {
+			host = ip.String()
+		}
+	}
+	return net.JoinHostPort(host, port)
 }

@@ -542,3 +542,31 @@ func TestPageHasTheBarAndTheFoot(t *testing.T) {
 		t.Errorf("the page carries the queue of the reader: %s", body)
 	}
 }
+
+// The error of the archive of the owner can hold the address of the archive,
+// so a reader of a shared transcript does not see it, and the owner does.
+func TestAReaderDoesNotSeeTheOwnersArchiveError(t *testing.T) {
+	w := newWorld(t, "alice")
+	id, _ := doneJob(t, w, "alice", "interview.wav", 412)
+	reason := fmt.Sprintf(say.ErrArchiveRefused, "PUT https://nas.example.com/dav/sudr: 507")
+	if err := w.store.SetAudio(context.Background(), id, store.AudioPending, "", reason); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.store.SetShared(context.Background(), "alice", id, true); err != nil {
+		t.Fatal(err)
+	}
+	path := "/transcript/" + strconv.FormatInt(id, 10)
+
+	rec := w.getAs(t, "bob", path)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the shared page answered %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), "nas.example.com") || strings.Contains(rec.Body.String(), "the archive refused it") {
+		t.Errorf("the reader sees the archive error of the owner: %s", mainOf(rec.Body.String()))
+	}
+
+	rec = w.get(t, path)
+	if !strings.Contains(mainOf(rec.Body.String()), "nas.example.com") {
+		t.Errorf("the owner does not see the archive error: %s", mainOf(rec.Body.String()))
+	}
+}

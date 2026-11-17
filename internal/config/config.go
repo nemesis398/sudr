@@ -167,6 +167,31 @@ func (c Config) checkStateDir() error {
 	return nil
 }
 
+// Reserved are the host:port pairs the service uses itself: every engine
+// instance and the address it listens on. An archive may not be any of them
+// (see archive.Check). The default port of an instance is filled in.
+func (c Config) Reserved() []string {
+	var out []string
+	for _, instance := range c.Instances {
+		u, err := url.Parse(instance)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		port := u.Port()
+		if port == "" {
+			port = defaultPort(u.Scheme)
+		}
+		if port == "" {
+			continue
+		}
+		out = append(out, net.JoinHostPort(u.Hostname(), port))
+	}
+	if c.Listen != "" {
+		out = append(out, c.Listen)
+	}
+	return out
+}
+
 // checkInstances refuses an engine that is not an engine. Every instance is
 // a whisper-server on the loopback of the container, and the address of it
 // and nothing more: the worker asks it for "/inference", so a path would

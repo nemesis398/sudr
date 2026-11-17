@@ -61,13 +61,19 @@ const (
 	ErrVocabNUL        = "the file holds a NUL byte"
 	ErrArchive         = "the archive could not be read: %s"
 	ErrArchiveRefused  = "the archive refused it: %s · the recording stays on the server"
-	ErrArchiveNoAnswer = "the archive does not answer: %s · nothing was saved"
-	ArchiveSaved       = "the archive answers · saved"
-	ErrSession         = "your session ended · sign in again"
-	ErrSignIn          = "the sign-in could not be finished · try again"
-	SignedOut          = "you are signed out · sign in again"
-	NoSpeech           = "no speech found in this recording"
-	Unsure             = "the model was unsure"
+	ErrArchiveNoAnswer = "The archive does not answer, so nothing was saved."
+	// ErrArchiveForbidden is the one answer for an address that names a
+	// place the service uses itself. It does not say which place it is, so
+	// that it cannot be used to find out.
+	ErrArchiveForbidden = "That address is not one the archive may use."
+	ErrArchiveAddress   = "The address cannot be used. WebDAV needs an https address and SMB needs a path like \\\\host\\share."
+	ErrArchiveNotSaved  = "The archive could not be saved."
+	ArchiveSaved        = "the archive answers · saved"
+	ErrSession          = "your session ended · sign in again"
+	ErrSignIn           = "the sign-in could not be finished · try again"
+	SignedOut           = "you are signed out · sign in again"
+	NoSpeech            = "no speech found in this recording"
+	Unsure              = "the model was unsure"
 
 	// The sign-in page and the two doors (spec §3.2 and §3.4).
 	SignInTitle       = "sign in"

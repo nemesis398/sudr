@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -584,5 +585,34 @@ func TestTwoMovesOfOneJobWriteOnce(t *testing.T) {
 	}
 	if held := m.dav.Files(); len(held) != 1 {
 		t.Errorf("the archive holds %d files, want 1", len(held))
+	}
+}
+
+// TestMoverNeverWritesToAForbiddenPlace checks that an archive saved before
+// the engines were refused is refused again when the recording moves: it
+// stays on the server and the place gets no request.
+func TestMoverNeverWritesToAForbiddenPlace(t *testing.T) {
+	m := newMover(t)
+	u, err := url.Parse(m.address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.mover.Forbidden = []string{u.Host}
+	files := mediatest.Files(t)
+	path := upload(t, files, "interview.m4a")
+	j := finished(t, m.store, "carol", "interview.m4a", path)
+	m.archive(t, "carol")
+
+	m.mover.AfterDone(context.Background(), j)
+
+	got, err := m.store.Job(context.Background(), j.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AudioState != store.AudioPending {
+		t.Errorf("audio state = %q, want %q", got.AudioState, store.AudioPending)
+	}
+	if gone(path) {
+		t.Error("the recording is gone although the place is forbidden")
 	}
 }

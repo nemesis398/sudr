@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -221,5 +222,18 @@ func TestLoadRefuses(t *testing.T) {
 				t.Errorf("error %q does not name %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// The reserved places are the engines and the listen address, with the
+// default port of an instance filled in.
+func TestReserved(t *testing.T) {
+	c := Config{
+		Listen:    "127.0.0.1:8090",
+		Instances: []string{"http://127.0.0.1:8081", "http://127.0.0.1"},
+	}
+	want := []string{"127.0.0.1:8081", "127.0.0.1:80", "127.0.0.1:8090"}
+	if got := c.Reserved(); !slices.Equal(got, want) {
+		t.Errorf("Reserved = %v, want %v", got, want)
 	}
 }

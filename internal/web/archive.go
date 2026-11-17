@@ -110,7 +110,8 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrArchiveNoAnswer, err))
+		slog.Error("the archive form could not be read", "person", person, "error", err)
+		refuse(w, http.StatusBadRequest, say.ErrArchiveNotSaved)
 		return
 	}
 	c := archive.Config{
@@ -136,21 +137,31 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// The refusals below are one sentence each and the error goes to the
+	// log: the error of a connection holds addresses, and a person could
+	// use them to probe what the service can reach.
+	if err := archive.Check(c, s.cfg.Reserved()); err != nil {
+		slog.Warn("the archive address was refused", "person", person, "error", err)
+		refuse(w, http.StatusBadRequest, say.ErrArchiveForbidden)
+		return
+	}
 	st, err := archive.Open(c)
 	if err != nil {
-		refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrArchiveNoAnswer, err))
+		slog.Warn("the archive could not be opened", "person", person, "error", err)
+		refuse(w, http.StatusBadRequest, say.ErrArchiveAddress)
 		return
 	}
 	// The check has a budget of its own: the archive package gives it 20 s,
 	// so that a place that does not answer may not hold the page.
 	if err := st.Check(ctx); err != nil {
-		refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrArchiveNoAnswer, err))
+		slog.Warn("the archive does not answer", "person", person, "error", err)
+		refuse(w, http.StatusBadRequest, say.ErrArchiveNoAnswer)
 		return
 	}
 
 	if err := archive.Save(s.deps.StateDir, person, c); err != nil {
 		slog.Error("the archive could not be written", "person", person, "error", err)
-		refuse(w, http.StatusInternalServerError, fmt.Sprintf(say.ErrArchiveNoAnswer, err))
+		refuse(w, http.StatusInternalServerError, say.ErrArchiveNotSaved)
 		return
 	}
 	answer(w, say.ArchiveSaved)

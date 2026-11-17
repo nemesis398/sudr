@@ -84,7 +84,7 @@ func main() {
 	defer st.Close()
 
 	hub := web.NewHub()
-	mover := &archive.Mover{Store: st, StateDir: cfg.StateDir, Notify: hub.Notify}
+	mover := &archive.Mover{Store: st, StateDir: cfg.StateDir, Notify: hub.Notify, Forbidden: cfg.Reserved()}
 	workers := queue.New(queue.Options{
 		Store:     st,
 		Instances: cfg.Instances,

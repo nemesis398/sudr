@@ -38,6 +38,10 @@ type Mover struct {
 	// Open opens the place a recording goes into. It is the package's Open
 	// unless the caller gives its own.
 	Open func(Config) (Store, error)
+	// Forbidden are the host:port pairs an archive may not name (see
+	// Check). A configuration saved before they were refused is refused
+	// again here, so that it is never written to.
+	Forbidden []string
 
 	once sync.Once
 	wake chan struct{}
@@ -311,6 +315,9 @@ func (m *Mover) setAudio(ctx context.Context, id int64, state, where, reason str
 
 // open opens the place a recording goes into.
 func (m *Mover) open(c Config) (Store, error) {
+	if err := Check(c, m.Forbidden); err != nil {
+		return nil, err
+	}
 	if m.Open != nil {
 		return m.Open(c)
 	}
