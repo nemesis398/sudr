@@ -50,11 +50,16 @@ type signInView struct {
 func (s *Server) signInPage(w http.ResponseWriter, r *http.Request) {
 	v := s.signInView(r)
 	if !v.Provider && s.noAccount(r.Context()) {
-		v.Title = say.SignInFirst
-		v.Submit = say.SignInFirstSubmit
-		v.First = true
+		firstRun(&v)
 	}
 	s.drawSignIn(w, http.StatusOK, v)
+}
+
+// firstRun turns the view into the first-run page.
+func firstRun(v *signInView) {
+	v.Title = say.SignInFirst
+	v.Submit = say.SignInFirstSubmit
+	v.First = true
 }
 
 // signInView is what the sign-in page shows, before the first-run page is
@@ -416,10 +421,15 @@ func (s *Server) renewSession(ctx context.Context, w http.ResponseWriter, person
 // did not work.
 //
 // The page is the answer and not a sentence, so that the reader can try
-// again without losing the place they came from.
+// again without losing the place they came from. A refusal of the first-run
+// door keeps the first-run form: the next try goes to the same door, and a
+// form that posts to the ordinary sign-in would find no account there.
 func (s *Server) signInRefused(w http.ResponseWriter, r *http.Request, status int, message string) {
 	v := s.signInView(r)
 	v.Message = message
+	if r.URL.Path == "/signin/first" && !v.Provider {
+		firstRun(&v)
+	}
 	s.drawSignIn(w, status, v)
 }
 

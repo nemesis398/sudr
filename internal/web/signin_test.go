@@ -370,6 +370,30 @@ func TestTheFirstAccountIsMade(t *testing.T) {
 	}
 }
 
+// A refusal of the first-run page keeps the form of the first-run page, so
+// that the person who typed a bad name posts the next try to the same door.
+func TestTheFirstRunRefusalKeepsItsForm(t *testing.T) {
+	h := localServer(t, storeWith(t)).Handler()
+
+	rec := post(h, "/signin/first", testHost, url.Values{
+		"username": {"..."},
+		"password": {thePassword},
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status %d, want 400", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `action="/signin/first"`) {
+		t.Errorf("the refusal does not post to the first-run door: %s", body)
+	}
+	if strings.Contains(body, `action="/signin"`) {
+		t.Errorf("the refusal carries the form of the ordinary sign-in: %s", body)
+	}
+	if !strings.Contains(body, say.SignInFirstSubmit) {
+		t.Errorf("the refusal lacks the first-run button %q", say.SignInFirstSubmit)
+	}
+}
+
 // The first-run page is not offered when there is a provider: the provider's
 // policy is the door, and the page would be a way around it.
 func TestTheFirstRunPageNeedsNoProvider(t *testing.T) {
