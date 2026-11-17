@@ -296,13 +296,11 @@ func (q *Queue) Cancel(ctx context.Context, owner string, id int64) error {
 		// The cancel is one write with the state in it: a recording that
 		// a worker takes in the meantime is at the engine, and the cancel
 		// has to stop it there.
-		canceled, err := q.store.CancelWaiting(ctx, id)
+		canceled, err := q.cancelWaiting(ctx, job)
 		if err != nil {
 			return err
 		}
 		if canceled {
-			remove(job.UploadPath)
-			q.changed()
 			return nil
 		}
 		// The worker took the recording in the meantime, so the cancel
@@ -326,6 +324,17 @@ func (q *Queue) Cancel(ctx context.Context, owner string, id int64) error {
 			// The recording ended while the cancel was on its way: the
 			// caller is told the state it has (spec §5.2).
 			return store.ErrState
+		case store.StateQueued, store.StatePaused:
+			// The engine refused the recording and the worker put it back
+			// into the queue: no worker holds it, so the cancel ends it as
+			// it does for any recording that waits.
+			canceled, err := q.cancelWaiting(ctx, now)
+			if err != nil {
+				return err
+			}
+			if canceled {
+				return nil
+			}
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -335,6 +344,19 @@ func (q *Queue) Cancel(ctx context.Context, owner string, id int64) error {
 		}
 		time.Sleep(cancelPoll)
 	}
+}
+
+// cancelWaiting cancels a recording that waits, in one write that carries the
+// state, and deletes its file. It says false when a worker took the recording
+// first.
+func (q *Queue) cancelWaiting(ctx context.Context, job store.Job) (bool, error) {
+	canceled, err := q.store.CancelWaiting(ctx, job.ID)
+	if err != nil || !canceled {
+		return false, err
+	}
+	remove(job.UploadPath)
+	q.changed()
+	return true, nil
 }
 
 // AtEngine gives the recordings that are at the engine, by their number.

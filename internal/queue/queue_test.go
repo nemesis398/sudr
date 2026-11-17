@@ -981,6 +981,64 @@ func TestCancelWhileTaken(t *testing.T) {
 	}
 }
 
+// A cancel that waits for the engine meets a worker that puts the recording
+// back into the queue, because the engine refused it: the cancel ends the
+// recording there instead of waiting for a worker that is not coming.
+//
+// The test plays the worker by hand, so that the order is fixed: the recording
+// is at the engine, the cancel is waiting, and only then does the engine
+// refuse. The worker is not started, because a started one would take the
+// recording again and the cancel would reach it at the engine.
+func TestACancelCatchesARequeuedJob(t *testing.T) {
+	files := mediatest.Files(t)
+	h := newHarness(t)
+	job := h.create(t, store.NewJob{Owner: "alice", Name: "tone.wav", UploadPath: files.Tone})
+	q := h.queue("http://127.0.0.1:1")
+
+	// A worker takes the recording and is at the engine. Its request ends
+	// when the cancel closes it, and that is how the test learns that the
+	// cancel is waiting.
+	if _, err := h.store.Claim(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	reached := make(chan struct{})
+	var once sync.Once
+	q.setRunning(job.ID, &running{cancel: func() { once.Do(func() { close(reached) }) }})
+
+	result := make(chan error, 1)
+	go func() {
+		result <- q.Cancel(context.Background(), "alice", job.ID)
+	}()
+	select {
+	case <-reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the cancel did not reach the engine")
+	}
+
+	// The engine refuses, and the worker puts the recording back into the
+	// queue, with the instance in its backoff.
+	q.clearRunning(job.ID)
+	if err := h.store.Requeue(context.Background(), job.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	q.down(0, whisper.ErrRefused)
+
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("Cancel: %v", err)
+		}
+	case <-time.After(cancelWait + 5*time.Second):
+		t.Fatal("the cancel did not come back")
+	}
+	if got := h.stateOf(t, job.ID); got != store.StateCanceled {
+		t.Errorf("the recording is %q, want %q", got, store.StateCanceled)
+	}
+	if !gone(t, files.Tone) {
+		t.Error("the upload is still there")
+	}
+}
+
 // The answer cannot be written: the failure is a sentence of the house and
 // not the raw words of the program, which name the server's paths (spec §4.9).
 func TestStoreFailureIsASentence(t *testing.T) {
