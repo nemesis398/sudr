@@ -171,7 +171,7 @@ func (s *Server) session(next http.Handler) http.Handler {
 	if len(s.deps.Sessions.Key) == 0 {
 		return http.NotFoundHandler()
 	}
-	return s.deps.Sessions.Require(next, s.current)
+	return s.deps.Sessions.Require(next, s.current, say.ErrSession)
 }
 
 // current tells whether a signed session is still good: its account is

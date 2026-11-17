@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/nemesis398/sudr/internal/auth/fakeidp"
-	"github.com/nemesis398/sudr/internal/say"
 )
 
 // testKey is the key the sessions of the tests are signed with.
@@ -239,9 +238,10 @@ func TestRequire(t *testing.T) {
 	current := func(_ context.Context, person string, epoch int64) bool {
 		return person == "alice" && epoch == 3
 	}
+	const ended = "the session ended"
 	h := s.Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(FromContext(r.Context())))
-	}), current)
+	}), current, ended)
 
 	t.Run("a page without a session", func(t *testing.T) {
 		req := httptest.NewRequest("GET", "/", nil)
@@ -262,8 +262,8 @@ func TestRequire(t *testing.T) {
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("status %d, want 401", rec.Code)
 		}
-		if got := strings.TrimSpace(rec.Body.String()); got != say.ErrSession {
-			t.Errorf("body %q, want %q", got, say.ErrSession)
+		if got := strings.TrimSpace(rec.Body.String()); got != ended {
+			t.Errorf("body %q, want %q", got, ended)
 		}
 	})
 

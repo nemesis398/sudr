@@ -12,8 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/nemesis398/sudr/internal/say"
 )
 
 // SessionAge is how long a session lasts. After that the person signs in
@@ -120,8 +118,9 @@ func cookie(name, value string, secure bool, maxAge int) *http.Cookie {
 // A request without a good session is sent to the sign-in when it asks for
 // a document, and told that the session ended when it asks for data: a fetch
 // cannot follow a redirect to a sign-in. The sign-in carries the path the
-// reader wanted, so that they land on the page they asked for.
-func (s Sessions) Require(next http.Handler, current func(ctx context.Context, person string, epoch int64) bool) http.Handler {
+// reader wanted, so that they land on the page they asked for. ended is the
+// sentence a request for data gets; the caller words it.
+func (s Sessions) Require(next http.Handler, current func(ctx context.Context, person string, epoch int64) bool, ended string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		person, epoch, ok := s.Read(r)
 		if ok {
@@ -132,7 +131,7 @@ func (s Sessions) Require(next http.Handler, current func(ctx context.Context, p
 				http.Redirect(w, r, loginPath(r), http.StatusSeeOther)
 				return
 			}
-			http.Error(w, say.ErrSession, http.StatusUnauthorized)
+			http.Error(w, ended, http.StatusUnauthorized)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(WithPerson(r.Context(), person)))
