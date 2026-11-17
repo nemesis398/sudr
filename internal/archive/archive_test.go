@@ -4,12 +4,14 @@ package archive
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -357,7 +359,7 @@ func TestWebDAVRefusesPlainRedirect(t *testing.T) {
 	t.Cleanup(front.Close)
 
 	client := front.Client()
-	client.CheckRedirect = noDowngrade
+	client.CheckRedirect = checkRedirect
 	u, err := url.Parse(front.URL)
 	if err != nil {
 		t.Fatal(err)
@@ -369,6 +371,49 @@ func TestWebDAVRefusesPlainRedirect(t *testing.T) {
 	}
 	if auth, _ := got.Load().(string); auth != "" {
 		t.Errorf("the password went over plain http: %q", auth)
+	}
+}
+
+// TestWebDAVDoesNotFollowARedirectedPut checks that a PUT which meets a
+// 301, 302 or 303 is not followed. The client would follow it as a GET, a
+// 2xx to that GET would count as written, and the mover would delete the
+// only copy of a recording the archive does not hold.
+func TestWebDAVDoesNotFollowARedirectedPut(t *testing.T) {
+	for _, code := range []int{http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther} {
+		t.Run(strconv.Itoa(code), func(t *testing.T) {
+			dav := davtest.New("alice", "alice-pass-1")
+			var followed atomic.Int64
+			srv := httptestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method {
+				case http.MethodPut:
+					_, _ = io.Copy(io.Discard, r.Body)
+					http.Redirect(w, r, "/elsewhere", code)
+				case http.MethodGet:
+					followed.Add(1)
+					w.WriteHeader(http.StatusOK)
+				default:
+					dav.ServeHTTP(w, r)
+				}
+			}))
+
+			st, err := Open(Config{Kind: "webdav", Address: srv, User: "alice", Password: "alice-pass-1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = st.Put(context.Background(), "x.m4a", strings.NewReader("hello"), 5)
+			if err == nil {
+				t.Fatal("a redirected put counts as written")
+			}
+			if want := fmt.Sprintf("answered %d", code); !strings.Contains(err.Error(), want) {
+				t.Errorf("the error is %q, want it to say %q", err, want)
+			}
+			if n := followed.Load(); n != 0 {
+				t.Errorf("the redirect was followed %d times, want never", n)
+			}
+			if files := dav.Files(); len(files) != 0 {
+				t.Errorf("the archive holds %v, want nothing", files)
+			}
+		})
 	}
 }
 

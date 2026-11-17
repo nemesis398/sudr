@@ -79,18 +79,26 @@ func openWebDAV(c Config) (Store, error) {
 		user: c.User,
 		pass: c.Password,
 		client: &http.Client{
-			// A redirect may not take the password of a person from
-			// https to plain http.
-			CheckRedirect: noDowngrade,
+			CheckRedirect: checkRedirect,
 		},
 	}, nil
 }
 
-// noDowngrade refuses a redirect that leads from https to plain http: the
-// password of a person would go over the wire in clear text.
-func noDowngrade(req *http.Request, via []*http.Request) error {
+// checkRedirect decides whether the client follows a redirect.
+//
+// A request other than GET is never followed: the 3xx itself is the answer,
+// and the caller reads it as a refusal. The client would turn a redirected
+// PUT into a GET, and a 2xx to that GET would count as written while the
+// archive holds nothing.
+//
+// A redirect from https to plain http is refused: the password of a person
+// would go over the wire in clear text.
+func checkRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) == 0 {
 		return nil
+	}
+	if via[0].Method != http.MethodGet {
+		return http.ErrUseLastResponse
 	}
 	if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
 		return fmt.Errorf("the archive redirected to plain http, which may not carry the password")
