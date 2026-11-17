@@ -13,15 +13,24 @@ import (
 )
 
 const (
-	vocabCountText    = "%d words"
 	vocabFailedText   = "The vocabulary could not be read."
 	vocabNotSavedText = "The vocabulary could not be saved."
 	vocabTooLargeText = "The vocabulary is %d bytes. The limit is %d."
 	vocabNotUTF8Text  = "The vocabulary is not UTF-8."
 	vocabNULText      = "The vocabulary holds a NUL byte."
-	vocabSavedText    = "Saved the vocabulary with %d words."
+	vocabSavedText    = "Saved the vocabulary with %s."
 	leftOutText       = "The prompt leaves %d of them out: its budget is %d tokens."
 )
+
+// vocabCountOf is the count of the words in the heading.
+func vocabCountOf(n int) string {
+	return count(n, "word", "words")
+}
+
+// vocabSavedOf is the sentence for a vocabulary that was saved.
+func vocabSavedOf(n int) string {
+	return fmt.Sprintf(vocabSavedText, vocabCountOf(n))
+}
 
 // vocabularyView is what the vocabulary page shows: the file of the reader
 // and the number of its words.
@@ -48,12 +57,12 @@ func (s *Server) vocabularyOf(person string) vocabularyView {
 			msg = vocabFailedText
 		}
 		return vocabularyView{
-			Count:   fmt.Sprintf(vocabCountText, 0),
+			Count:   vocabCountOf(0),
 			Message: msg,
 		}
 	}
 	return vocabularyView{
-		Count: fmt.Sprintf(vocabCountText, len(vocab.Parse(text))),
+		Count: vocabCountOf(len(vocab.Parse(text))),
 		Text:  text,
 	}
 }
@@ -85,7 +94,7 @@ func (s *Server) saveVocabulary(w http.ResponseWriter, r *http.Request) {
 	// The language of a recording is only known from the answer, so the count
 	// is the one of the language that takes every word.
 	_, left := vocab.Prompt(terms, langAuto, vocab.Budget)
-	sentence := fmt.Sprintf(vocabSavedText, len(terms))
+	sentence := vocabSavedOf(len(terms))
 	if left > 0 {
 		sentence += " " + fmt.Sprintf(leftOutText, left, vocab.Budget)
 	}

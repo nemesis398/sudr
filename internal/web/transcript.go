@@ -26,8 +26,12 @@ const (
 
 	extractFailedText = "The sound could not be extracted: %s."
 	engineFailedText  = "The engine refused the file: %s."
-	engineStoppedText = "The engine stopped %d times on this recording. It may be damaged."
-	notSharableText   = "That recording has no transcript to share yet."
+
+	// The same two sentences for a failure that came without a detail.
+	extractFailedBareText = "The sound could not be extracted."
+	engineFailedBareText  = "The engine refused the file."
+	engineStoppedText     = "The engine stopped %d times on this recording. It may be damaged."
+	notSharableText       = "That recording has no transcript to share yet."
 )
 
 // transcriptView is what the transcript page draws.
@@ -152,8 +156,14 @@ func failText(reason string) string {
 	detail = strings.TrimRight(detail, ".")
 	switch kind {
 	case queue.FailExtract:
+		if detail == "" {
+			return extractFailedBareText
+		}
 		return fmt.Sprintf(extractFailedText, detail)
 	case queue.FailEngine:
+		if detail == "" {
+			return engineFailedBareText
+		}
 		return fmt.Sprintf(engineFailedText, detail)
 	case queue.FailStopped:
 		return fmt.Sprintf(engineStoppedText, queue.MaxAttempts)

@@ -14,7 +14,6 @@ import (
 )
 
 const (
-	numbersText        = "%d recordings · %d words · %d minutes"
 	savedText          = "Saved."
 	deletedText        = "Your recordings are gone."
 	deleteFailedText   = "Your recordings could not be deleted."
@@ -74,7 +73,7 @@ func (s *Server) profileOf(ctx context.Context, person string) profileView {
 	if err != nil {
 		slog.Error("read totals", "error", err)
 	} else {
-		v.Numbers = fmt.Sprintf(numbersText, totals.Recordings, totals.Words, totals.Minutes)
+		v.Numbers = numbersOf(totals.Recordings, totals.Words, totals.Minutes)
 	}
 
 	v.Archive = s.archiveOf(ctx, person)
@@ -166,6 +165,14 @@ func (s *Server) profileLinkRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer(w, savedText)
+}
+
+// numbersOf words the numbers of a person: the recordings, the words and the
+// minutes.
+func numbersOf(recordings, words, minutes int) string {
+	return count(recordings, "recording", "recordings") + " · " +
+		count(words, "word", "words") + " · " +
+		count(minutes, "minute", "minutes")
 }
 
 // profileDelete takes every recording of the reader away.

@@ -24,6 +24,11 @@ import {
   drawRefusal,
   closesDialog,
   dialogWords,
+  REFUSED,
+  uploadingText,
+  lostText,
+  unsureText,
+  copyFailedText,
 } from './script.mjs';
 
 const answer = JSON.parse(
@@ -303,4 +308,19 @@ test('the dialog names what it confirms', () => {
   // A button without a label gives its own text.
   const bare = { confirmTitle: 'Delete this recording?', confirm: 'Its transcript goes with it.' };
   assert.equal(dialogWords(bare, ' delete ').yes, 'delete');
+});
+
+// The browser's own sentences are pinned in full: a lost stream and a
+// refused refresh are what a reader sees when the page cannot help itself.
+test('the browser says its own sentences', () => {
+  assert.equal(lostText, 'Lost the connection to súðr. Reload the page.');
+  assert.equal(REFUSED, 'The page could not be refreshed.');
+  assert.equal(drawRefusal({ ok: false, status: 502 }), REFUSED);
+  assert.equal(unsureText, 'The model was unsure of this word.');
+  assert.equal(copyFailedText, 'The transcript could not be put on the clipboard.');
+  // Errors and refusals are sentences, and a status line is lowercase.
+  for (const sentence of [lostText, REFUSED, unsureText, copyFailedText]) {
+    assert.match(sentence, /^[A-Z].*\.$/);
+  }
+  assert.equal(uploadingText('memo.m4a', 42), 'uploading memo.m4a · 42 %');
 });

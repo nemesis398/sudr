@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/auth"
@@ -23,7 +24,9 @@ const (
 	archiveAddressText    = "That address cannot be used for an archive."
 	archiveNotSavedText   = "The archive could not be saved."
 	archiveSavedText      = "Saved. The archive answers."
-	removeArchiveText     = "Its %d waiting recordings are deleted with it."
+	removeNoneText        = "No recording is waiting for it, so none is deleted."
+	removeOneText         = "Its waiting recording is deleted with it."
+	removeManyText        = "Its %d waiting recordings are deleted with it."
 	archiveRefusedText    = "The archive refused the recording: %s. It stays on the server."
 	archiveNotRemovedText = "The archive could not be removed."
 )
@@ -31,10 +34,26 @@ const (
 // archiveRefusal words why the archive refused a recording. A job without a
 // reason says nothing.
 func archiveRefusal(reason string) string {
+	// The sentence ends the reason with its own full stop. A reason that
+	// brings one would double it.
+	reason = strings.TrimRight(reason, ".")
 	if reason == "" {
 		return ""
 	}
 	return fmt.Sprintf(archiveRefusedText, reason)
+}
+
+// removeArchiveWords words what the removal of the archive does to the
+// recordings that wait for it. A button that confirms needs a sentence, so
+// none waiting is a sentence too.
+func removeArchiveWords(pending int) string {
+	switch pending {
+	case 0:
+		return removeNoneText
+	case 1:
+		return removeOneText
+	}
+	return fmt.Sprintf(removeManyText, pending)
 }
 
 // archiveView is what the settings page shows: the archive of the reader,
@@ -92,7 +111,7 @@ func (s *Server) archiveOf(ctx context.Context, person string) archiveView {
 	} else {
 		pending = len(list)
 	}
-	v.Confirm = fmt.Sprintf(removeArchiveText, pending)
+	v.Confirm = removeArchiveWords(pending)
 
 	c, ok, err := archive.Load(s.cfg.StateDir, person)
 	if err != nil {

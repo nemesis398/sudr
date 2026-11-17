@@ -2,7 +2,21 @@
 
 // The script and the tape of a transcript are drawn by the browser from the
 // engine's answer.
-import { plainText, renderScript, renderTape, uploadMode, opensChooser, streamLost, drawRefusal, closesDialog, dialogWords } from './script.mjs';
+import {
+  plainText,
+  renderScript,
+  renderTape,
+  uploadMode,
+  opensChooser,
+  streamLost,
+  drawRefusal,
+  closesDialog,
+  dialogWords,
+  uploadingText,
+  lostText,
+  unsureText,
+  copyFailedText,
+} from './script.mjs';
 
 // The clock in the bar shows the time in Berlin, the timezone the service
 // keeps its times in.
@@ -30,12 +44,6 @@ if (clock) {
 // Every write carries the token.
 const body = document.body;
 const token = document.querySelector('meta[name="sudr-token"]')?.content ?? '';
-
-// The sentences the browser writes itself.
-const uploadingText = (name, percent) => `uploading ${name} · ${percent} %`;
-const lostText = 'Lost the connection to súðr. Reload the page.';
-const unsureText = 'The model was unsure of this word.';
-const copyFailedText = 'The transcript could not be put on the clipboard.';
 
 // The page the reader is on.
 const page = () => body.dataset.page || 'overview';

@@ -246,7 +246,7 @@ func TestArchiveRemove(t *testing.T) {
 	body := w.get(t, "/profile").Body.String()
 	// The words are in the confirmation of the button that takes the
 	// archive away, not somewhere else on the page.
-	want := fmt.Sprintf(removeArchiveText, 2)
+	want := removeArchiveWords(2)
 	button := regexp.MustCompile(`(?s)data-post="/profile/archive/remove".*?data-confirm="` + regexp.QuoteMeta(want) + `"`)
 	if !button.MatchString(body) {
 		t.Errorf("the remove button does not carry %q in its data-confirm", want)

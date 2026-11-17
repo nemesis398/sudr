@@ -208,7 +208,7 @@ func TestActionAnswersInTheView(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the pause answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "Bob · 1 waiting") {
+	if !strings.Contains(rec.Body.String(), "Bob · 1 in the queue") {
 		t.Errorf("the answer does not hold the rows of the household: %s", rec.Body.String())
 	}
 }

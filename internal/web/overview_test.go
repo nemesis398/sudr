@@ -241,10 +241,10 @@ func TestOverview(t *testing.T) {
 
 	// The household: every account, with how many recordings it has
 	// waiting, and the transcripts that others shared.
-	if !strings.Contains(body, "Bob · 2 waiting") {
+	if !strings.Contains(body, "Bob · 2 in the queue") {
 		t.Error("the overview does not say how many recordings bob has waiting")
 	}
-	if !strings.Contains(body, "Carol · 0 waiting") {
+	if !strings.Contains(body, "Carol · 0 in the queue") {
 		t.Error("the overview does not hold an account without a recording")
 	}
 	if strings.Contains(body, "bob-secret.wav") || strings.Contains(body, "bob-other.wav") {

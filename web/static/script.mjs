@@ -181,6 +181,14 @@ export function streamLost(readyState) {
   return readyState === CLOSED;
 }
 
+// The sentences the browser writes itself. They live here, beside REFUSED,
+// so that a test can pin them: the page's own tests cannot reach the script
+// that draws the page.
+export const uploadingText = (name, percent) => `uploading ${name} · ${percent} %`;
+export const lostText = 'Lost the connection to súðr. Reload the page.';
+export const unsureText = 'The model was unsure of this word.';
+export const copyFailedText = 'The transcript could not be put on the clipboard.';
+
 // REFUSED is what the page says when a page it fetches again is refused.
 export const REFUSED = 'The page could not be refreshed.';
 

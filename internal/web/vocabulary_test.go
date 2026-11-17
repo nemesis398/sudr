@@ -70,7 +70,7 @@ func TestVocabularySave(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the save answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	if want := fmt.Sprintf(vocabSavedText, 5); !strings.Contains(rec.Body.String(), want) {
+	if want := vocabSavedOf(5); !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("the answer is %q, want it to hold %q", rec.Body.String(), want)
 	}
 
@@ -122,7 +122,7 @@ func TestVocabularyLeftOut(t *testing.T) {
 		t.Fatalf("the save answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	if want := fmt.Sprintf(vocabSavedText, 11); !strings.Contains(body, want) {
+	if want := vocabSavedOf(11); !strings.Contains(body, want) {
 		t.Errorf("the answer is %q, want it to hold %q", body, want)
 	}
 	if want := fmt.Sprintf(leftOutText, 3, vocab.Budget); !strings.Contains(body, want) {

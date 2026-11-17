@@ -19,12 +19,25 @@ import (
 )
 
 const (
-	queueCountText = "%d jobs"
 	counterText    = "%d queued · %d running"
-	waitingText    = "%s · %d waiting"
+	householdText  = "%s · %d in the queue"
 	engineOKText   = "the engine answers · %d of %d workers busy"
 	engineDownText = "the engine at %s does not answer: %s · trying again at %s"
 )
+
+// count words a number with its noun: the singular for one, and the plural
+// for every other number, zero included.
+func count(n int, one, many string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, one)
+	}
+	return fmt.Sprintf("%d %s", n, many)
+}
+
+// queueCountOf is the count in the heading of the queue.
+func queueCountOf(n int) string {
+	return count(n, "job", "jobs")
+}
 
 // recentLimit is how many of the last transcripts the overview shows.
 const recentLimit = 20
@@ -143,7 +156,7 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 		Languages: languages,
 		// The counts of an empty queue, so that the page says something
 		// even when the store could not be read.
-		QueueCount: fmt.Sprintf(queueCountText, 0),
+		QueueCount: queueCountOf(0),
 		Counter:    fmt.Sprintf(counterText, 0, 0),
 	}
 	v.Foot, v.FootBad = s.foot()
@@ -172,7 +185,7 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 		}
 		waiting++
 	}
-	v.QueueCount = fmt.Sprintf(queueCountText, len(v.Queue))
+	v.QueueCount = queueCountOf(len(v.Queue))
 	v.Counter = fmt.Sprintf(counterText, waiting, running)
 
 	// The last transcripts: the ones of the reader, and the ones that
@@ -210,7 +223,7 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 		return v
 	}
 	for _, a := range accounts {
-		v.Others = append(v.Others, fmt.Sprintf(waitingText, a.DisplayName, counts[a.Username]))
+		v.Others = append(v.Others, fmt.Sprintf(householdText, a.DisplayName, counts[a.Username]))
 	}
 
 	// The recordings that want the reader.
