@@ -39,6 +39,11 @@ const (
 	// without a panel.
 	ownFlagsText = "You cannot switch off your own account or take your own admin flag."
 
+	// ownPasswordText refuses the admin's own name in the panel's password
+	// form: the profile changes the own password, and it asks for the
+	// current one.
+	ownPasswordText = "Change your own password on your profile."
+
 	// notRunningText refuses to put a recording back into the queue when no
 	// worker has lost it: the panel showed an old state.
 	notRunningText = "That recording is not hung, so it was not put back into the queue. Reload the page."
@@ -246,26 +251,32 @@ func (s *Server) adminAccount(w http.ResponseWriter, r *http.Request) {
 	answer(w, savedText)
 }
 
-// adminPassword gives an account a password of its own.
+// adminPassword gives another account a password of its own.
+//
+// The admin's own account is refused: the profile changes the own password,
+// and it asks for the current one, so that a session left open on a shared
+// device cannot lock the admin out. The refusal comes before the hash, so
+// that it costs nothing.
 func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := r.ParseForm(); err != nil {
+		refuse(w, http.StatusBadRequest, saveFailedText)
+		return
+	}
+	if own, ok := slug(r.PostFormValue("username")); ok && own == auth.FromContext(ctx) {
+		refuse(w, http.StatusConflict, ownPasswordText)
+		return
+	}
 	username, hash, ok := s.accountForm(w, r)
 	if !ok {
 		return
 	}
-	ctx := r.Context()
 	if err := s.deps.Store.SetPassword(ctx, username, hash); err != nil {
 		refuseAccountWrite(w, "save password", err)
 		return
 	}
-	// A new password ends the sessions of the account. The admin who sets
-	// their own keeps the session they set it in.
-	var err error
-	if username == auth.FromContext(ctx) {
-		err = s.renewSession(ctx, w, username)
-	} else {
-		err = s.endSessions(ctx, username)
-	}
-	if err != nil {
+	// A new password ends the sessions of the account.
+	if err := s.endSessions(ctx, username); err != nil {
 		slog.Error("end sessions", "error", err)
 		refuse(w, http.StatusInternalServerError, saveFailedText)
 		return

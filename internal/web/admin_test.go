@@ -423,3 +423,78 @@ func TestTheOwnRowOffersNoToggles(t *testing.T) {
 		t.Error("more than one row says it is yours")
 	}
 }
+
+// An admin changes their own password on the profile, which asks for the
+// current one, and not through the panel, which does not. The panel refuses
+// the admin's own name, whichever way it is spelled, and the other sessions
+// of the admin stay.
+func TestAnAdminSetsTheirOwnPasswordOnTheProfile(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		username string
+	}{
+		{"the username", "alice"},
+		{"another spelling", " Alice "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := storeWith(t,
+				store.Account{Username: "alice", DisplayName: "Alice Example", IsAdmin: true},
+				store.Account{Username: "bob", DisplayName: "Bob"},
+			)
+			h := localServer(t, st).Handler()
+			phone := signIn(t, h, "alice")
+			laptop := signIn(t, h, "alice")
+			before, _, err := st.Account(context.Background(), "alice")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			rec := write(h, "/admin/account/password", url.Values{
+				"username": {tc.username},
+				"password": {"a new password"},
+			}, phone)
+			if rec.Code != http.StatusConflict {
+				t.Fatalf("the own password answered %d, want 409: %s", rec.Code, rec.Body.String())
+			}
+			if !strings.Contains(rec.Body.String(), ownPasswordText) {
+				t.Errorf("the answer lacks %q: %s", ownPasswordText, rec.Body.String())
+			}
+			after, _, err := st.Account(context.Background(), "alice")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if after.PasswordHash != before.PasswordHash {
+				t.Error("the stored password changed")
+			}
+			if rec := page(h, "/profile", laptop); rec.Code != http.StatusOK {
+				t.Errorf("the other session answered %d, want 200", rec.Code)
+			}
+		})
+	}
+}
+
+// The panel's password form offers the accounts of the others and not the
+// admin's own.
+func TestThePasswordFormLeavesTheAdminOut(t *testing.T) {
+	w := adminWorld(t)
+	if _, err := w.store.MakeAccount(context.Background(), store.Account{
+		Username: "bob", DisplayName: "Bob",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	body := w.get(t, "/admin").Body.String()
+	at := strings.Index(body, `id="admin-password"`)
+	if at < 0 {
+		t.Fatalf("the panel has no section for the password: %s", body)
+	}
+	section := body[at:]
+	if end := strings.Index(section, "</section>"); end >= 0 {
+		section = section[:end]
+	}
+	if !strings.Contains(section, `<option value="bob"`) {
+		t.Error("the password form does not offer bob")
+	}
+	if strings.Contains(section, `<option value="alice"`) {
+		t.Error("the password form offers the admin's own account")
+	}
+}

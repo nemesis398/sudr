@@ -47,11 +47,13 @@
 </form>
 </section>
 
+{{/* The admin's own account is not offered: the own password changes on
+     the profile, which asks for the current one. */}}
 <section id="admin-password">
 <div class="sec"><b>give an account a password</b><span class="rule"></span></div>
 <form class="panel" method="post" data-post="/admin/account/password" data-page="/admin">
 <div class="frow"><label class="k" for="admin-password-user">username</label>
-<span><select class="f" id="admin-password-user" name="username">{{range .Accounts}}<option value="{{.Username}}">{{.Username}}</option>{{end}}</select></span></div>
+<span><select class="f" id="admin-password-user" name="username">{{range .Accounts}}{{if not .Own}}<option value="{{.Username}}">{{.Username}}</option>{{end}}{{end}}</select></span></div>
 <div class="frow"><label class="k" for="admin-password-field">password</label>
 <span><input class="f" id="admin-password-field" name="password" type="password" autocomplete="new-password"></span></div>
 <div class="row"><button type="submit" class="btn">set the password</button></div>
