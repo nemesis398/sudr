@@ -78,8 +78,9 @@ var codecs = map[string]struct{ encoder, rate string }{
 }
 
 // Format makes a two second tone in the container that goes with an
-// extension, such as m4a or webm, and gives its path. A machine whose ffmpeg
-// has no encoder for the format skips the test instead of failing it.
+// extension, such as m4a or webm, and gives its path. A machine without
+// ffmpeg or ffprobe, or whose ffmpeg has no encoder for the format, skips the
+// test instead of failing it.
 func Format(t *testing.T, ext string) string {
 	t.Helper()
 	c, ok := codecs[ext]
@@ -88,6 +89,9 @@ func Format(t *testing.T, ext string) string {
 	}
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg is not installed")
+	}
+	if _, err := exec.LookPath("ffprobe"); err != nil {
+		t.Skip("ffprobe is not installed")
 	}
 	encoders, err := exec.Command("ffmpeg", "-hide_banner", "-encoders").Output()
 	if err != nil {
