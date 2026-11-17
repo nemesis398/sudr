@@ -20,7 +20,7 @@ import (
 )
 
 // The day in a file name is the local day, so the tests fix the local time.
-// The times in the database are UTC (spec §5.1).
+// The times in the database are UTC.
 func local(t *testing.T) {
 	t.Helper()
 	old := time.Local
@@ -429,7 +429,7 @@ func TestMoverKeepsWhenTheArchiveCannotBeRead(t *testing.T) {
 
 // TestRetryPendingSkipsUnfinishedJobs checks that a recording whose
 // transcript is not saved yet stays on the server: it goes into the
-// archive only when it is done (spec §5.5).
+// archive only when it is done.
 func TestRetryPendingSkipsUnfinishedJobs(t *testing.T) {
 	m := newMover(t)
 	files := mediatest.Files(t)

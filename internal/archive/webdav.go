@@ -24,7 +24,7 @@ const folder = "sudr"
 const maxNames = 100
 
 // checkTimeout is how long a check may take. A check says whether the place
-// can be written in, and it does not wait for a slow place (spec §5.7).
+// can be written in, and it does not wait for a slow place.
 const checkTimeout = 20 * time.Second
 
 // webdav is a place on a WebDAV server.
@@ -120,7 +120,7 @@ func (w *webdav) Check(ctx context.Context) error {
 // Put writes the recording under name in the folder sudr/ of the place.
 //
 // A name that is taken gets the next number, so that nothing is ever
-// written over (spec §5.7). The body is rewound and sent again for the next
+// written over. The body is rewound and sent again for the next
 // name.
 func (w *webdav) Put(ctx context.Context, name string, r io.ReadSeeker, size int64) (string, error) {
 	// The whole way into the place is bounded: a place that answers

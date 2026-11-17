@@ -16,7 +16,7 @@ import (
 )
 
 // retryEvery is how long the wait is before the recordings that wait for an
-// archive are tried again (spec §5.7).
+// archive are tried again.
 const retryEvery = 15 * time.Minute
 
 // ErrNotWaiting is what a retry gives back for a recording that does not wait
@@ -25,7 +25,7 @@ const retryEvery = 15 * time.Minute
 var ErrNotWaiting = errors.New("archive: the recording does not wait for an archive")
 
 // Mover moves the recording of a finished job off the server: into the
-// archive of its person, or into nothing (spec §5.5).
+// archive of its person, or into nothing.
 type Mover struct {
 	// Store is the database the recordings are in.
 	Store *store.Store
@@ -74,11 +74,11 @@ func (m *Mover) AfterDone(ctx context.Context, j store.Job) {
 }
 
 // RetryPending tries again the recordings that wait to be written into an
-// archive (spec §5.7).
+// archive.
 func (m *Mover) RetryPending(ctx context.Context) {
 	list, err := m.Store.PendingArchive(ctx)
 	if err != nil {
-		slog.Error("the recordings that wait for an archive could not be read", "error", err)
+		slog.Error("list pending archives", "error", err)
 		return
 	}
 	for _, j := range list {
@@ -121,7 +121,7 @@ func (m *Mover) retry(ctx context.Context, id int64) {
 	defer m.end(id)
 	j, err := m.Store.Job(ctx, id)
 	if err != nil {
-		slog.Error("the recording could not be read", "job", id, "error", err)
+		slog.Error("read recording", "job", id, "error", err)
 		return
 	}
 	if !waits(j) {
@@ -158,8 +158,8 @@ func (m *Mover) end(id int64) {
 }
 
 // DropPending takes the recordings of a person that wait for an archive off
-// the server. It is what happens when the person takes their archive away
-// (spec §5.5). The number of recordings that were waiting is given back.
+// the server. It is what happens when the person takes their archive away.
+// It returns how many recordings were waiting.
 func (m *Mover) DropPending(ctx context.Context, owner string) (int, error) {
 	list, err := m.Store.PendingFor(ctx, owner)
 	if err != nil {
@@ -183,7 +183,7 @@ func (m *Mover) DropPending(ctx context.Context, owner string) (int, error) {
 
 // Run tries again the recordings that wait for an archive: once when the
 // service starts, after every job that left one waiting, and every 15
-// minutes while one waits (spec §5.7).
+// minutes while one waits.
 //
 // The clock runs only while something waits, so that the service does not
 // poll for nothing.
@@ -223,7 +223,7 @@ func (m *Mover) Run(ctx context.Context) {
 func (m *Mover) move(ctx context.Context, j store.Job) error {
 	c, ok, err := Load(m.StateDir, j.Owner)
 	if err != nil {
-		slog.Error("the archive could not be read", "owner", j.Owner, "error", err)
+		slog.Error("read archive", "owner", j.Owner, "error", err)
 		// The recording waits for its archive: the retry loop takes it
 		// up again, and the page says why it stays.
 		m.keep(ctx, j, err)
@@ -248,7 +248,7 @@ func (m *Mover) move(ctx context.Context, j store.Job) error {
 		// The recording is in the archive, so it is not written there a
 		// second time. The local copy stays, and the database says so: the
 		// recording is still on the server.
-		slog.Error("the recording could not be removed", "job", j.ID, "error", err)
+		slog.Error("remove recording", "job", j.ID, "error", err)
 		m.setAudio(ctx, j.ID, store.AudioKept, where, "")
 		return nil
 	}
@@ -290,7 +290,7 @@ func removeFile(path string) error {
 // remove takes the recording of a job off the server. The transcript stays.
 func (m *Mover) remove(ctx context.Context, j store.Job) {
 	if err := removeFile(j.UploadPath); err != nil {
-		slog.Error("the recording could not be removed", "job", j.ID, "error", err)
+		slog.Error("remove recording", "job", j.ID, "error", err)
 		m.setAudio(ctx, j.ID, store.AudioKept, "", "")
 		return
 	}
@@ -300,14 +300,14 @@ func (m *Mover) remove(ctx context.Context, j store.Job) {
 // keep leaves the recording on the server and says why. The reason is the
 // archive's error, and the web words it.
 func (m *Mover) keep(ctx context.Context, j store.Job, err error) {
-	slog.Error("the archive refused the recording", "job", j.ID, "owner", j.Owner, "error", err)
+	slog.Error("archive recording", "job", j.ID, "owner", j.Owner, "error", err)
 	m.setAudio(ctx, j.ID, store.AudioPending, "", err.Error())
 }
 
 // setAudio says where the recording of a job is and tells the browser.
 func (m *Mover) setAudio(ctx context.Context, id int64, state, where, reason string) {
 	if err := m.Store.SetAudio(ctx, id, state, where, reason); err != nil {
-		slog.Error("the recording could not be marked", "job", id, "error", err)
+		slog.Error("mark recording", "job", id, "error", err)
 		return
 	}
 	m.notify()
@@ -335,7 +335,7 @@ func (m *Mover) notify() {
 func (m *Mover) waiting(ctx context.Context) bool {
 	list, err := m.Store.PendingArchive(ctx)
 	if err != nil {
-		slog.Error("the recordings that wait for an archive could not be read", "error", err)
+		slog.Error("list pending archives", "error", err)
 		return false
 	}
 	return len(list) > 0

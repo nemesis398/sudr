@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Package archive moves a recording off the server: into the archive of its
-// person, or into nothing (spec §5.5 and §5.7).
+// person, or into nothing.
 //
 // A person's archive is a place to put a file. There are two kinds of it, an
 // SMB share and a WebDAV folder, and both are behind one small interface:
 // both need a way in, a name, and a way to say whether it worked.
 //
-// The rule is the one of the spec: a recording stays on the server until its
+// The rule is: a recording stays on the server until its
 // transcript is saved. Then it goes to the archive of its person, or it is
 // deleted. A recording that waits for an archive is never lost: it stays on
 // the server, and the rule tries again.
@@ -125,7 +125,7 @@ func ParseUNC(addr string) (host string, port int, share string, err error) {
 }
 
 // FileName is the name a recording gets in an archive: the day it was
-// uploaded, a space and the name of the recording (spec §5.7).
+// uploaded, a space and the name of the recording.
 //
 // The name is safe as a file name: every character that a file system or SMB
 // forbids becomes a dash. The number that a taken name gets is decided by the
@@ -224,7 +224,7 @@ var ErrForbidden = errors.New("the address names a place the service uses itself
 // on. A person who may set an archive address could otherwise make the
 // service send its writes to an engine or to itself, and read the errors
 // that came back. The rest of the network stays open, because the archive
-// of the house is on it.
+// is on it.
 //
 // A host and a port are compared as the machine would reach them: the
 // default port of the scheme is filled in, and "localhost" and every

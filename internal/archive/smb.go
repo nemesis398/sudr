@@ -82,7 +82,7 @@ func (s *smb) Check(ctx context.Context) error {
 // Put writes the recording into the folder sudr/ of the share.
 //
 // A name that is taken gets the next number, so that nothing is ever
-// written over (spec §5.7). The file is made with O_EXCL, and a name that
+// written over. The file is made with O_EXCL, and a name that
 // is there answers that it exists.
 //
 // The length of the body is not needed here: the file is written as it
@@ -138,7 +138,7 @@ func (s *smb) mount(ctx context.Context) (*smb2.Session, *smb2.Share, error) {
 	share, err := session.WithContext(ctx).Mount(`\\` + s.host + `\` + s.share)
 	if err != nil {
 		if err := session.Logoff(); err != nil {
-			slog.Error("the session could not be closed", "host", s.host, "error", err)
+			slog.Error("close session", "host", s.host, "error", err)
 		}
 		return nil, nil, fmt.Errorf("the share %s could not be opened: %w", s.share, err)
 	}
@@ -155,10 +155,10 @@ func (s *smb) close(share *smb2.Share, session *smb2.Session) {
 	// The share goes before the session: the tree of a session that is
 	// gone does not answer any more.
 	if err := share.WithContext(ctx).Umount(); err != nil {
-		slog.Error("the share could not be unmounted", "share", s.share, "error", err)
+		slog.Error("unmount share", "share", s.share, "error", err)
 	}
 	if err := session.WithContext(ctx).Logoff(); err != nil {
-		slog.Error("the session could not be closed", "host", s.host, "error", err)
+		slog.Error("close session", "host", s.host, "error", err)
 	}
 }
 
