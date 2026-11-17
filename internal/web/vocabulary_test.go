@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/vocab"
 )
 
@@ -48,7 +47,7 @@ func TestVocabularyPage(t *testing.T) {
 		t.Fatalf("the page answered %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	if want := fmt.Sprintf(say.SecVocabulary, 5); !strings.Contains(body, want) {
+	if want := fmt.Sprintf(vocabCountText, 5); !strings.Contains(body, want) {
 		t.Errorf("the page does not head with %q", want)
 	}
 	// The file is in a textarea and not somewhere else.
@@ -70,7 +69,7 @@ func TestVocabularySave(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the save answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	if want := fmt.Sprintf(say.FootVocabSaved, 5); !strings.Contains(rec.Body.String(), want) {
+	if want := fmt.Sprintf(vocabSavedText, 5); !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("the answer is %q, want it to hold %q", rec.Body.String(), want)
 	}
 
@@ -95,7 +94,7 @@ func TestVocabularySave(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("a vocabulary of %d bytes answered %d, want 400", vocab.MaxBytes+1, rec.Code)
 	}
-	if want := strings.TrimSuffix(say.ErrVocab, "%s"); !strings.HasPrefix(rec.Body.String(), want) {
+	if want := strings.TrimSuffix(vocabFailedText, "%s"); !strings.HasPrefix(rec.Body.String(), want) {
 		t.Errorf("the answer is %q, want it to start with %q", rec.Body.String(), want)
 	}
 	got, err = vocab.Load(path)
@@ -122,10 +121,10 @@ func TestVocabularyLeftOut(t *testing.T) {
 		t.Fatalf("the save answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	if want := fmt.Sprintf(say.FootVocabSaved, 11); !strings.Contains(body, want) {
+	if want := fmt.Sprintf(vocabSavedText, 11); !strings.Contains(body, want) {
 		t.Errorf("the answer is %q, want it to hold %q", body, want)
 	}
-	if want := fmt.Sprintf(say.FootLeftOut, 3, vocab.Budget); !strings.Contains(body, want) {
+	if want := fmt.Sprintf(leftOutText, 3, vocab.Budget); !strings.Contains(body, want) {
 		t.Errorf("the answer is %q, want it to hold %q", body, want)
 	}
 }
@@ -147,7 +146,7 @@ func TestVocabularyPageSaysWhy(t *testing.T) {
 		t.Fatalf("the page answered %d, want 200", rec.Code)
 	}
 	body := rec.Body.String()
-	if want := strings.TrimSuffix(say.ErrVocab, "%s"); !strings.Contains(body, want) {
+	if want := strings.TrimSuffix(vocabFailedText, "%s"); !strings.Contains(body, want) {
 		t.Errorf("the page does not say %q", want)
 	}
 	// The file is empty, so that a new one may be written.

@@ -3,13 +3,23 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 
 	"github.com/nemesis398/sudr/internal/auth"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/vocab"
+)
+
+const (
+	vocabCountText    = "vocabulary · %d words"
+	vocabFailedText   = "the vocabulary could not be read: %s"
+	vocabTooLargeText = "%d bytes · the limit is %d"
+	vocabNotUTF8Text  = "the file is not UTF-8"
+	vocabNULText      = "the file holds a NUL byte"
+	vocabSavedText    = "saved the vocabulary · %d words"
+	leftOutText       = "left %d words out of the prompt · the budget is %d tokens"
 )
 
 // vocabularyView is what the vocabulary page shows: the file of the reader
@@ -33,12 +43,12 @@ func (s *Server) vocabularyOf(person string) vocabularyView {
 	if err != nil {
 		slog.Error("the vocabulary could not be read", "person", person, "error", err)
 		return vocabularyView{
-			Count:   fmt.Sprintf(say.SecVocabulary, 0),
-			Message: fmt.Sprintf(say.ErrVocab, err),
+			Count:   fmt.Sprintf(vocabCountText, 0),
+			Message: fmt.Sprintf(vocabFailedText, vocabReason(err)),
 		}
 	}
 	return vocabularyView{
-		Count: fmt.Sprintf(say.SecVocabulary, len(vocab.Parse(text))),
+		Count: fmt.Sprintf(vocabCountText, len(vocab.Parse(text))),
 		Text:  text,
 	}
 }
@@ -51,12 +61,12 @@ func (s *Server) vocabularyOf(person string) vocabularyView {
 func (s *Server) saveVocabulary(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrVocab, err))
+		refuse(w, http.StatusBadRequest, fmt.Sprintf(vocabFailedText, err))
 		return
 	}
 	text := r.PostFormValue("text")
 	if err := vocab.Save(vocab.Path(s.cfg.StateDir, person), text); err != nil {
-		refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrVocab, err))
+		refuse(w, http.StatusBadRequest, fmt.Sprintf(vocabFailedText, vocabReason(err)))
 		return
 	}
 
@@ -64,9 +74,24 @@ func (s *Server) saveVocabulary(w http.ResponseWriter, r *http.Request) {
 	// The language of a recording is only known from the answer, so the count
 	// is the one of the language that takes every word.
 	_, left := vocab.Prompt(terms, langAuto, vocab.Budget)
-	sentence := fmt.Sprintf(say.FootVocabSaved, len(terms))
+	sentence := fmt.Sprintf(vocabSavedText, len(terms))
 	if left > 0 {
-		sentence += " · " + fmt.Sprintf(say.FootLeftOut, left, vocab.Budget)
+		sentence += " · " + fmt.Sprintf(leftOutText, left, vocab.Budget)
 	}
 	answer(w, sentence)
+}
+
+// vocabReason words why a vocabulary was refused. An error that is not a
+// refusal of the vocab package is the error itself.
+func vocabReason(err error) string {
+	var big *vocab.TooLargeError
+	switch {
+	case errors.As(err, &big):
+		return fmt.Sprintf(vocabTooLargeText, big.Size, vocab.MaxBytes)
+	case errors.Is(err, vocab.ErrNotUTF8):
+		return vocabNotUTF8Text
+	case errors.Is(err, vocab.ErrNUL):
+		return vocabNULText
+	}
+	return err.Error()
 }

@@ -5,15 +5,12 @@ package vocab
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/nemesis398/sudr/internal/say"
 )
 
 // theFile is the vocabulary of the plan, in the format ravnix's ravnix-dict
@@ -178,29 +175,18 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-// The reasons a refused vocabulary shows are sentences of internal/say, so
-// they are written there and nowhere else.
-func TestValidateReasonsComeFromSay(t *testing.T) {
-	err := Validate(strings.Repeat("a", MaxBytes+1))
-	if err == nil {
-		t.Fatal("a vocabulary over the limit is accepted")
+// The reasons of a refused vocabulary are values the web can tell apart,
+// because the page words each of them.
+func TestValidateReasons(t *testing.T) {
+	var big *TooLargeError
+	if err := Validate(strings.Repeat("a", MaxBytes+1)); !errors.As(err, &big) || big.Size != MaxBytes+1 {
+		t.Errorf("the error is %v, want a TooLargeError of %d bytes", err, MaxBytes+1)
 	}
-	if want := fmt.Sprintf(say.ErrVocabTooLarge, MaxBytes+1, MaxBytes); err.Error() != want {
-		t.Errorf("the error is %q, want %q", err, want)
+	if err := Validate(string([]byte{0xff, 0xfe})); !errors.Is(err, ErrNotUTF8) {
+		t.Errorf("the error is %v, want ErrNotUTF8", err)
 	}
-	err = Validate(string([]byte{0xff, 0xfe}))
-	if err == nil {
-		t.Fatal("a vocabulary that is not UTF-8 is accepted")
-	}
-	if err.Error() != say.ErrVocabNotUTF8 {
-		t.Errorf("the error is %q, want %q", err, say.ErrVocabNotUTF8)
-	}
-	err = Validate("Huginn\x00")
-	if err == nil {
-		t.Fatal("a vocabulary with a NUL byte is accepted")
-	}
-	if err.Error() != say.ErrVocabNUL {
-		t.Errorf("the error is %q, want %q", err, say.ErrVocabNUL)
+	if err := Validate("Huginn\x00"); !errors.Is(err, ErrNUL) {
+		t.Errorf("the error is %v, want ErrNUL", err)
 	}
 }
 
@@ -216,8 +202,9 @@ func TestLoadRefusesTooLarge(t *testing.T) {
 	if err == nil {
 		t.Fatalf("a file of %d bytes is read: %d bytes", MaxBytes+1, len(text))
 	}
-	if want := fmt.Sprintf(say.ErrVocabTooLarge, MaxBytes+1, MaxBytes); err.Error() != want {
-		t.Errorf("the error is %q, want %q", err, want)
+	var big *TooLargeError
+	if !errors.As(err, &big) || big.Size != MaxBytes+1 {
+		t.Errorf("the error is %v, want a TooLargeError of %d bytes", err, MaxBytes+1)
 	}
 }
 

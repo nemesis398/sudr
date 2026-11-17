@@ -19,7 +19,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/statedir"
 )
 
@@ -34,6 +33,23 @@ const (
 	// file that carries one has to read the same as a file that does not.
 	bom = "\xef\xbb\xbf"
 )
+
+// ErrNotUTF8 and ErrNUL are the refusals of a vocabulary whose bytes cannot
+// be read back. The web words them.
+var (
+	ErrNotUTF8 = errors.New("vocab: the text is not UTF-8")
+	ErrNUL     = errors.New("vocab: the text holds a NUL byte")
+)
+
+// TooLargeError is the refusal of a vocabulary of more than MaxBytes. Size
+// is how many bytes it has.
+type TooLargeError struct {
+	Size int64
+}
+
+func (e *TooLargeError) Error() string {
+	return fmt.Sprintf("vocab: %d bytes, the limit is %d", e.Size, MaxBytes)
+}
 
 // Term is one word of a vocabulary and the languages it belongs to. An empty
 // Langs means every language.
@@ -116,16 +132,15 @@ func Prompt(terms []Term, lang string, budget int) (prompt string, left int) {
 }
 
 // Validate refuses a vocabulary that cannot be read back: more bytes than
-// the file may hold, bytes that are not UTF-8, or a NUL byte. The reason is
-// one of the sentences in internal/say, because the page shows it.
+// the file may hold, bytes that are not UTF-8, or a NUL byte.
 func Validate(text string) error {
 	switch {
 	case len(text) > MaxBytes:
-		return fmt.Errorf(say.ErrVocabTooLarge, len(text), MaxBytes)
+		return &TooLargeError{Size: int64(len(text))}
 	case !utf8.ValidString(text):
-		return errors.New(say.ErrVocabNotUTF8)
+		return ErrNotUTF8
 	case strings.ContainsRune(text, 0):
-		return errors.New(say.ErrVocabNUL)
+		return ErrNUL
 	}
 	return nil
 }
@@ -157,14 +172,14 @@ func Load(path string) (string, error) {
 		return "", fmt.Errorf("read %s: %w", path, err)
 	}
 	if info.Size() > MaxBytes {
-		return "", fmt.Errorf(say.ErrVocabTooLarge, info.Size(), MaxBytes)
+		return "", &TooLargeError{Size: info.Size()}
 	}
 	b, err := io.ReadAll(io.LimitReader(f, MaxBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", path, err)
 	}
 	if len(b) > MaxBytes {
-		return "", fmt.Errorf(say.ErrVocabTooLarge, len(b), MaxBytes)
+		return "", &TooLargeError{Size: int64(len(b))}
 	}
 	return string(b), nil
 }
