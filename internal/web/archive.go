@@ -87,7 +87,7 @@ func (s *Server) archiveOf(ctx context.Context, person string) archiveView {
 		// away.
 		slog.Error("the archive could not be read", "person", person, "error", err)
 		v.Has = true
-		v.Message = fmt.Sprintf(say.ErrArchive, err)
+		v.Message = say.ErrArchive
 		return v
 	}
 	if !ok {
@@ -129,7 +129,7 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 			// The stored password cannot be known, so the save is
 			// refused and the page says what is wrong.
 			slog.Error("the archive could not be read", "person", person, "error", err)
-			refuse(w, http.StatusBadRequest, fmt.Sprintf(say.ErrArchive, err))
+			refuse(w, http.StatusBadRequest, say.ErrArchive)
 			return
 		}
 		if ok && old.Kind == c.Kind && old.Address == c.Address && old.User == c.User {

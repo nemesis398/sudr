@@ -436,6 +436,13 @@ func TestAnArchiveCannotNameAnEngine(t *testing.T) {
 		{Kind: "webdav", Address: "http://[::ffff:127.0.0.1]:8081/"},
 		{Kind: "smb", Address: `\\127.0.0.1:8081\share`},
 		{Kind: "smb", Address: `//localhost:8082/share`},
+		// A port with leading zeros reaches the same socket.
+		{Kind: "webdav", Address: "http://127.0.0.1:08081/"},
+		{Kind: "webdav", Address: "http://localhost:0008081/"},
+		// The unspecified address connects to the machine itself.
+		{Kind: "smb", Address: `\\0.0.0.0:8081\s`},
+		{Kind: "smb", Address: `\\[::]:8081\s`},
+		{Kind: "webdav", Address: "http://0.0.0.0:8081/"},
 	} {
 		if err := Check(c, forbidden); err == nil {
 			t.Errorf("Check(%s %q) let an engine through", c.Kind, c.Address)

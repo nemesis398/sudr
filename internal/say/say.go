@@ -59,14 +59,14 @@ const (
 	ErrVocabTooLarge   = "%d bytes · the limit is %d"
 	ErrVocabNotUTF8    = "the file is not UTF-8"
 	ErrVocabNUL        = "the file holds a NUL byte"
-	ErrArchive         = "the archive could not be read: %s"
+	ErrArchive         = "The saved archive could not be read."
 	ErrArchiveRefused  = "the archive refused it: %s · the recording stays on the server"
 	ErrArchiveNoAnswer = "The archive does not answer, so nothing was saved."
 	// ErrArchiveForbidden is the one answer for an address that names a
 	// place the service uses itself. It does not say which place it is, so
 	// that it cannot be used to find out.
 	ErrArchiveForbidden = "That address is not one the archive may use."
-	ErrArchiveAddress   = "The address cannot be used. WebDAV needs an https address and SMB needs a path like \\\\host\\share."
+	ErrArchiveAddress   = "That address cannot be used for an archive."
 	ErrArchiveNotSaved  = "The archive could not be saved."
 	ArchiveSaved        = "the archive answers · saved"
 	ErrSession          = "your session ended · sign in again"

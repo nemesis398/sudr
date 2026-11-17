@@ -310,8 +310,14 @@ func target(c Config) (host, port string, ok bool) {
 
 // place is the name of a host and a port that is the same for every way of
 // writing them. Every loopback address and "localhost" are one place: an
-// engine that listens on 127.0.0.1 is reached through any of them.
+// engine that listens on 127.0.0.1 is reached through any of them, and so
+// is the unspecified address (0.0.0.0 and ::), which a connection takes for
+// the machine itself. A port is compared as a number, because the socket
+// layer reads "08081" as 8081.
 func place(host, port string) string {
+	if n, err := strconv.Atoi(port); err == nil {
+		port = strconv.Itoa(n)
+	}
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
 	if i := strings.IndexByte(host, '%'); i >= 0 {
 		host = host[:i]
@@ -319,7 +325,7 @@ func place(host, port string) string {
 	if host == "localhost" {
 		host = "loopback"
 	} else if ip := net.ParseIP(host); ip != nil {
-		if ip.IsLoopback() {
+		if ip.IsLoopback() || ip.IsUnspecified() {
 			host = "loopback"
 		} else {
 			host = ip.String()

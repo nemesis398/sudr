@@ -615,4 +615,7 @@ func TestMoverNeverWritesToAForbiddenPlace(t *testing.T) {
 	if gone(path) {
 		t.Error("the recording is gone although the place is forbidden")
 	}
+	if held := m.dav.Files(); len(held) != 0 {
+		t.Errorf("the place holds %d files, want none", len(held))
+	}
 }

@@ -287,8 +287,12 @@ func TestArchivePageSaysWhy(t *testing.T) {
 	}
 
 	body := w.get(t, "/profile").Body.String()
-	if want := strings.TrimSuffix(say.ErrArchive, "%s"); !strings.Contains(body, want) {
-		t.Errorf("the page does not say %q", want)
+	if !strings.Contains(body, say.ErrArchive) {
+		t.Errorf("the page does not say %q", say.ErrArchive)
+	}
+	// The error holds the path of the file, which stays in the log.
+	if strings.Contains(body, "alice.conf") || strings.Contains(body, w.state) {
+		t.Error("the page shows the path of the configuration file")
 	}
 	// The broken archive may be taken away.
 	if !strings.Contains(body, `data-post="/profile/archive/remove"`) {
@@ -320,8 +324,8 @@ func TestArchiveSaveRefusesWhenTheStoredOneCannotBeRead(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("the save answered %d, want 400: %s", rec.Code, rec.Body.String())
 	}
-	if want := strings.TrimSuffix(say.ErrArchive, "%s"); !strings.Contains(rec.Body.String(), want) {
-		t.Errorf("the answer is %q, want it to hold %q", rec.Body.String(), want)
+	if got := strings.TrimSpace(rec.Body.String()); got != say.ErrArchive {
+		t.Errorf("the answer is %q, want %q", got, say.ErrArchive)
 	}
 }
 
