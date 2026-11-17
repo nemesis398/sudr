@@ -109,8 +109,7 @@ const (
 // The second answer is false when there is no such account, which is not an
 // error: a person who has not been here has no account.
 func (s *Store) Account(ctx context.Context, username string) (Account, bool, error) {
-	var a Account
-	a, err := s.scanAccountRows(s.account.QueryRowContext(ctx, username))
+	a, err := s.scanAccount(s.account.QueryRowContext(ctx, username))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, false, nil
 	}
@@ -126,7 +125,7 @@ func (s *Store) Account(ctx context.Context, username string) (Account, bool, er
 // The provider's name is compared as it is: it is the provider's name and not
 // ours to fold (spec §3.1).
 func (s *Store) AccountByProvider(ctx context.Context, provider string) (Account, bool, error) {
-	a, err := s.scanAccountRows(s.r.QueryRowContext(ctx, accountByProviderSQL, provider))
+	a, err := s.scanAccount(s.r.QueryRowContext(ctx, accountByProviderSQL, provider))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, false, nil
 	}
@@ -149,12 +148,12 @@ func nullIfEmpty(name string) any {
 	return name
 }
 
-// scanAccountRows reads one row of the account table, from a query or from
+// scanAccount reads one row of the account table, from a query or from
 // a list of them.
 //
 // The provider's name is NULL for a local account, and the moment comes back
 // as the text the store writes.
-func (s *Store) scanAccountRows(row scanner) (Account, error) {
+func (s *Store) scanAccount(row scanner) (Account, error) {
 	var (
 		a        Account
 		provider sql.NullString
@@ -295,7 +294,7 @@ func (s *Store) ListAccounts(ctx context.Context) ([]Account, error) {
 	defer rows.Close()
 	out := []Account{}
 	for rows.Next() {
-		a, err := s.scanAccountRows(rows)
+		a, err := s.scanAccount(rows)
 		if err != nil {
 			return nil, fmt.Errorf("store: list the accounts: %w", err)
 		}

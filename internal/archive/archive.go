@@ -228,7 +228,7 @@ func Save(stateDir, person string, c Config) error {
 // nothing to remove, which is not an error.
 func Remove(stateDir, person string) error {
 	path := confPath(stateDir, person)
-	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := removeFile(path); err != nil {
 		return fmt.Errorf("remove %s: %w", path, err)
 	}
 	return nil

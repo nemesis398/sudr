@@ -378,8 +378,6 @@ func (s *Server) transcriptJob(w http.ResponseWriter, r *http.Request) (store.Jo
 	return job, true
 }
 
-// answer reads the answer of the engine of a recording: the stored bytes of
-// the compressed file, or what is in them.
 // answerOf reads the answer of the engine and refuses when it cannot be
 // read.
 //
@@ -396,6 +394,8 @@ func (s *Server) answerOf(w http.ResponseWriter, job store.Job, packed bool) ([]
 	return body, true
 }
 
+// answer reads the answer of the engine of a recording: the stored bytes of
+// the compressed file, or what is in them.
 func (s *Server) answer(job store.Job, packed bool) ([]byte, error) {
 	path := transcript.Path(s.deps.StateDir, job.Owner, job.ID)
 	if packed {

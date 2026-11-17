@@ -59,26 +59,23 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	switch {
-	case err == nil:
-	case errors.Is(err, store.ErrNotFound):
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
-		return
-	case errors.Is(err, store.ErrRunning):
-		refuse(w, http.StatusConflict, say.ErrCancelFirst)
-		return
-	case errors.Is(err, store.ErrState) && act == "cancel":
-		// The recording is already finished: its state is the answer,
-		// and nothing went wrong (spec §5.2).
-		s.answerAction(w, r, id)
-		return
-	case errors.Is(err, store.ErrState):
-		// A recording that is at the engine keeps its place.
-		refuse(w, http.StatusConflict, say.ErrCancelFirst)
-		return
-	default:
-		slog.Error("the recording could not be changed", "action", act, "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		case errors.Is(err, store.ErrRunning):
+			refuse(w, http.StatusConflict, say.ErrCancelFirst)
+		case errors.Is(err, store.ErrState) && act == "cancel":
+			// The recording is already finished: its state is the answer,
+			// and nothing went wrong (spec §5.2).
+			s.answerAction(w, r, id)
+		case errors.Is(err, store.ErrState):
+			// A recording that is at the engine keeps its place.
+			refuse(w, http.StatusConflict, say.ErrCancelFirst)
+		default:
+			slog.Error("the recording could not be changed", "action", act, "error", err)
+			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		}
 		return
 	}
 
