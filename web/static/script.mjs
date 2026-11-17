@@ -151,6 +151,26 @@ export function opensChooser(e, tag, dialogOpen) {
   return !(tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT');
 }
 
+// closesDialog says whether a key press closes the confirmation dialog:
+// Escape, while the dialog is open. It is the same as pressing the button
+// that keeps things as they are.
+export function closesDialog(e, dialogOpen) {
+  return dialogOpen && e.key === 'Escape';
+}
+
+// dialogWords gives the words of the confirmation dialog for a button: the
+// title, the sentence and the label of the button that confirms. The label
+// names what is confirmed ("Cancel transcription"), so the dialog does not
+// repeat the small word on the button that opened it. A button without a
+// label gives its own text.
+export function dialogWords(data, buttonText) {
+  return {
+    title: data.confirmTitle ?? '',
+    text: data.confirm ?? '',
+    yes: data.confirmLabel || (buttonText ?? '').trim(),
+  };
+}
+
 // CLOSED is the readyState of an EventSource that has given up.
 const CLOSED = 2;
 

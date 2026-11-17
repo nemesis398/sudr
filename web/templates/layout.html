@@ -10,8 +10,8 @@
 <body data-page="{{.Page}}">
 <nav class="bar">
   <div class="brand">súðr</div>
-  <a class="tab{{if eq .Page "overview"}} on{{end}}" href="/">Overview</a><a class="tab{{if eq .Page "transcripts"}} on{{end}}" href="/transcripts">Transcripts</a><a class="tab{{if eq .Page "vocabulary"}} on{{end}}" href="/vocabulary">Vocabulary</a>
-  <a class="space" href="/profile">{{.DisplayName}}</a>
+  <a class="tab{{if eq .Page "overview"}} on{{end}}" href="/">Overview</a><a class="tab{{if eq .Page "transcripts"}} on{{end}}" href="/transcripts">Transcripts</a><a class="tab{{if eq .Page "vocabulary"}} on{{end}}" href="/vocabulary">Vocabulary</a>{{if .IsAdmin}}<a class="tab{{if eq .Page "admin"}} on{{end}}" href="/admin">Admin</a>{{end}}
+  <a class="space{{if eq .Page "profile"}} on{{end}}" href="/profile">{{.DisplayName}}</a>
   <form class="search" method="get" action="/transcripts">
     <input class="f" type="search" id="search" name="q" value="{{.Query}}" placeholder="search transcripts">
   </form>
@@ -26,7 +26,7 @@
 <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title" hidden>
   <h4 id="dlg-title"></h4>
   <p id="dlg-text"></p>
-  <div class="row"><button type="button" class="btn" id="dlg-no">keep it</button><button type="button" class="btn" id="dlg-yes"></button></div>
+  <div class="row"><button type="button" class="btn" id="dlg-no">Keep it</button><button type="button" class="btn" id="dlg-yes"></button></div>
 </div>
 <script type="module" src="/static/sudr.mjs"></script>
 </body>

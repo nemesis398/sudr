@@ -22,6 +22,8 @@ import {
   opensChooser,
   streamLost,
   drawRefusal,
+  closesDialog,
+  dialogWords,
 } from './script.mjs';
 
 const answer = JSON.parse(
@@ -277,4 +279,28 @@ test('draw shows a refusal', () => {
   assert.match(sentence, /^[A-Z].*\.$/);
   assert.equal(drawRefusal({ ok: false, status: 403 }), sentence);
   assert.equal(drawRefusal({ ok: true, status: 200 }), '');
+});
+
+test('escape closes the dialog', () => {
+  assert.equal(closesDialog({ key: 'Escape' }, true), true);
+  // Nothing is open, so Escape is left to the page.
+  assert.equal(closesDialog({ key: 'Escape' }, false), false);
+  assert.equal(closesDialog({ key: 'Enter' }, true), false);
+  assert.equal(closesDialog({ key: 'u' }, true), false);
+});
+
+test('the dialog names what it confirms', () => {
+  const data = {
+    confirmTitle: 'Cancel the transcription?',
+    confirm: 'The engine stops and the recording is deleted.',
+    confirmLabel: 'Cancel transcription',
+  };
+  assert.deepEqual(dialogWords(data, ' cancel '), {
+    title: 'Cancel the transcription?',
+    text: 'The engine stops and the recording is deleted.',
+    yes: 'Cancel transcription',
+  });
+  // A button without a label gives its own text.
+  const bare = { confirmTitle: 'Delete this recording?', confirm: 'Its transcript goes with it.' };
+  assert.equal(dialogWords(bare, ' delete ').yes, 'delete');
 });

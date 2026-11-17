@@ -2,7 +2,7 @@
 
 // The script and the tape of a transcript are drawn by the browser from the
 // engine's answer.
-import { plainText, renderScript, renderTape, uploadMode, opensChooser, streamLost, drawRefusal } from './script.mjs';
+import { plainText, renderScript, renderTape, uploadMode, opensChooser, streamLost, drawRefusal, closesDialog, dialogWords } from './script.mjs';
 
 // The clock in the bar shows the time in Berlin, the timezone the service
 // keeps its times in.
@@ -224,16 +224,25 @@ document.addEventListener('click', (e) => {
 const dialog = document.getElementById('dialog');
 let pending = null;
 
+// The button the dialog was opened from, so that closing it gives the focus
+// back. The write can swap the button, so only a button that is still in the
+// page gets it.
+let opener = null;
+
 const ask = (button, action) => {
   if (!dialog) {
     action();
     return;
   }
   pending = action;
-  document.getElementById('dlg-title').textContent = button.dataset.confirmTitle ?? '';
-  document.getElementById('dlg-text').textContent = button.dataset.confirm ?? '';
-  document.getElementById('dlg-yes').textContent = button.textContent.trim();
+  opener = button;
+  const words = dialogWords(button.dataset, button.textContent);
+  document.getElementById('dlg-title').textContent = words.title;
+  document.getElementById('dlg-text').textContent = words.text;
+  document.getElementById('dlg-yes').textContent = words.yes;
   dialog.hidden = false;
+  // The safe button has the focus, so that Enter keeps things as they are.
+  document.getElementById('dlg-no')?.focus();
 };
 
 // confirmOr opens the dialog when the button carries a confirmation, and
@@ -250,7 +259,16 @@ const confirmOr = (button, action) => {
 const closeDialog = () => {
   if (dialog) dialog.hidden = true;
   pending = null;
+  if (opener?.isConnected) opener.focus();
+  opener = null;
 };
+
+// Escape gives the dialog up, the same as the button that keeps things.
+document.addEventListener('keydown', (e) => {
+  if (!closesDialog(e, dialog?.hidden === false)) return;
+  e.preventDefault();
+  closeDialog();
+});
 
 document.getElementById('dlg-no')?.addEventListener('click', () => {
   closeDialog();

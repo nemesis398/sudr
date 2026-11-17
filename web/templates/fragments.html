@@ -14,7 +14,7 @@
 <td{{if .StateClass}} class="{{.StateClass}}"{{end}}>{{.State}}</td>
 <td>{{.Length}}</td>
 <td>{{.When}}</td>
-<td class="ja">{{if not .Running}}<button type="button" class="btn sm" data-act="up" data-job="{{.ID}}" title="up">↑</button><button type="button" class="btn sm" data-act="down" data-job="{{.ID}}" title="down">↓</button>{{end}}{{if .Paused}}<button type="button" class="btn sm" data-act="resume" data-job="{{.ID}}">resume</button>{{else if not .Running}}<button type="button" class="btn sm" data-act="pause" data-job="{{.ID}}">pause</button>{{end}}<button type="button" class="btn sm" data-act="cancel" data-job="{{.ID}}" data-confirm-title="Cancel the transcription?" data-confirm="The engine stops and the recording is deleted.">cancel</button></td>
+<td class="ja">{{if not .Running}}<button type="button" class="btn sm" data-act="up" data-job="{{.ID}}" title="up">↑</button><button type="button" class="btn sm" data-act="down" data-job="{{.ID}}" title="down">↓</button>{{end}}{{if .Paused}}<button type="button" class="btn sm" data-act="resume" data-job="{{.ID}}">resume</button>{{else if not .Running}}<button type="button" class="btn sm" data-act="pause" data-job="{{.ID}}">pause</button>{{end}}<button type="button" class="btn sm" data-act="cancel" data-job="{{.ID}}" data-confirm-title="Cancel the transcription?" data-confirm="The engine stops and the recording is deleted." data-confirm-label="Cancel transcription">cancel</button></td>
 </tr>
 {{end}}</tbody>
 </table>

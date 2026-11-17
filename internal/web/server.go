@@ -218,6 +218,9 @@ type pageData struct {
 	// DisplayName is the name the bar shows: the display name of the
 	// account of the reader.
 	DisplayName string
+	// IsAdmin says whether the bar shows the admin tab: the reader is an
+	// admin whose account is not switched off.
+	IsAdmin bool
 	// Query is what the reader searched for. The search field of the bar
 	// keeps it.
 	Query string
@@ -272,29 +275,39 @@ func (s *Server) page(key string) http.HandlerFunc {
 // The person is read from the request once, and the page and the pieces of
 // the event stream need the same one.
 func (s *Server) barData(key string, r *http.Request, person string) pageData {
+	name, admin := s.readerOf(r.Context(), person)
 	return pageData{
 		Token:       s.deps.Token,
 		Page:        key,
-		DisplayName: s.displayName(r.Context(), person),
+		DisplayName: name,
+		IsAdmin:     admin,
 		Query:       r.URL.Query().Get("q"),
 	}
 }
 
-// displayName is the name the bar shows: the display name of the account of
-// the reader, and the username when the account cannot be read.
+// readerOf is what the bar needs of the reader: the display name of the
+// account, and whether the account is an admin's.
+//
+// The name is the username when the account cannot be read, and a reader
+// whose account cannot be read is no admin. One read answers both, because
+// every page asks.
 //
 // The bar shows the name of the person: the household is one view now, and
 // the switch of the space is gone.
-func (s *Server) displayName(ctx context.Context, person string) string {
+func (s *Server) readerOf(ctx context.Context, person string) (string, bool) {
 	account, ok, err := s.deps.Store.Account(ctx, person)
 	if err != nil {
 		slog.Error("read account", "error", err)
-		return person
+		return person, false
 	}
-	if !ok || account.DisplayName == "" {
-		return person
+	if !ok {
+		return person, false
 	}
-	return account.DisplayName
+	admin := account.IsAdmin && !account.IsDisabled
+	if account.DisplayName == "" {
+		return person, admin
+	}
+	return account.DisplayName, admin
 }
 
 // draw writes the page: the bar and the footer around what the page shows.

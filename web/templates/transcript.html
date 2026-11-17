@@ -36,7 +36,7 @@
 {{end}}
 {{if .CanShare}}{{template "share" .}}{{end}}
 {{if .CanDelete}}
-<button type="button" class="btn" id="tr-delete" data-tr-delete="{{.ID}}" data-confirm-title="Delete this recording?" data-confirm="Its transcript goes with it.">delete</button>
+<button type="button" class="btn" id="tr-delete" data-tr-delete="{{.ID}}" data-confirm-title="Delete this recording?" data-confirm="Its transcript goes with it." data-confirm-label="Delete recording">delete</button>
 {{end}}
 </div>
 </div>
