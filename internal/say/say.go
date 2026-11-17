@@ -81,6 +81,10 @@ const (
 	// off answer the same sentence, so that the answer tells nothing about
 	// which names are real.
 	ErrSignInWrong = "the name or the password is wrong"
+	// ErrSignInLocked is the answer of a name that had too many wrong tries
+	// in a row. Any name is locked this way, so it tells nothing about
+	// which names are real.
+	ErrSignInLocked = "That name had too many wrong tries. Wait a minute and try again."
 	// ErrSignInName is the answer of a name that cannot be the name of an
 	// account.
 	ErrSignInName = "the name needs a letter or a digit"

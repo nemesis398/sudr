@@ -164,7 +164,7 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 		return
 	}
-	hash, ok := hashOf(w, password)
+	hash, ok := hashOf(r.Context(), w, password)
 	if !ok {
 		return
 	}
@@ -184,8 +184,8 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 // hashOf hashes a password and refuses when the hash cannot be made.
-func hashOf(w http.ResponseWriter, password string) (string, bool) {
-	hash, err := auth.HashPassword(password)
+func hashOf(ctx context.Context, w http.ResponseWriter, password string) (string, bool) {
+	hash, err := hashGated(ctx, password)
 	if err != nil {
 		slog.Error("the hash of the password could not be made", "error", err)
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)

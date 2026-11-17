@@ -7,11 +7,13 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -786,5 +788,188 @@ func TestAnOpenStreamEndsWithTheSessions(t *testing.T) {
 				t.Error("the stream is still open")
 			}
 		})
+	}
+}
+
+// checks are the password checks the sign-in made while a test watched.
+type checks struct {
+	mu     sync.Mutex
+	hashes []string
+}
+
+// count is how many checks were made.
+func (c *checks) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.hashes)
+}
+
+// watchChecks swaps the password check for one that writes down every hash
+// it is given, and puts the real one back when the test ends.
+func watchChecks(t *testing.T) *checks {
+	t.Helper()
+	c := &checks{}
+	real := checkPassword
+	checkPassword = func(hash, password string) bool {
+		c.mu.Lock()
+		c.hashes = append(c.hashes, hash)
+		c.mu.Unlock()
+		return real(hash, password)
+	}
+	t.Cleanup(func() { checkPassword = real })
+	return c
+}
+
+// wrongTry signs in with a wrong password.
+func wrongTry(h http.Handler, name string) *httptest.ResponseRecorder {
+	return post(h, "/signin", testHost, url.Values{
+		"username": {name},
+		"password": {"not the password"},
+	})
+}
+
+// A locked name is refused before its password is checked, so that a locked
+// name costs the server nothing and the reader learns at once to wait.
+func TestALockedNameIsRefusedAtOnce(t *testing.T) {
+	st := storeWith(t, store.Account{Username: "alice", DisplayName: "Alice Example"})
+	h := localServer(t, st).Handler()
+	for i := 0; i < auth.LockoutFailures; i++ {
+		if rec := wrongTry(h, "alice"); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("wrong try %d answered %d, want 401", i+1, rec.Code)
+		}
+	}
+
+	c := watchChecks(t)
+	rec := post(h, "/signin", testHost, url.Values{
+		"username": {"alice"},
+		"password": {thePassword},
+	})
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("the locked name answered %d, want 429", rec.Code)
+	}
+	if n := c.count(); n != 0 {
+		t.Errorf("the locked name checked %d passwords, want none", n)
+	}
+	if !strings.Contains(rec.Body.String(), say.ErrSignInLocked) {
+		t.Errorf("the answer lacks %q", say.ErrSignInLocked)
+	}
+	seconds, err := strconv.Atoi(rec.Header().Get("Retry-After"))
+	if err != nil || seconds < 1 || seconds > int(auth.LockoutWait/time.Second) {
+		t.Errorf("Retry-After is %q, want the seconds left of the wait", rec.Header().Get("Retry-After"))
+	}
+	if cookieOf(rec, "sudr") != nil {
+		t.Error("the locked name got a session")
+	}
+}
+
+// Parallel tries of one name are counted before the password is checked, so
+// that sending them all at once does not buy more guesses.
+func TestParallelTriesCountBeforeTheHash(t *testing.T) {
+	st := storeWith(t, store.Account{Username: "alice", DisplayName: "Alice Example"})
+	h := localServer(t, st).Handler()
+	c := watchChecks(t)
+
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	codes := make([]int, 20)
+	for i := range codes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			codes[i] = wrongTry(h, "alice").Code
+		}()
+	}
+	close(start)
+	wg.Wait()
+
+	if n := c.count(); n > auth.LockoutFailures {
+		t.Errorf("%d tries reached the hash, want at most %d", n, auth.LockoutFailures)
+	}
+	for i, code := range codes {
+		if code != http.StatusUnauthorized && code != http.StatusTooManyRequests {
+			t.Errorf("try %d answered %d, want 401 or 429", i+1, code)
+		}
+	}
+}
+
+// A name that cannot be an account is checked against the dummy hash like a
+// name without an account, so that its answer takes as long as the one of a
+// wrong password and the time says nothing.
+func TestANameThatCannotBeAnAccountTakesAsLong(t *testing.T) {
+	st := storeWith(t, store.Account{Username: "alice", DisplayName: "Alice Example"})
+	h := localServer(t, st).Handler()
+	c := watchChecks(t)
+
+	rec := wrongTry(h, "!!!")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("the impossible name answered %d, want 401", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), say.ErrSignInWrong) {
+		t.Errorf("the answer lacks %q", say.ErrSignInWrong)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.hashes) != 1 || c.hashes[0] != dummyHash() {
+		t.Errorf("the impossible name made %d checks, want one against the dummy hash", len(c.hashes))
+	}
+}
+
+// At most two passwords are hashed at once, so that a burst of sign-ins
+// cannot take the memory of the server: every hash takes 19 MiB.
+func TestAtMostTwoHashesAtOnce(t *testing.T) {
+	st := storeWith(t, store.Account{Username: "alice", DisplayName: "Alice Example"})
+	h := localServer(t, st).Handler()
+
+	var mu sync.Mutex
+	inside, most, calls := 0, 0, 0
+	open := make(chan struct{})
+	real := checkPassword
+	checkPassword = func(hash, password string) bool {
+		mu.Lock()
+		inside++
+		calls++
+		most = max(most, inside)
+		mu.Unlock()
+		<-open
+		mu.Lock()
+		inside--
+		mu.Unlock()
+		return false
+	}
+	t.Cleanup(func() { checkPassword = real })
+
+	const tries = 6
+	var wg sync.WaitGroup
+	for i := 0; i < tries; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			wrongTry(h, fmt.Sprintf("carol%d", i))
+		}()
+	}
+	// Two checks get in; the others wait at the gate. A gate that lets more
+	// through would let them in while the two are held.
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		mu.Lock()
+		n := calls
+		mu.Unlock()
+		if n >= 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(open)
+			t.Fatalf("only %d checks began", n)
+		}
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(open)
+	wg.Wait()
+
+	if most > 2 {
+		t.Errorf("%d checks ran at once, want at most 2", most)
+	}
+	if calls != tries {
+		t.Errorf("%d checks were made, want %d", calls, tries)
 	}
 }

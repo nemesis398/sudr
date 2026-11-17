@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -89,43 +90,50 @@ func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
 	password := r.PostFormValue("password")
 	next := auth.ReturnPath(r.PostFormValue("next"))
 
+	// The lockout counts the slug, so that two spellings of one account are
+	// one name, and a name without a slug as it was typed.
 	username, ok := slug(name)
+	key := username
 	if !ok {
-		// The name cannot be the name of an account, so there is no
-		// account to find. The failure is counted all the same, so that
-		// the time of the answer says nothing.
-		s.deps.Lockout.Fail(name)
-		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
+		key = name
+	}
+	release, wait := s.deps.Lockout.Try(key)
+	if wait > 0 {
+		// The refusal comes before the check, so that a locked name costs
+		// no hash. Any name is locked this way, real or not.
+		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
+		s.signInRefused(w, r, http.StatusTooManyRequests, say.ErrSignInLocked)
 		return
 	}
 
-	// The wait of the lockout is paid before the answer, so that the time
-	// of the answer says nothing about the name or the password.
-	if wait := s.deps.Lockout.Wait(username); wait > 0 {
-		time.Sleep(wait)
-	}
-
-	account, found, err := s.account(r.Context(), username)
-	if err != nil {
-		slog.Error("the account could not be read", "error", err)
-		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
-		return
+	var account store.Account
+	var found bool
+	if ok {
+		var err error
+		account, found, err = s.account(r.Context(), username)
+		if err != nil {
+			release(false)
+			slog.Error("the account could not be read", "error", err)
+			s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+			return
+		}
 	}
 	if !found || account.IsDisabled || account.PasswordHash == "" {
-		// The work of a right password is done anyway, so that the answer
-		// takes as long as the answer of a wrong password.
-		auth.CheckPassword(dummyHash(), password)
-		s.deps.Lockout.Fail(username)
+		// The work of a right password is done anyway, also for a name
+		// that cannot be an account, so that the answer takes as long as
+		// the answer of a wrong password.
+		checkGated(r.Context(), dummyHash(), password)
+		release(false)
 		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
 		return
 	}
-	if !auth.CheckPassword(account.PasswordHash, password) {
-		s.deps.Lockout.Fail(username)
+	if !checkGated(r.Context(), account.PasswordHash, password) {
+		release(false)
 		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
 		return
 	}
 
-	s.deps.Lockout.Clear(username)
+	release(true)
 	s.deps.Sessions.Issue(w, account.Username, account.SessionEpoch)
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
@@ -160,7 +168,7 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignInName)
 		return
 	}
-	hash, err := auth.HashPassword(password)
+	hash, err := hashGated(r.Context(), password)
 	if err != nil {
 		slog.Error("the hash of the password could not be made", "error", err)
 		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
@@ -453,4 +461,39 @@ func dummyHash() string {
 		return ""
 	}
 	return hash
+}
+
+// The functions that hash a password. They are variables so that the tests
+// can count and hold the hashes.
+var (
+	checkPassword = auth.CheckPassword
+	hashPassword  = auth.HashPassword
+)
+
+// hashing lets at most two password hashes run at once. Every hash takes
+// 19 MiB for its time, so a burst of sign-ins without the limit could take
+// the memory of the server.
+var hashing = make(chan struct{}, 2)
+
+// checkGated checks a password once the gate lets it in. A request that ends
+// while it waits is a wrong password: nobody reads the answer.
+func checkGated(ctx context.Context, hash, password string) bool {
+	select {
+	case hashing <- struct{}{}:
+	case <-ctx.Done():
+		return false
+	}
+	defer func() { <-hashing }()
+	return checkPassword(hash, password)
+}
+
+// hashGated hashes a password once the gate lets it in.
+func hashGated(ctx context.Context, password string) (string, error) {
+	select {
+	case hashing <- struct{}{}:
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	defer func() { <-hashing }()
+	return hashPassword(password)
 }

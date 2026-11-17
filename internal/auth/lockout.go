@@ -20,12 +20,15 @@ const (
 	LockoutForget = 10 * time.Minute
 )
 
-// Lockout counts the wrong tries of the sign-in and says when the next one
-// has to wait.
+// Lockout counts the tries of the sign-in and refuses a name that failed too
+// often.
 //
 // The count is per **name that was typed**, and not per account: a name that
 // is not an account counts as well, so that the waiting tells nothing about
 // which names are real (spec §3.2).
+//
+// A try is counted when it begins, before its password is checked, so that
+// tries sent at the same time cannot all slip past the count.
 //
 // The counter lives in the memory of the process and is forgotten when it
 // restarts.
@@ -35,7 +38,7 @@ type Lockout struct {
 	now   func() time.Time
 }
 
-// failures are the wrong tries of one name.
+// failures are the tries of one name since its last right password.
 type failures struct {
 	count int
 	last  time.Time
@@ -46,49 +49,59 @@ func NewLockout() *Lockout {
 	return &Lockout{names: map[string]*failures{}}
 }
 
-// Fail counts a wrong try of a name.
-func (l *Lockout) Fail(name string) {
+// Try reserves a try of a name.
+//
+// A wait above zero refuses the try, and release is nil: the name failed too
+// often, and the wait is the time until it may try again. Otherwise the try
+// is counted as a failure already, and release says how it ended: a right
+// password forgets the name, a wrong one starts its wait anew from the end of
+// the check.
+//
+// After LockoutFailures tries a name gets one try per LockoutWait.
+func (l *Lockout) Try(name string) (release func(ok bool), wait time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	now := l.clock()
+	l.forget(now)
 	key := fold(name)
 	f := l.names[key]
 	if f == nil {
 		f = &failures{}
 		l.names[key] = f
 	}
+	if f.count >= LockoutFailures {
+		if left := f.last.Add(LockoutWait).Sub(now); left > 0 {
+			return nil, left
+		}
+	}
 	f.count++
-	f.last = l.clock()
+	f.last = now
+	return func(ok bool) { l.release(key, ok) }, 0
 }
 
-// Wait says how long the next try of a name has to wait.
-//
-// The wait is zero for a name that has not failed too often, and a minute
-// for a name that has.
-func (l *Lockout) Wait(name string) time.Duration {
+// release ends a try that Try let through.
+func (l *Lockout) release(key string, ok bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	key := fold(name)
-	f := l.names[key]
-	if f == nil {
-		return 0
-	}
-	now := l.clock()
-	if now.Sub(f.last) > LockoutForget {
-		// The name was forgotten, so it starts again.
+	if ok {
 		delete(l.names, key)
-		return 0
+		return
 	}
-	if f.count < LockoutFailures {
-		return 0
+	// The check may have waited for its turn, so the wait begins when the
+	// answer is known and not when the try began.
+	if f := l.names[key]; f != nil {
+		f.last = l.clock()
 	}
-	return LockoutWait
 }
 
-// Clear forgets the failures of a name, which a right password does.
-func (l *Lockout) Clear(name string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.names, fold(name))
+// forget drops the names whose last try is older than LockoutForget, so that
+// names typed once and never again do not pile up in memory.
+func (l *Lockout) forget(now time.Time) {
+	for key, f := range l.names {
+		if now.Sub(f.last) > LockoutForget {
+			delete(l.names, key)
+		}
+	}
 }
 
 // fold is the name as the lockout counts it: lower case and without the

@@ -318,7 +318,7 @@ func (s *Server) accountForm(w http.ResponseWriter, r *http.Request) (string, st
 		refuse(w, http.StatusBadRequest, say.ErrPasswordEmpty)
 		return "", "", false
 	}
-	hash, ok := hashOf(w, password)
+	hash, ok := hashOf(r.Context(), w, password)
 	if !ok {
 		return "", "", false
 	}
