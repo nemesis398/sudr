@@ -22,7 +22,7 @@ import (
 
 // testConfig is c as Load gives it back: Load parses the public URL, and
 // the guard needs the host and the origin of it.
-func testConfig(t *testing.T, c config.Config) config.Config {
+func testConfig(t testing.TB, c config.Config) config.Config {
 	t.Helper()
 	body, err := json.Marshal(c)
 	if err != nil {

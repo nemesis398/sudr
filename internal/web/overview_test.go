@@ -41,7 +41,7 @@ type world struct {
 //
 // The file system has room for everything: the tests must not depend on
 // how much space the machine has.
-func newWorld(t *testing.T, person string) *world {
+func newWorld(t testing.TB, person string) *world {
 	t.Helper()
 	setLimit(t, &freeSpace, func(string) (int64, error) { return 100 << 30, nil })
 	dir := t.TempDir()
@@ -100,7 +100,7 @@ func newWorld(t *testing.T, person string) *world {
 
 // setLimit sets a limit of the upload for one test, and puts the old value
 // back when the test ends.
-func setLimit[T any](t *testing.T, limit *T, value T) {
+func setLimit[T any](t testing.TB, limit *T, value T) {
 	t.Helper()
 	old := *limit
 	*limit = value
@@ -109,14 +109,14 @@ func setLimit[T any](t *testing.T, limit *T, value T) {
 
 // handler is the service behind the request guard, with the person in the
 // context.
-func (w *world) handler(t *testing.T) http.Handler {
+func (w *world) handler(t testing.TB) http.Handler {
 	t.Helper()
 	return w.as(t, w.person)
 }
 
 // as is the service behind the request guard, with another person in the
 // context.
-func (w *world) as(t *testing.T, person string) http.Handler {
+func (w *world) as(t testing.TB, person string) http.Handler {
 	t.Helper()
 	mux := http.NewServeMux()
 	w.server.routes(mux)
@@ -142,7 +142,7 @@ func (w *world) get(t *testing.T, path string) *httptest.ResponseRecorder {
 }
 
 // createJob puts a recording into the queue of a person.
-func createJob(t *testing.T, w *world, owner, name string, seconds float64) int64 {
+func createJob(t testing.TB, w *world, owner, name string, seconds float64) int64 {
 	t.Helper()
 	j, err := w.store.CreateJob(context.Background(), store.NewJob{
 		Owner:        owner,
@@ -161,7 +161,7 @@ func createJob(t *testing.T, w *world, owner, name string, seconds float64) int6
 //
 // The segments are the text of the transcript. A recording that gets none
 // gets the text of the test, so that the pages have something to show.
-func saveTranscript(t *testing.T, w *world, id int64, seconds float64, words int, segs ...store.Segment) {
+func saveTranscript(t testing.TB, w *world, id int64, seconds float64, words int, segs ...store.Segment) {
 	t.Helper()
 	if len(segs) == 0 {
 		segs = []store.Segment{{Start: 0, Text: "Guten Tag"}}

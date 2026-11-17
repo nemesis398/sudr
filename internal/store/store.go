@@ -358,71 +358,41 @@ type scanner interface {
 	Scan(dest ...any) error
 }
 
-// A jobReader reads the rows of a query into recordings.
-//
-// It keeps the places the columns are read into, so that a list of thirty
-// recordings does not allocate them again for every row: the pages read
-// thirty rows at a time, and the collector would otherwise run every few
-// pages over them (spec §7).
-type jobReader struct {
-	job      Job
-	created  string
-	started  sql.NullString
-	finished sql.NullString
-	elapsed  sql.NullFloat64
-	shared   int
-	// The three columns of the transcript, when the query brings them.
-	language sql.NullString
-	duration sql.NullFloat64
-	words    sql.NullInt64
-	dest     []any
-}
-
-// newJobReader is a reader for a query about recordings.
-func newJobReader() *jobReader {
-	r := &jobReader{}
-	r.dest = jobPlaces(r)
-	return r
-}
-
-// newListedReader is a reader for a query that brings the transcript of a
-// recording behind the columns of the recording.
-func newListedReader() *jobReader {
-	r := &jobReader{}
-	r.dest = append(jobPlaces(r), &r.language, &r.duration, &r.words)
-	return r
-}
-
-// jobPlaces are the places the columns of a recording are read into.
-func jobPlaces(r *jobReader) []any {
-	return []any{&r.job.ID, &r.job.Owner, &r.job.Name, &r.job.State, &r.job.Position,
-		&r.job.Bytes, &r.job.UploadPath, &r.job.Language, &r.job.Vocabulary,
-		&r.job.AudioSeconds, &r.created, &r.started, &r.finished, &r.elapsed,
-		&r.job.Attempts, &r.job.Error, &r.job.AudioState, &r.job.ArchivedTo,
-		&r.job.ArchiveError, &r.shared}
-}
-
-// scan reads one row of the job table and gives the recording back.
-func (r *jobReader) scan(row scanner) (Job, error) {
-	r.job = Job{}
-	if err := row.Scan(r.dest...); err != nil {
+// scanJob reads one row of the job table and gives the recording back. more
+// are the places of the columns a query brings behind the ones of the
+// recording, such as the transcript of a list.
+func scanJob(row scanner, more ...any) (Job, error) {
+	var (
+		j        Job
+		created  string
+		started  sql.NullString
+		finished sql.NullString
+		elapsed  sql.NullFloat64
+		shared   int
+	)
+	dest := append([]any{&j.ID, &j.Owner, &j.Name, &j.State, &j.Position,
+		&j.Bytes, &j.UploadPath, &j.Language, &j.Vocabulary,
+		&j.AudioSeconds, &created, &started, &finished, &elapsed,
+		&j.Attempts, &j.Error, &j.AudioState, &j.ArchivedTo,
+		&j.ArchiveError, &shared}, more...)
+	if err := row.Scan(dest...); err != nil {
 		return Job{}, err
 	}
 	var err error
-	if r.job.CreatedAt, err = parseMoment(r.created); err != nil {
+	if j.CreatedAt, err = parseMoment(created); err != nil {
 		return Job{}, err
 	}
-	if r.started.Valid {
-		if r.job.StartedAt, err = parseMoment(r.started.String); err != nil {
+	if started.Valid {
+		if j.StartedAt, err = parseMoment(started.String); err != nil {
 			return Job{}, err
 		}
 	}
-	if r.finished.Valid {
-		if r.job.FinishedAt, err = parseMoment(r.finished.String); err != nil {
+	if finished.Valid {
+		if j.FinishedAt, err = parseMoment(finished.String); err != nil {
 			return Job{}, err
 		}
 	}
-	r.job.Elapsed = r.elapsed.Float64
-	r.job.Shared = r.shared != 0
-	return r.job, nil
+	j.Elapsed = elapsed.Float64
+	j.Shared = shared != 0
+	return j, nil
 }

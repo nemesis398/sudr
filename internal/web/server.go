@@ -323,13 +323,10 @@ func (s *Server) draw(w http.ResponseWriter, data pageData) {
 
 // drawTemplate writes one template as the whole answer.
 func (s *Server) drawTemplate(w http.ResponseWriter, status int, name string, data any) {
-	buf := pageBuffers.Get().(*bytes.Buffer)
-	buf.Reset()
-	// The buffer goes back into the pool when the page is written, so that a
-	// page does not allocate one every time: the overview is about 15 KB, and
-	// the collector would run every few pages over them (spec §7).
-	defer pageBuffers.Put(buf)
-	if err := s.tpl.ExecuteTemplate(buf, name, data); err != nil {
+	// The page is drawn into a buffer first, so that a template that fails
+	// answers with an error and not with half a page.
+	var buf bytes.Buffer
+	if err := s.tpl.ExecuteTemplate(&buf, name, data); err != nil {
 		// The error says which template and which field: a page that
 		// cannot be drawn is a bug in the binary, and the reader only
 		// sees that something went wrong.
@@ -340,11 +337,6 @@ func (s *Server) drawTemplate(w http.ResponseWriter, status int, name string, da
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	w.Write(buf.Bytes())
-}
-
-// pageBuffers are the buffers the pages are drawn in.
-var pageBuffers = sync.Pool{
-	New: func() any { return new(bytes.Buffer) },
 }
 
 // refuse answers with a sentence and nothing else. The body is text, so

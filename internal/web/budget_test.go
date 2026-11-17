@@ -222,7 +222,7 @@ func uploadRequest(t *testing.T, path string) *http.Request {
 //
 // The transcripts come first, so that the queue of the person never holds
 // more than the limit of ten waiting recordings.
-func overview(t *testing.T) *world {
+func overview(t testing.TB) *world {
 	t.Helper()
 	w := newWorld(t, "alice")
 	for i := range 20 {
@@ -233,6 +233,25 @@ func overview(t *testing.T) *world {
 		createJob(t, w, "alice", fmt.Sprintf("waiting%02d.wav", i), 2520)
 	}
 	return w
+}
+
+// BenchmarkPage draws the overview in the shape of the page budget. It
+// weighs what the pool of the page buffers and the reuse of the row reader
+// of the store save, against the budget of TestBudgets.
+func BenchmarkPage(b *testing.B) {
+	w := overview(b)
+	h := w.handler(b)
+	b.ReportAllocs()
+	for b.Loop() {
+		req := httptest.NewRequest("GET", "/", nil)
+		req.Host = testHost
+		req.Header.Set("Accept", "text/html")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			b.Fatalf("the page answered %d", rec.Code)
+		}
+	}
 }
 
 // TestBudgets holds súðr to the budgets of the spec §7.

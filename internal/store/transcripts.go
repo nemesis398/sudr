@@ -181,10 +181,9 @@ func (s *Store) list(ctx context.Context, viewer string, n int, states []string)
 		return nil, fmt.Errorf("store: read the list: %w", err)
 	}
 	defer rows.Close()
-	reader := newListedReader()
 	out := make([]Listed, 0, max(n, 0))
 	for rows.Next() {
-		l, err := scanListed(reader, rows)
+		l, err := scanListed(rows)
 		if err != nil {
 			return nil, fmt.Errorf("store: read the list: %w", err)
 		}
@@ -200,17 +199,22 @@ func (s *Store) list(ctx context.Context, viewer string, n int, states []string)
 //
 // The transcript of a recording that is not done is not there, and its
 // columns are empty.
-func scanListed(reader *jobReader, row scanner) (Listed, error) {
-	j, err := reader.scan(row)
+func scanListed(row scanner) (Listed, error) {
+	var (
+		language sql.NullString
+		duration sql.NullFloat64
+		words    sql.NullInt64
+	)
+	j, err := scanJob(row, &language, &duration, &words)
 	if err != nil {
 		return Listed{}, err
 	}
 	l := Listed{Job: j}
-	if reader.language.Valid {
+	if language.Valid {
 		l.Transcript = TranscriptRow{
-			Language: reader.language.String,
-			Duration: reader.duration.Float64,
-			Words:    int(reader.words.Int64),
+			Language: language.String,
+			Duration: duration.Float64,
+			Words:    int(words.Int64),
 		}
 	}
 	return l, nil
@@ -237,7 +241,7 @@ func (s *Store) Delete(ctx context.Context, owner string, id int64) (Job, error)
 	defer tx.Rollback()
 
 	row := tx.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.id = ?`, id)
-	j, err := newJobReader().scan(row)
+	j, err := scanJob(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, ErrNotFound
 	}

@@ -213,9 +213,8 @@ func (s *Store) listedOf(ctx context.Context, ids []int64) (map[int64]Listed, er
 		return nil, fmt.Errorf("store: read the recordings: %w", err)
 	}
 	defer rows.Close()
-	reader := newListedReader()
 	for rows.Next() {
-		l, err := scanListed(reader, rows)
+		l, err := scanListed(rows)
 		if err != nil {
 			return nil, fmt.Errorf("store: read the recordings: %w", err)
 		}

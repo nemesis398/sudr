@@ -35,10 +35,9 @@ type querier interface {
 // The scanner is the one of the store, so that a row is read the same way
 // everywhere.
 func readJobs(rows *sql.Rows) ([]Job, error) {
-	reader := newJobReader()
 	out := []Job{}
 	for rows.Next() {
-		j, err := reader.scan(rows)
+		j, err := scanJob(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -63,7 +62,7 @@ func jobsOf(ctx context.Context, q querier, owner string) ([]Job, error) {
 // Job reads one recording by its number.
 func (s *Store) Job(ctx context.Context, id int64) (Job, error) {
 	row := s.r.QueryRowContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.id = ?`, id)
-	j, err := newJobReader().scan(row)
+	j, err := scanJob(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Job{}, ErrNotFound
 	}
