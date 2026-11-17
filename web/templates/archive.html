@@ -5,7 +5,7 @@
 <section id="archive">
 <div class="sec"><b>{{.Title}}</b><span class="rule"></span></div>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
-<form class="form" id="archive-form" data-post="/profile/archive" data-page="/profile">
+<form class="form" method="post" id="archive-form" data-post="/profile/archive" data-page="/profile">
 <div class="frow"><label class="k" for="archive-kind">kind</label>
 <span><select id="archive-kind" name="kind">{{range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></span></div>
 <div class="frow"><label class="k" for="archive-address">address</label>
@@ -17,7 +17,7 @@
 <div class="row"><button type="submit" class="btn">save</button></div>
 </form>
 {{if .Has}}
-<form class="form" id="archive-remove-form" data-post="/profile/archive/remove" data-page="/profile">
+<form class="form" method="post" id="archive-remove-form" data-post="/profile/archive/remove" data-page="/profile">
 <div class="row"><button type="submit" class="btn" data-confirm-title="{{.RemoveTitle}}" data-confirm="{{.Confirm}}">remove</button></div>
 </form>
 {{end}}

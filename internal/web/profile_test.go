@@ -4,14 +4,17 @@ package web
 
 import (
 	"context"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
+	webassets "github.com/nemesis398/sudr/web"
 )
 
 // The profile holds the person: the display name, the username, the numbers
@@ -160,5 +163,27 @@ func TestTheProfileTakesTheLinkAway(t *testing.T) {
 	}
 	if account.ProviderName != "" {
 		t.Errorf("the account still carries the provider's name %q", account.ProviderName)
+	}
+}
+
+// Every form that the script sends is a POST, as the panel's are: a submit
+// before the script has loaded must never put a field, and a password least
+// of all, into the URL.
+func TestTheFormsThatWritePost(t *testing.T) {
+	names, err := fs.Glob(webassets.Assets, "templates/*.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	formTag := regexp.MustCompile(`<form[^>]*>`)
+	for _, name := range names {
+		page, err := fs.ReadFile(webassets.Assets, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, form := range formTag.FindAllString(string(page), -1) {
+			if strings.Contains(form, "data-post=") && !strings.Contains(form, `method="post"`) {
+				t.Errorf("%s: %s is not a POST", name, form)
+			}
+		}
 	}
 }

@@ -5,7 +5,7 @@
 <section id="vocab">
 <div class="sec"><b>{{.Count}}</b><span class="rule"></span></div>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
-<form class="form" id="vocab-form" data-post="/vocabulary" data-page="/vocabulary">
+<form class="form" method="post" id="vocab-form" data-post="/vocabulary" data-page="/vocabulary">
 <div class="frow"><label class="k" for="vocab-text">words</label>
 <span><textarea id="vocab-text" name="text" rows="18" spellcheck="false">{{.Text}}</textarea></span></div>
 <div class="row"><button type="submit" class="btn">save</button></div>
