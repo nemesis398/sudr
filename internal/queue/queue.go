@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package queue works the recordings of the household through the engines
-// (spec §5.2).
+// Package queue works the recordings of the household through the engines.
 //
 // One worker works one engine instance. A worker takes the recording whose
 // owner waited longest, turns it into 16 kHz mono FLAC, sends it to its
@@ -25,7 +24,7 @@ import (
 )
 
 // MaxAttempts is how often the engine may stop on the same recording before
-// the recording fails (spec §5.2).
+// the recording fails.
 const MaxAttempts = 3
 
 // ErrCancelTimeout is a recording that did not stop at the engine in the time
@@ -36,7 +35,7 @@ var ErrCancelTimeout = errors.New("queue: the recording did not stop in time")
 
 // defaultBackoff is how long a worker waits before it tries an instance that
 // did not answer again: 30 s, then 1, 2 and 4 minutes, and from then on every
-// 5 minutes (spec §5.2).
+// 5 minutes.
 var defaultBackoff = []time.Duration{
 	30 * time.Second,
 	time.Minute,
@@ -52,18 +51,16 @@ const (
 	cancelPoll = 5 * time.Millisecond
 )
 
-// Engine is the engine a worker talks to. The interface is the contract of
-// the plan: the client of the package whisper is the implementation the
-// service uses, and the plan's own fake engine stands behind it in the
-// tests. The queue asks for a transcript and knows nothing about http.
+// Engine is the engine a worker talks to. The whisper client implements it
+// in the service and the fake engine behind that client stands in for it in
+// the tests. The queue asks for a transcript and knows nothing about http.
 type Engine interface {
 	Transcribe(ctx context.Context, r whisper.Request) ([]byte, error)
 }
 
 // Archiver is what happens to a recording once its transcript is saved: it
 // goes to the archive of its owner, or it is deleted. The queue does not
-// know how, so the interface is the contract of the plan and the mover of
-// the archive is its implementation.
+// know how: the archive's mover implements this interface.
 type Archiver interface {
 	AfterDone(ctx context.Context, j store.Job)
 }
@@ -74,7 +71,7 @@ type Options struct {
 	Store *store.Store
 	// Instances are the engines to work on, one worker each.
 	Instances []string
-	// StateDir is where the work files and the transcripts live (spec §5.4).
+	// StateDir is where the work files and the transcripts live.
 	StateDir string
 	// Engine builds the client of an instance. A nil Engine takes the
 	// client of the package whisper, which is what the service uses, so
@@ -86,9 +83,9 @@ type Options struct {
 	// Notify is called after every change of state.
 	Notify func()
 	// Backoff is how long a worker waits before it tries an instance that did
-	// not answer again. The last value repeats. A nil Backoff is the wait of
-	// spec §5.2. It is an option because the tests need a wait of
-	// milliseconds and the service needs the wait of the spec.
+	// not answer again. The last value repeats. A nil Backoff means
+	// defaultBackoff. It is an option because the tests need a wait of
+	// milliseconds.
 	Backoff []time.Duration
 }
 
@@ -171,7 +168,7 @@ func New(o Options) *Queue {
 func (q *Queue) Run(ctx context.Context) {
 	// The work directory holds the sound of the recordings that are running.
 	if err := os.MkdirAll(filepath.Join(q.stateDir, "work"), 0o700); err != nil {
-		slog.Error("the work directory could not be made", "error", err)
+		slog.Error("make work directory", "error", err)
 	}
 	q.recover(ctx)
 	// The recordings that wait are taken right away: nobody has to wake the
@@ -199,7 +196,7 @@ func (q *Queue) Run(ctx context.Context) {
 func (q *Queue) SweepUploads(ctx context.Context) {
 	known, err := q.store.UploadPaths(ctx)
 	if err != nil {
-		slog.Error("the uploads could not be swept", "error", err)
+		slog.Error("sweep uploads", "error", err)
 		return
 	}
 
@@ -207,7 +204,7 @@ func (q *Queue) SweepUploads(ctx context.Context) {
 	people, err := os.ReadDir(root)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			slog.Error("the upload directory could not be read", "path", root, "error", err)
+			slog.Error("read upload directory", "path", root, "error", err)
 		}
 		return
 	}
@@ -218,7 +215,7 @@ func (q *Queue) SweepUploads(ctx context.Context) {
 		dir := filepath.Join(root, person.Name())
 		files, err := os.ReadDir(dir)
 		if err != nil {
-			slog.Error("the upload directory could not be read", "path", dir, "error", err)
+			slog.Error("read upload directory", "path", dir, "error", err)
 			continue
 		}
 		for _, f := range files {
@@ -227,20 +224,20 @@ func (q *Queue) SweepUploads(ctx context.Context) {
 				continue
 			}
 			if err := os.Remove(path); err != nil {
-				slog.Error("the file could not be deleted", "path", path, "error", err)
+				slog.Error("delete file", "path", path, "error", err)
 				continue
 			}
-			slog.Info("removed an upload that no recording points to", "path", path)
+			slog.Info("remove orphaned upload", "path", path)
 		}
 	}
 }
 
 // recover puts the recordings that were running when the service stopped back
-// into the queue of their person and deletes their work files (spec §5.2).
+// into the queue of their person and deletes their work files.
 func (q *Queue) recover(ctx context.Context) {
 	jobs, err := q.store.Recover(ctx)
 	if err != nil {
-		slog.Error("the recordings that were running could not be recovered", "error", err)
+		slog.Error("recover running recordings", "error", err)
 		return
 	}
 	for _, j := range jobs {
@@ -279,7 +276,7 @@ func (q *Queue) Status() []InstanceStatus {
 
 // Cancel stops a recording. A recording that waits is canceled right away and
 // its file is deleted; a recording that is at the engine has its connection
-// closed (spec §5.2).
+// closed.
 //
 // Only the owner may cancel a recording, and only one that is not finished: a
 // recording of somebody else is not there, and a finished one cannot be
@@ -322,7 +319,7 @@ func (q *Queue) Cancel(ctx context.Context, owner string, id int64) error {
 			return nil
 		case store.StateDone, store.StateFailed:
 			// The recording ended while the cancel was on its way: the
-			// caller is told the state it has (spec §5.2).
+			// caller is told the state it has.
 			return store.ErrState
 		case store.StateQueued, store.StatePaused:
 			// The engine refused the recording and the worker put it back
@@ -363,7 +360,7 @@ func (q *Queue) cancelWaiting(ctx context.Context, job store.Job) (bool, error) 
 //
 // The panel of the admin asks it, so that it can tell a recording that is
 // being worked on from one whose worker died: the first is in the map, the
-// second is only in the database (spec §5.2).
+// second is only in the database.
 func (q *Queue) AtEngine() map[int64]bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -408,7 +405,7 @@ func (q *Queue) clearRunning(id int64) {
 }
 
 // down remembers that an instance did not answer: the worker waits before it
-// tries it again, and the footer says when (spec §5.2).
+// tries it again, and the footer says when.
 func (q *Queue) down(index int, err error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -437,8 +434,7 @@ func (q *Queue) isDown(index int) bool {
 	return !q.instances[index].downUntil.IsZero()
 }
 
-// workPath is where the sound of a recording waits for the engine
-// (spec §5.4).
+// workPath is where the sound of a recording waits for the engine.
 func (q *Queue) workPath(id int64) string {
 	return filepath.Join(q.stateDir, "work", fmt.Sprintf("%d.flac", id))
 }
@@ -446,7 +442,7 @@ func (q *Queue) workPath(id int64) string {
 // remove deletes a file. A file that is not there is not an error.
 func remove(path string) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		slog.Error("the file could not be deleted", "path", path, "error", err)
+		slog.Error("delete file", "path", path, "error", err)
 	}
 }
 

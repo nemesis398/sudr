@@ -18,7 +18,7 @@ import (
 	"github.com/nemesis398/sudr/internal/whisper"
 )
 
-// convertTimeout is how long ffmpeg may take on one recording (spec §5.3).
+// convertTimeout is how long ffmpeg may take on one recording.
 const convertTimeout = 30 * time.Minute
 
 // saveTimeout is how long a write that has to happen even when the service is
@@ -95,7 +95,7 @@ func (q *Queue) worker(ctx context.Context, index int) {
 			}
 			if err != nil {
 				if ctx.Err() == nil {
-					slog.Error("no recording could be taken", "error", err)
+					slog.Error("take next recording", "error", err)
 				}
 				break
 			}
@@ -158,13 +158,13 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 	q.setRunning(job.ID, run)
 	defer q.clearRunning(job.ID)
 
-	// The work file goes whatever happens (spec §5.2).
+	// The work file goes whatever happens.
 	work := q.workPath(job.ID)
 	defer remove(work)
 	// The work file is made with the mode the files of the state directory
-	// have (spec §5.4): ffmpeg writes over the file and keeps the mode.
+	// have: ffmpeg writes over the file and keeps the mode.
 	if err := makeWork(work); err != nil {
-		slog.Error("the work file could not be made", "recording", job.ID, "error", err)
+		slog.Error("make work file", "recording", job.ID, "error", err)
 	}
 
 	// 1. The sound: 16 kHz mono FLAC, the format the engine takes.
@@ -180,18 +180,18 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 	}
 
 	// 2. The prompt: the vocabulary of the owner and the language of the
-	// recording (spec §4.7). The vocabulary is an aid and not the
+	// recording. The vocabulary is an aid and not the
 	// recording: words that cannot be read are named in the log, and the
 	// recording is transcribed without them.
 	prompt, err := q.prompt(job)
 	if err != nil {
-		slog.Error("the vocabulary could not be read", "recording", job.ID,
+		slog.Error("read vocabulary", "recording", job.ID,
 			"owner", job.Owner, "error", err)
 		prompt = ""
 	}
 	promptSave, stopPrompt := saving(ctx)
 	if err := q.store.SetPrompt(promptSave, job.ID, prompt); err != nil {
-		slog.Error("the prompt could not be stored", "recording", job.ID, "error", err)
+		slog.Error("store prompt", "recording", job.ID, "error", err)
 	}
 	stopPrompt()
 
@@ -215,8 +215,8 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 	}
 	if err := transcript.WriteGz(transcript.Path(q.stateDir, job.Owner, job.ID), answer); err != nil {
 		// The reason is the server's own business and goes into the log;
-		// the job keeps only the kind of the failure (spec §4.9).
-		slog.Error("the answer could not be written", "recording", job.ID, "error", err)
+		// the job keeps only the kind of the failure.
+		slog.Error("write answer", "recording", job.ID, "error", err)
 		q.answered(index)
 		q.fail(ctx, job, FailWrite, "")
 		return
@@ -234,8 +234,8 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 	}, indexed, time.Since(start).Seconds()); err != nil {
 		// The recording is not left in a state that nothing owns: the
 		// engine answered, so the recording fails with the kind of the
-		// failure and stays on the server (spec §5.5, §4.9).
-		slog.Error("the transcript could not be saved", "recording", job.ID, "error", err)
+		// failure and stays on the server.
+		slog.Error("save transcript", "recording", job.ID, "error", err)
 		q.answered(index)
 		q.fail(ctx, job, FailStore, "")
 		return
@@ -244,7 +244,7 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 	q.changed()
 
 	// 5. The recording goes to the archive of its owner, or it is deleted
-	// there (spec §5.5). The archive is told about the recording as it is
+	// there. The archive is told about the recording as it is
 	// now: it is done, and the moment of its end is there. The context is
 	// one that the stopping of the service does not cancel, so that a
 	// recording that is done is never left on the server.
@@ -262,7 +262,7 @@ func (q *Queue) finished(ctx context.Context, job store.Job, start time.Time) st
 	if err == nil {
 		return done
 	}
-	slog.Error("the finished recording could not be read", "recording", job.ID, "error", err)
+	slog.Error("read finished recording", "recording", job.ID, "error", err)
 	job.State = store.StateDone
 	job.FinishedAt = time.Now().UTC()
 	job.Elapsed = time.Since(start).Seconds()
@@ -270,7 +270,7 @@ func (q *Queue) finished(ctx context.Context, job store.Job, start time.Time) st
 }
 
 // makeWork makes the file the sound goes into, with the mode the files of
-// the state directory have (spec §5.4). ffmpeg writes over the file and
+// the state directory have. ffmpeg writes over the file and
 // keeps the mode.
 func makeWork(path string) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
@@ -285,7 +285,7 @@ func makeWork(path string) error {
 }
 
 // engineFailed says what an engine that did not give an answer means for the
-// recording (spec §6).
+// recording.
 func (q *Queue) engineFailed(ctx context.Context, index int, job store.Job, run *running, err error) {
 	if q.stopped(ctx, job, run) {
 		return
@@ -293,13 +293,13 @@ func (q *Queue) engineFailed(ctx context.Context, index int, job store.Job, run 
 	switch {
 	case errors.Is(err, whisper.ErrRefused):
 		// Nothing was sent, so the attempt does not count against the
-		// recording (spec §5.2).
+		// recording.
 		q.requeue(ctx, job, false)
 		q.down(index, err)
 	case errors.Is(err, whisper.ErrDropped):
 		// The engine stopped on the recording. The third time in a row the
 		// recording fails, so that one damaged file cannot hold an instance
-		// forever (spec §5.2).
+		// forever.
 		if job.Attempts >= MaxAttempts {
 			q.fail(ctx, job, FailStopped, "")
 			return
@@ -327,16 +327,16 @@ func (q *Queue) stopped(ctx context.Context, job store.Job, run *running) bool {
 	}
 	if ctx.Err() != nil {
 		// The service is stopping: the recording waits again, and the
-		// attempt it made is taken back (spec §5.2).
+		// attempt it made is taken back.
 		q.requeue(ctx, job, false)
 		return true
 	}
 	return false
 }
 
-// prompt is the vocabulary of the owner and the language of the recording,
-// within the budget of spec §4.7. The words that do not fit are counted and
-// not named, because a word of the vocabulary is the person's own.
+// prompt is the owner's vocabulary for the recording's language, cut to
+// vocab.Budget. The words that do not fit are counted and not named, because
+// a word of the vocabulary is the person's own.
 func (q *Queue) prompt(job store.Job) (string, error) {
 	text, err := vocab.Load(vocab.Path(q.stateDir, job.Owner))
 	if err != nil {
@@ -344,7 +344,7 @@ func (q *Queue) prompt(job store.Job) (string, error) {
 	}
 	prompt, left := vocab.Prompt(vocab.Parse(text), job.Language, vocab.Budget)
 	if left > 0 {
-		slog.Info("words left out of the prompt", "recording", job.ID,
+		slog.Info("leave words out of prompt", "recording", job.ID,
 			"left", left, "budget", vocab.Budget)
 	}
 	return prompt, nil
@@ -355,7 +355,7 @@ func (q *Queue) requeue(ctx context.Context, job store.Job, countAttempt bool) {
 	save, stop := saving(ctx)
 	defer stop()
 	if err := q.store.Requeue(save, job.ID, countAttempt); err != nil {
-		slog.Error("the recording could not be put back into the queue",
+		slog.Error("requeue recording",
 			"recording", job.ID, "error", err)
 		return
 	}
@@ -363,7 +363,7 @@ func (q *Queue) requeue(ctx context.Context, job store.Job, countAttempt bool) {
 }
 
 // fail marks a recording as failed. Its recording stays on the server,
-// because a failed job has no transcript to stand in for it (spec §5.5).
+// because a failed job has no transcript to stand in for it.
 // The reason is the kind of the failure and its detail, if it has one.
 func (q *Queue) fail(ctx context.Context, job store.Job, kind, detail string) {
 	reason := kind
@@ -373,20 +373,19 @@ func (q *Queue) fail(ctx context.Context, job store.Job, kind, detail string) {
 	save, stop := saving(ctx)
 	defer stop()
 	if err := q.store.Fail(save, job.ID, reason); err != nil {
-		slog.Error("the recording could not be marked as failed",
+		slog.Error("mark recording as failed",
 			"recording", job.ID, "error", err)
 		return
 	}
 	q.changed()
 }
 
-// canceled marks a recording as canceled and deletes its recording with it
-// (spec §5.2).
+// canceled marks a recording as canceled and deletes its recording with it.
 func (q *Queue) canceled(ctx context.Context, job store.Job) {
 	save, stop := saving(ctx)
 	defer stop()
 	if err := q.store.MarkCanceled(save, job.ID); err != nil {
-		slog.Error("the recording could not be marked as canceled",
+		slog.Error("mark recording as canceled",
 			"recording", job.ID, "error", err)
 		return
 	}
@@ -396,7 +395,7 @@ func (q *Queue) canceled(ctx context.Context, job store.Job) {
 
 // saving is the context of the writes that have to happen even when the
 // service is stopping: a recording that was running when the service stopped
-// goes back into the queue (spec §5.2). The writes of a job that ends are
+// goes back into the queue. The writes of a job that ends are
 // the ones that must not be lost, and the context of the service is gone by
 // then.
 func saving(ctx context.Context) (context.Context, context.CancelFunc) {

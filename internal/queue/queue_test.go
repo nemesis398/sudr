@@ -30,7 +30,7 @@ import (
 	"github.com/nemesis398/sudr/internal/whisper/fakeengine"
 )
 
-// fixture is the answer of the engine that the tests use: it is the answer in
+// fixture is the engine's answer that the tests use: it is the answer in
 // the repository, with 20 words and 4 segments.
 const fixture = "../../testdata/answer.json"
 
@@ -205,7 +205,7 @@ func waitFor(t *testing.T, within time.Duration, what string, cond func() bool) 
 }
 
 // workPath is where the sound of a recording waits for the engine, and
-// transcriptPath where the answer of the engine is stored (spec §5.4). The
+// transcriptPath where the engine's answer is stored. The
 // paths are written out here, so that the test holds the layout of the state
 // directory and not the code that builds it.
 func workPath(state string, id int64) string {
@@ -264,7 +264,7 @@ func gone(t *testing.T, path string) bool {
 	return true
 }
 
-// Two workers work at the same time, one per instance (spec §5.2).
+// Two workers work at the same time, one per instance.
 func TestTwoWorkers(t *testing.T) {
 	files := mediatest.Files(t)
 	one := newFake(t, fakeengine.Options{Answer: answer(t), Delay: 300 * time.Millisecond})
@@ -358,8 +358,7 @@ func TestDoneStoresAndArchives(t *testing.T) {
 	}
 }
 
-// An answer without speech is a recording that is done, with no words
-// (spec §6).
+// An answer without speech is a recording that is done, with no words.
 func TestNoSpeech(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{
@@ -383,7 +382,7 @@ func TestNoSpeech(t *testing.T) {
 	}
 }
 
-// The vocabulary of the owner goes with the recording (spec §4.7).
+// The vocabulary of the owner goes with the recording.
 func TestPromptSent(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Answer: answer(t)})
@@ -410,7 +409,7 @@ func TestPromptSent(t *testing.T) {
 }
 
 // A file that is no sound cannot be transcribed, and its recording stays on
-// the server (spec §5.5).
+// the server.
 func TestExtractFails(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Answer: answer(t)})
@@ -436,8 +435,7 @@ func TestExtractFails(t *testing.T) {
 	}
 }
 
-// The engine refuses the file: the recording fails and keeps its file
-// (spec §6).
+// The engine refuses the file: the recording fails and keeps its file.
 func TestEngineError(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Status: 500, Body: `{"error":"failed to process audio"}`})
@@ -466,7 +464,7 @@ func TestEngineError(t *testing.T) {
 }
 
 // An instance that cannot be reached at all never fails a recording: nothing
-// was sent, so the recording waits (Review Focus 4).
+// was sent, so the recording waits.
 func TestRefusedNeverFails(t *testing.T) {
 	files := mediatest.Files(t)
 	// A port that nothing listens on.
@@ -518,7 +516,7 @@ func TestRefusedNeverFails(t *testing.T) {
 }
 
 // The wait of an instance that does not answer grows, and it holds the last
-// value of the backoff (spec §5.2).
+// value of the backoff.
 func TestBackoffGrows(t *testing.T) {
 	h := newHarness(t)
 	q := New(Options{
@@ -551,7 +549,7 @@ func TestBackoffGrows(t *testing.T) {
 	}
 }
 
-// The backoff of the service is the one of the spec (spec §5.2).
+// The backoff of the service is the one of the spec.
 func TestDefaultBackoff(t *testing.T) {
 	want := []time.Duration{
 		30 * time.Second,
@@ -565,8 +563,7 @@ func TestDefaultBackoff(t *testing.T) {
 	}
 }
 
-// The engine stops on the same recording three times: the recording fails
-// (Review Focus 4).
+// The engine stops on the same recording three times: the recording fails.
 func TestEngineStoppedThreeTimes(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Drop: true})
@@ -587,8 +584,7 @@ func TestEngineStoppedThreeTimes(t *testing.T) {
 	}
 }
 
-// A cancel closes the connection to the engine, and the recording is gone
-// (spec §5.2).
+// A cancel closes the connection to the engine, and the recording is gone.
 func TestCancelRunning(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Hold: true})
@@ -673,7 +669,7 @@ func TestCancelOthers(t *testing.T) {
 }
 
 // The service stopping puts a running recording back into the queue, and the
-// attempt it made is taken back (spec §5.2).
+// attempt it made is taken back.
 func TestShutdownRequeues(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Hold: true})
@@ -704,7 +700,7 @@ func TestShutdownRequeues(t *testing.T) {
 }
 
 // A recording that was running when the service stopped runs again, and its
-// stale work file is gone (spec §5.2).
+// stale work file is gone.
 func TestRecoverOnStart(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Hold: true})
@@ -753,7 +749,7 @@ func TestRecoverOnStart(t *testing.T) {
 }
 
 // The archive is told about the recording as it is now: it is done, and the
-// moment of its end is there (spec §5.5).
+// moment of its end is there.
 func TestArchiveIsToldTheDoneRecording(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Answer: answer(t)})
@@ -781,8 +777,7 @@ func TestArchiveIsToldTheDoneRecording(t *testing.T) {
 	}
 }
 
-// The work file has the mode the files of the state directory have
-// (spec §5.4).
+// The work file has the mode the files of the state directory have.
 func TestWorkFileMode(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Hold: true})
@@ -805,7 +800,7 @@ func TestWorkFileMode(t *testing.T) {
 }
 
 // The queue tells the browser that the worker is free again: every change of
-// the queue reaches it (spec §5.2).
+// the queue reaches it.
 func TestWorkerFreeIsTold(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Answer: answer(t)})
@@ -848,7 +843,7 @@ func TestWorkerFreeIsTold(t *testing.T) {
 }
 
 // A vocabulary that cannot be read does not fail the recording: the
-// vocabulary is an aid and not the recording (spec §4.7).
+// vocabulary is an aid and not the recording.
 func TestVocabularyNotReadable(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Answer: answer(t)})
@@ -874,7 +869,7 @@ func TestVocabularyNotReadable(t *testing.T) {
 }
 
 // A transcript that cannot be saved leaves the recording in no state that
-// nothing owns: it fails with the reason (spec §5.5).
+// nothing owns: it fails with the reason.
 func TestTranscriptNotSaved(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Answer: answer(t)})
@@ -901,7 +896,7 @@ func TestTranscriptNotSaved(t *testing.T) {
 
 // The worker sleeps when the instance does not answer and there is nothing
 // to do: it asks the store for work that is not there, and then for the next
-// one, and the next one (spec §5.2).
+// one, and the next one.
 func TestIdleWorkerDoesNotSpin(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Drop: true})
@@ -926,7 +921,7 @@ func TestIdleWorkerDoesNotSpin(t *testing.T) {
 }
 
 // A cancel of a recording that a worker takes in the same moment is not
-// lost: the recording is canceled either way (spec §5.2).
+// lost: the recording is canceled either way.
 func TestCancelWhileTaken(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Answer: answer(t)})
@@ -1036,7 +1031,7 @@ func TestACancelCatchesARequeuedJob(t *testing.T) {
 }
 
 // The answer cannot be written: the failure is its kind and not the raw words
-// of the program, which name the server's paths (spec §4.9).
+// of the program, which name the server's paths.
 func TestStoreFailureIsAKind(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Answer: answer(t)})
