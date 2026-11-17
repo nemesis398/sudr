@@ -1004,3 +1004,50 @@ func TestStoreFailureIsASentence(t *testing.T) {
 		t.Errorf("the error is %q, want %q", got, say.ErrWriteFailed)
 	}
 }
+
+// A file in uploads/ that no recording points to is what an upload leaves
+// when the service stops in the middle of it, and nothing else would ever
+// remove it. The sweep at the start deletes it and keeps the files of the
+// recordings.
+func TestTheUploadsWithoutAJobGo(t *testing.T) {
+	h := newHarness(t)
+	dir := filepath.Join(h.state, "uploads", "alice")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("sound"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	kept := write("kept.wav")
+	stray := write("stray.wav")
+	// A directory and a link are not files of an upload: they stay.
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	inner := filepath.Join(sub, "inner.wav")
+	if err := os.WriteFile(inner, []byte("sound"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.wav")
+	if err := os.Symlink(kept, link); err != nil {
+		t.Fatal(err)
+	}
+	h.create(t, store.NewJob{Owner: "alice", Name: "kept.wav", UploadPath: kept})
+
+	h.queue().SweepUploads(context.Background())
+
+	if _, err := os.Stat(stray); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the file without a recording is still there: %v", err)
+	}
+	for _, path := range []string{kept, inner, link} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Errorf("%s was removed: %v", path, err)
+		}
+	}
+}

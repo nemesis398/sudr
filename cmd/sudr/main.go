@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -81,7 +82,6 @@ func main() {
 		slog.Error("the store could not be opened", "error", err)
 		os.Exit(1)
 	}
-	defer st.Close()
 
 	hub := web.NewHub()
 	mover := &archive.Mover{Store: st, StateDir: cfg.StateDir, Notify: hub.Notify, Forbidden: cfg.Reserved()}
@@ -112,13 +112,32 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
+	// An upload that was cut off by the last stop left a file that no
+	// recording points to. It is swept before the server takes requests,
+	// because a file that is being uploaded has no recording yet.
+	workers.SweepUploads(ctx)
+
 	// The workers of the engines and the retry of the archives run beside
-	// the server, and stop with it.
-	go workers.Run(ctx)
-	go mover.Run(ctx)
+	// the server. A stop first closes the server, then ends the workers and
+	// waits for them, and only then closes the store: a worker that is
+	// stopped still has writes to do, which put its recording back into the
+	// queue.
+	var background sync.WaitGroup
+	background.Add(2)
 	go func() {
+		defer background.Done()
+		workers.Run(ctx)
+	}()
+	go func() {
+		defer background.Done()
+		mover.Run(ctx)
+	}()
+
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
 		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdown); err != nil {
 			slog.Error("the shutdown did not finish", "error", err)
@@ -126,8 +145,20 @@ func main() {
 	}()
 
 	slog.Info("listening on " + cfg.Listen)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	err = srv.ListenAndServe()
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		slog.Error("the server stopped", "error", err)
+		// The workers are told to stop as well, and the exit waits for them.
+		stop()
+	}
+	// ListenAndServe returns as soon as the shutdown starts, so wait for the
+	// shutdown itself, then for the workers.
+	<-stopped
+	background.Wait()
+	if err := st.Close(); err != nil {
+		slog.Error("the store did not close", "error", err)
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		os.Exit(1)
 	}
 }

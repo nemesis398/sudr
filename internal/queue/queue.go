@@ -189,6 +189,55 @@ func (q *Queue) Run(ctx context.Context) {
 	wg.Wait()
 }
 
+// SweepUploads deletes the files in uploads/<person>/ that no recording points
+// to. An upload that was in flight when the service stopped leaves such a
+// file, and nothing else would remove it.
+//
+// It has to run before the server takes requests: a file that is being
+// uploaded has no recording until the upload is done, and the sweep would take
+// it for a leftover. Directories and anything that is not a regular file stay.
+func (q *Queue) SweepUploads(ctx context.Context) {
+	known, err := q.store.UploadPaths(ctx)
+	if err != nil {
+		slog.Error("the uploads could not be swept", "error", err)
+		return
+	}
+	for path := range known {
+		known[filepath.Clean(path)] = true
+	}
+
+	root := filepath.Join(q.stateDir, "uploads")
+	people, err := os.ReadDir(root)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			slog.Error("the upload directory could not be read", "path", root, "error", err)
+		}
+		return
+	}
+	for _, person := range people {
+		if !person.IsDir() {
+			continue
+		}
+		dir := filepath.Join(root, person.Name())
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			slog.Error("the upload directory could not be read", "path", dir, "error", err)
+			continue
+		}
+		for _, f := range files {
+			path := filepath.Join(dir, f.Name())
+			if !f.Type().IsRegular() || known[path] {
+				continue
+			}
+			if err := os.Remove(path); err != nil {
+				slog.Error("the file could not be deleted", "path", path, "error", err)
+				continue
+			}
+			slog.Info("removed an upload that no recording points to", "path", path)
+		}
+	}
+}
+
 // recover puts the recordings that were running when the service stopped back
 // into the queue of their person and deletes their work files (spec §5.2).
 func (q *Queue) recover(ctx context.Context) {
