@@ -24,7 +24,7 @@ type Config struct {
 	Instances []string `json:"instances"`
 	OIDC      OIDC     `json:"oidc"`
 	// Admins are the accounts that get the admin flag when they are made.
-	// After that the panel owns the flag (spec §6).
+	// After that the panel owns the flag.
 	Admins []string `json:"admins"`
 
 	// public is PublicURL as Load parsed it.
@@ -99,9 +99,9 @@ func (c Config) checkAdmins() error {
 }
 
 // checkListen refuses an address that is not one address to listen on. The
-// service listens on the container's own address in the container and on the loopback
-// in development; 0.0.0.0 would listen on every address of the host, past
-// what the firewall admits.
+// service listens on the host's own address in production and on the
+// loopback in development. 0.0.0.0 would listen on every address of the
+// host, past what the firewall admits.
 func (c Config) checkListen() error {
 	host, port, err := net.SplitHostPort(c.Listen)
 	if err != nil {
@@ -209,9 +209,9 @@ func (c Config) Reserved() []string {
 }
 
 // checkInstances refuses an engine that is not an engine. Every instance is
-// a whisper-server on the loopback of the container, and the address of it
-// and nothing more: the worker asks it for "/inference", so a path would
-// make it ask for a path below a path.
+// a whisper-server on this host's loopback, given as host and port and
+// nothing more: the worker asks it for "/inference", so a path would make it
+// ask for a path below a path.
 func (c Config) checkInstances() error {
 	if len(c.Instances) == 0 {
 		return errors.New("instances: there is none")
@@ -233,10 +233,9 @@ func (c Config) checkInstances() error {
 
 // checkOIDC refuses a sign-in that is not one.
 //
-// The provider is optional: an installation without one has the accounts of
-// the house and their own passwords (spec §3.2). A provider that is named
-// has to be complete, and it has to speak TLS unless it is the loopback,
-// which is the fake provider of the development.
+// The provider is optional. Without one, accounts sign in with their own
+// passwords. A provider that is named has to be complete, and it has to speak
+// TLS unless it is the loopback, which is the fake provider of development.
 func (c Config) checkOIDC() error {
 	if c.OIDC.Issuer == "" {
 		// Without an issuer there is no provider, and then the other

@@ -114,8 +114,8 @@ func TestLoadResolvesTheClientSecretFile(t *testing.T) {
 	}
 }
 
-// The provider is optional: an installation without one has the accounts of
-// the house and their own passwords (spec §3.2).
+// The provider is optional. Without one, accounts sign in with their own
+// passwords.
 func TestLoadWithoutAProvider(t *testing.T) {
 	body := `{
 		"listen": "127.0.0.1:8090",
@@ -154,7 +154,7 @@ func TestLoadTheAdmins(t *testing.T) {
 	}
 }
 
-// The production configuration is the one of the container.
+// A production configuration listens on the host's own address.
 func TestLoadProduction(t *testing.T) {
 	body := `{
 		"listen": "192.0.2.10:8090",
