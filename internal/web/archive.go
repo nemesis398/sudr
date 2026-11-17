@@ -10,10 +10,22 @@ import (
 
 	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/auth"
-	"github.com/nemesis398/sudr/internal/say"
 )
 
-const archiveRefusedText = "the archive refused it: %s · the recording stays on the server"
+const (
+	archiveUnreadableText = "The saved archive could not be read."
+	archiveNoAnswerText   = "The archive does not answer, so nothing was saved."
+
+	// archiveForbiddenText is the one answer for an address that names a
+	// place the service uses itself. It does not say which place it is, so
+	// that it cannot be used to find out.
+	archiveForbiddenText = "That address is not one the archive may use."
+	archiveAddressText   = "That address cannot be used for an archive."
+	archiveNotSavedText  = "The archive could not be saved."
+	archiveSavedText     = "the archive answers · saved"
+	removeArchiveText    = "%d recordings wait for it · they will be deleted."
+	archiveRefusedText   = "the archive refused it: %s · the recording stays on the server"
+)
 
 // archiveRefusal words why the archive refused a recording. A job without a
 // reason says nothing.
@@ -79,7 +91,7 @@ func (s *Server) archiveOf(ctx context.Context, person string) archiveView {
 	} else {
 		pending = len(list)
 	}
-	v.Confirm = fmt.Sprintf(say.ConfirmRemoveWhy, pending)
+	v.Confirm = fmt.Sprintf(removeArchiveText, pending)
 
 	c, ok, err := archive.Load(s.cfg.StateDir, person)
 	if err != nil {
@@ -88,7 +100,7 @@ func (s *Server) archiveOf(ctx context.Context, person string) archiveView {
 		// away.
 		slog.Error("the archive could not be read", "person", person, "error", err)
 		v.Has = true
-		v.Message = say.ErrArchive
+		v.Message = archiveUnreadableText
 		return v
 	}
 	if !ok {
@@ -112,7 +124,7 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(ctx)
 	if err := r.ParseForm(); err != nil {
 		slog.Error("the archive form could not be read", "person", person, "error", err)
-		refuse(w, http.StatusBadRequest, say.ErrArchiveNotSaved)
+		refuse(w, http.StatusBadRequest, archiveNotSavedText)
 		return
 	}
 	c := archive.Config{
@@ -130,7 +142,7 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 			// The stored password cannot be known, so the save is
 			// refused and the page says what is wrong.
 			slog.Error("the archive could not be read", "person", person, "error", err)
-			refuse(w, http.StatusBadRequest, say.ErrArchive)
+			refuse(w, http.StatusBadRequest, archiveUnreadableText)
 			return
 		}
 		if ok && old.Kind == c.Kind && old.Address == c.Address && old.User == c.User {
@@ -143,29 +155,29 @@ func (s *Server) saveArchive(w http.ResponseWriter, r *http.Request) {
 	// use them to probe what the service can reach.
 	if err := archive.Check(c, s.cfg.Reserved()); err != nil {
 		slog.Warn("the archive address was refused", "person", person, "error", err)
-		refuse(w, http.StatusBadRequest, say.ErrArchiveForbidden)
+		refuse(w, http.StatusBadRequest, archiveForbiddenText)
 		return
 	}
 	st, err := archive.Open(c)
 	if err != nil {
 		slog.Warn("the archive could not be opened", "person", person, "error", err)
-		refuse(w, http.StatusBadRequest, say.ErrArchiveAddress)
+		refuse(w, http.StatusBadRequest, archiveAddressText)
 		return
 	}
 	// The check has a budget of its own: the archive package gives it 20 s,
 	// so that a place that does not answer may not hold the page.
 	if err := st.Check(ctx); err != nil {
 		slog.Warn("the archive does not answer", "person", person, "error", err)
-		refuse(w, http.StatusBadRequest, say.ErrArchiveNoAnswer)
+		refuse(w, http.StatusBadRequest, archiveNoAnswerText)
 		return
 	}
 
 	if err := archive.Save(s.cfg.StateDir, person, c); err != nil {
 		slog.Error("the archive could not be written", "person", person, "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrArchiveNotSaved)
+		refuse(w, http.StatusInternalServerError, archiveNotSavedText)
 		return
 	}
-	answer(w, say.ArchiveSaved)
+	answer(w, archiveSavedText)
 }
 
 // removeArchive takes the archive of the reader away.
@@ -181,13 +193,13 @@ func (s *Server) removeArchive(w http.ResponseWriter, r *http.Request) {
 	// recordings, so nothing is lost when the deletion below fails.
 	if err := archive.Remove(s.cfg.StateDir, person); err != nil {
 		slog.Error("the archive could not be removed", "person", person, "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
 	if s.deps.Mover != nil {
 		if _, err := s.deps.Mover.DropPending(ctx, person); err != nil {
 			slog.Error("the recordings that wait for an archive could not be deleted", "error", err)
-			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+			refuse(w, http.StatusInternalServerError, actionFailedText)
 			return
 		}
 	}

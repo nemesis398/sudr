@@ -17,8 +17,33 @@ import (
 	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/queue"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
+)
+
+const (
+	enginesAskedText   = "asked %d engines"
+	engineAnsweredText = "answered %d"
+	engineNoAnswerText = "no answer: %v"
+	hungText           = "the worker died"
+	diskText           = "disk · %s free of %s"
+	memoryText         = "memory · %s"
+	workersText        = "workers · %d of %d busy"
+	jobsText           = "jobs · %d waiting · %d running · %d done"
+	unknownText        = "unknown: %v"
+	notAdminText       = "this page is for the admins"
+
+	// ownFlagsText refuses a change of the admin's own flags: an admin who
+	// switched themselves off or took their own flag could leave the house
+	// without a panel.
+	ownFlagsText = "You cannot switch off your own account or take your own admin flag."
+
+	// notRunningText refuses to put a recording back into the queue when no
+	// worker has lost it: the panel showed an old state.
+	notRunningText = "That recording is not hung, so it was not put back into the queue. Reload the page."
+
+	// notWaitingText refuses a retry of a recording that does not wait for an
+	// archive: the panel showed an old state.
+	notWaitingText = "That recording does not wait for an archive, so nothing was tried again. Reload the page."
 )
 
 // engineTimeout is how long the check of an engine waits for its answer.
@@ -147,7 +172,7 @@ func (s *Server) houseOf(ctx context.Context) []adminJob {
 			ID:     j.ID,
 			Owner:  j.Owner,
 			State:  j.State,
-			Reason: say.AdminHung,
+			Reason: hungText,
 			Action: "requeue",
 		})
 	}
@@ -162,7 +187,7 @@ func (s *Server) admin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		person := auth.FromContext(r.Context())
 		if !s.isAdmin(r.Context(), person) {
-			refuse(w, http.StatusForbidden, say.ErrNotAdmin)
+			refuse(w, http.StatusForbidden, notAdminText)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -200,14 +225,14 @@ func (s *Server) adminAccount(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrAccountExists) {
-			refuse(w, http.StatusConflict, say.ErrAccountExists)
+			refuse(w, http.StatusConflict, accountExistsText)
 			return
 		}
 		slog.Error("the account could not be made", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
-	answer(w, say.ProfileSaved)
+	answer(w, savedText)
 }
 
 // adminPassword gives an account a password of its own.
@@ -231,10 +256,10 @@ func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("the sessions could not be ended", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
-	answer(w, say.ProfileSaved)
+	answer(w, savedText)
 }
 
 // accountForm reads the form of a password: the username of the account and
@@ -245,17 +270,17 @@ func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
 // cannot be made.
 func (s *Server) accountForm(w http.ResponseWriter, r *http.Request) (string, string, bool) {
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, say.ErrActionFailed)
+		refuse(w, http.StatusBadRequest, actionFailedText)
 		return "", "", false
 	}
 	username, ok := slug(r.PostFormValue("username"))
 	if !ok {
-		refuse(w, http.StatusBadRequest, say.ErrSignInName)
+		refuse(w, http.StatusBadRequest, badNameText)
 		return "", "", false
 	}
 	password := r.PostFormValue("password")
 	if password == "" {
-		refuse(w, http.StatusBadRequest, say.ErrPasswordEmpty)
+		refuse(w, http.StatusBadRequest, passwordEmptyText)
 		return "", "", false
 	}
 	hash, ok := hashOf(r.Context(), w, password)
@@ -275,18 +300,18 @@ func (s *Server) adminChange(w http.ResponseWriter, r *http.Request) {
 	username := r.PathValue("username")
 	action := r.PathValue("action")
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, say.ErrActionFailed)
+		refuse(w, http.StatusBadRequest, actionFailedText)
 		return
 	}
 	if (action == "admin" || action == "disable") && username == auth.FromContext(r.Context()) {
-		refuse(w, http.StatusConflict, say.ErrOwnFlags)
+		refuse(w, http.StatusConflict, ownFlagsText)
 		return
 	}
 	switch action {
 	case "name":
 		name := strings.TrimSpace(r.PostFormValue("name"))
 		if name == "" {
-			refuse(w, http.StatusBadRequest, say.ErrNameEmpty)
+			refuse(w, http.StatusBadRequest, nameEmptyText)
 			return
 		}
 		if err := s.deps.Store.RenameAccount(r.Context(), username, name); err != nil {
@@ -309,38 +334,38 @@ func (s *Server) adminChange(w http.ResponseWriter, r *http.Request) {
 		if off {
 			if err := s.endSessions(r.Context(), username); err != nil {
 				slog.Error("the sessions could not be ended", "error", err)
-				refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+				refuse(w, http.StatusInternalServerError, actionFailedText)
 				return
 			}
 		}
 	default:
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 		return
 	}
-	answer(w, say.ProfileSaved)
+	answer(w, savedText)
 }
 
 // refuseAccountWrite answers the failure of a write to an account: a 404 for
 // an account that is not there, and a logged 500 for anything else.
 func refuseAccountWrite(w http.ResponseWriter, what string, err error) {
 	if errors.Is(err, store.ErrNoAccount) {
-		refuse(w, http.StatusNotFound, say.ErrNoAccount)
+		refuse(w, http.StatusNotFound, noAccountText)
 		return
 	}
 	slog.Error(what, "error", err)
-	refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+	refuse(w, http.StatusInternalServerError, actionFailedText)
 }
 
 // housekeeping does what the admin asks of a job that needs a person: a hung
 // job goes back into the queue, and a refused archive is tried again.
 func (s *Server) housekeeping(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, say.ErrActionFailed)
+		refuse(w, http.StatusBadRequest, actionFailedText)
 		return
 	}
 	id, ok := jobID(r.PostFormValue("job"))
 	if !ok {
-		refuse(w, http.StatusBadRequest, say.ErrNoSuch)
+		refuse(w, http.StatusBadRequest, noSuchText)
 		return
 	}
 	switch r.PostFormValue("action") {
@@ -348,39 +373,39 @@ func (s *Server) housekeeping(w http.ResponseWriter, r *http.Request) {
 		// A recording that a worker holds is not hung. The panel may show
 		// an old state, and a second worker would transcribe it again.
 		if s.deps.Queue.AtEngine()[id] {
-			refuse(w, http.StatusConflict, say.ErrNotRunning)
+			refuse(w, http.StatusConflict, notRunningText)
 			return
 		}
 		if err := s.deps.Store.Requeue(r.Context(), id, true); err != nil {
 			if errors.Is(err, store.ErrState) {
-				refuse(w, http.StatusConflict, say.ErrNotRunning)
+				refuse(w, http.StatusConflict, notRunningText)
 				return
 			}
 			slog.Error("the recording could not be requeued", "id", id, "error", err)
-			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+			refuse(w, http.StatusInternalServerError, actionFailedText)
 			return
 		}
 		// The queue has to know that there is something to do.
 		s.deps.Queue.Wake()
 	case "retry":
 		if s.deps.Mover == nil {
-			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+			refuse(w, http.StatusInternalServerError, actionFailedText)
 			return
 		}
 		if err := s.deps.Mover.RetryOne(r.Context(), id); err != nil {
 			if errors.Is(err, archive.ErrNotWaiting) {
-				refuse(w, http.StatusConflict, say.ErrNotWaiting)
+				refuse(w, http.StatusConflict, notWaitingText)
 				return
 			}
 			slog.Error("the archive could not be tried again", "id", id, "error", err)
-			refuse(w, http.StatusBadGateway, say.ErrArchiveNoAnswer)
+			refuse(w, http.StatusBadGateway, archiveNoAnswerText)
 			return
 		}
 	default:
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 		return
 	}
-	answer(w, say.ProfileSaved)
+	answer(w, savedText)
 }
 
 // checkEngines asks every engine whether it answers, and keeps what came
@@ -396,7 +421,7 @@ func (s *Server) checkEngines(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.engines = rows
 	s.mu.Unlock()
-	answer(w, fmt.Sprintf(say.AdminEnginesAnswer, len(rows)))
+	answer(w, fmt.Sprintf(enginesAskedText, len(rows)))
 }
 
 // enginesOf gives the answers of the last check of the engines.
@@ -413,16 +438,16 @@ func askEngine(ctx context.Context, base string) engineRow {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base, nil)
 	if err != nil {
-		row.Answer = fmt.Sprintf(say.AdminEngineNoAnswer, err)
+		row.Answer = fmt.Sprintf(engineNoAnswerText, err)
 		return row
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		row.Answer = fmt.Sprintf(say.AdminEngineNoAnswer, err)
+		row.Answer = fmt.Sprintf(engineNoAnswerText, err)
 		return row
 	}
 	defer resp.Body.Close()
-	row.Answer = fmt.Sprintf(say.AdminEngineAnswer, resp.StatusCode)
+	row.Answer = fmt.Sprintf(engineAnsweredText, resp.StatusCode)
 	return row
 }
 
@@ -430,11 +455,11 @@ func askEngine(ctx context.Context, base string) engineRow {
 func diskOf(path string) string {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(path, &st); err != nil {
-		return fmt.Sprintf(say.AdminUnknown, err)
+		return fmt.Sprintf(unknownText, err)
 	}
 	free := st.Bavail * uint64(st.Bsize)
 	total := st.Blocks * uint64(st.Bsize)
-	return fmt.Sprintf(say.AdminDisk, size(free), size(total))
+	return fmt.Sprintf(diskText, size(free), size(total))
 }
 
 // memoryOf says how much memory the service holds.
@@ -445,26 +470,26 @@ func diskOf(path string) string {
 func memoryOf() string {
 	data, err := os.ReadFile("/proc/self/statm")
 	if err != nil {
-		return fmt.Sprintf(say.AdminUnknown, err)
+		return fmt.Sprintf(unknownText, err)
 	}
 	fields := strings.Fields(string(data))
 	if len(fields) < 2 {
-		return fmt.Sprintf(say.AdminUnknown, errors.New("the statm file holds no number"))
+		return fmt.Sprintf(unknownText, errors.New("the statm file holds no number"))
 	}
 	pages, err := strconv.ParseUint(fields[1], 10, 64)
 	if err != nil {
-		return fmt.Sprintf(say.AdminUnknown, err)
+		return fmt.Sprintf(unknownText, err)
 	}
-	return fmt.Sprintf(say.AdminMemory, size(pages*uint64(os.Getpagesize())))
+	return fmt.Sprintf(memoryText, size(pages*uint64(os.Getpagesize())))
 }
 
 // workersOf says how many of the workers are busy.
 func workersOf(q *queue.Queue) string {
 	if q == nil {
-		return fmt.Sprintf(say.AdminWorkers, 0, 0)
+		return fmt.Sprintf(workersText, 0, 0)
 	}
 	status := q.Status()
-	return fmt.Sprintf(say.AdminWorkers, busyOf(status), len(status))
+	return fmt.Sprintf(workersText, busyOf(status), len(status))
 }
 
 // jobsOf says how many recordings wait, run and are done.
@@ -472,10 +497,10 @@ func jobsOf(ctx context.Context, st *store.Store) string {
 	counts, err := st.CountsByState(ctx)
 	if err != nil {
 		slog.Error("the recordings could not be counted", "error", err)
-		return fmt.Sprintf(say.AdminJobs, 0, 0, 0)
+		return fmt.Sprintf(jobsText, 0, 0, 0)
 	}
 	waiting := counts[store.StateQueued] + counts[store.StatePaused]
-	return fmt.Sprintf(say.AdminJobs, waiting, counts[store.StateRunning], counts[store.StateDone])
+	return fmt.Sprintf(jobsText, waiting, counts[store.StateRunning], counts[store.StateDone])
 }
 
 // size is a number of bytes the way the panel shows it: MB below a gigabyte

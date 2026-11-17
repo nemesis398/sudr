@@ -16,12 +16,14 @@ import (
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/export"
 	"github.com/nemesis398/sudr/internal/queue"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	"github.com/nemesis398/sudr/internal/transcript"
 )
 
 const (
+	realtimeText = "%.1fx"
+	wordsText    = "%d words"
+
 	extractFailedText = "the sound could not be extracted: %s"
 	engineFailedText  = "the engine refused the file: %s"
 	engineStoppedText = "the engine stopped %d times on this recording · it may be damaged"
@@ -80,7 +82,7 @@ func (s *Server) transcript(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Error("the transcript of the recording could not be read",
 			"recording", job.ID, "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrPageFailed)
+		refuse(w, http.StatusInternalServerError, pageFailedText)
 		return
 	}
 	data := s.barData("transcript", r, person)
@@ -111,14 +113,14 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 		v.Done = true
 		v.Language = row.Language
 		v.Length = length(durationOf(row, job))
-		v.Words = fmt.Sprintf(say.Words, row.Words)
+		v.Words = fmt.Sprintf(wordsText, row.Words)
 		v.When = job.FinishedAt.Local().Format("2 Jan 2006, 15:04")
 		v.Shared = job.Shared
 		v.CanShare = job.Owner == person
 		// The realtime is the length of the recording over the time the
 		// engine took (spec §4.4).
 		if job.Elapsed > 0 && job.AudioSeconds > 0 {
-			v.Realtime = fmt.Sprintf(say.Realtime, job.AudioSeconds/job.Elapsed)
+			v.Realtime = fmt.Sprintf(realtimeText, job.AudioSeconds/job.Elapsed)
 		}
 		if row.Words == 0 {
 			// The engine found no speech in the recording, so there is no
@@ -155,9 +157,9 @@ func failText(reason string) string {
 	case queue.FailStopped:
 		return fmt.Sprintf(engineStoppedText, queue.MaxAttempts)
 	case queue.FailWrite:
-		return say.ErrWriteFailed
+		return writeFailedText
 	case queue.FailStore:
-		return say.ErrStoreFailed
+		return storeFailedText
 	}
 	return reason
 }
@@ -253,14 +255,14 @@ func (s *Server) transcriptExport(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			slog.Error("the answer of the engine could not be read",
 				"recording", job.ID, "error", err)
-			refuse(w, http.StatusInternalServerError, say.ErrPageFailed)
+			refuse(w, http.StatusInternalServerError, pageFailedText)
 			return
 		}
 		model, err := s.exportModel(ctx, job, parsed)
 		if err != nil {
 			slog.Error("the transcript of the recording could not be read",
 				"recording", job.ID, "error", err)
-			refuse(w, http.StatusInternalServerError, say.ErrPageFailed)
+			refuse(w, http.StatusInternalServerError, pageFailedText)
 			return
 		}
 
@@ -274,7 +276,7 @@ func (s *Server) transcriptExport(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			slog.Error("the export could not be written", "recording", job.ID, "error", err)
-			refuse(w, http.StatusInternalServerError, say.ErrPageFailed)
+			refuse(w, http.StatusInternalServerError, pageFailedText)
 			return
 		}
 		h := w.Header()
@@ -282,7 +284,7 @@ func (s *Server) transcriptExport(w http.ResponseWriter, r *http.Request) {
 		h.Set("Content-Disposition", export.Disposition(export.FileName(job.Name, format)))
 		w.Write(buf.Bytes())
 	default:
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 	}
 }
 
@@ -313,16 +315,16 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id, ok := jobID(r.PathValue("id"))
 	if !ok {
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, say.ErrActionFailed)
+		refuse(w, http.StatusBadRequest, actionFailedText)
 		return
 	}
 	value := r.PostFormValue("shared")
 	if value != "0" && value != "1" {
-		refuse(w, http.StatusBadRequest, say.ErrActionFailed)
+		refuse(w, http.StatusBadRequest, actionFailedText)
 		return
 	}
 	person := auth.FromContext(ctx)
@@ -331,15 +333,15 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 	case errors.Is(err, store.ErrNotFound):
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 		return
 	case errors.Is(err, store.ErrState):
 		// A recording that is not transcribed has no transcript to share.
-		refuse(w, http.StatusConflict, say.ErrActionFailed)
+		refuse(w, http.StatusConflict, actionFailedText)
 		return
 	default:
 		slog.Error("the transcript could not be shared", "recording", id, "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
 
@@ -357,12 +359,12 @@ func (s *Server) share(w http.ResponseWriter, r *http.Request) {
 func (s *Server) visibleJob(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	id, ok := jobID(r.PathValue("id"))
 	if !ok {
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 		return store.Job{}, false
 	}
 	job, err := s.deps.Store.Visible(r.Context(), auth.FromContext(r.Context()), id)
 	if err != nil {
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 		return store.Job{}, false
 	}
 	return job, true
@@ -376,7 +378,7 @@ func (s *Server) transcriptJob(w http.ResponseWriter, r *http.Request) (store.Jo
 		return store.Job{}, false
 	}
 	if job.State != store.StateDone {
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 		return store.Job{}, false
 	}
 	return job, true
@@ -392,7 +394,7 @@ func (s *Server) answerOf(w http.ResponseWriter, job store.Job, packed bool) ([]
 	if err != nil {
 		slog.Error("the answer of the engine could not be read",
 			"recording", job.ID, "error", err)
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 		return nil, false
 	}
 	return body, true

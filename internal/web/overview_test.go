@@ -317,32 +317,8 @@ func TestOverviewWithAWorker(t *testing.T) {
 	}
 }
 
-// The body of every page carries the three sentences the browser writes
-// itself.
-func TestLayoutCarriesCopy(t *testing.T) {
-	w := newWorld(t, "alice")
-	rec := w.get(t, "/")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("the page answered %d, want 200", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, tc := range []struct{ attr, want string }{
-		{"data-uploading", "uploading %s · %d %"},
-		{"data-lost", "lost the connection to súðr · reconnecting"},
-		{"data-unsure", "the model was unsure"},
-	} {
-		m := regexp.MustCompile(tc.attr + `="([^"]*)"`).FindStringSubmatch(body)
-		if m == nil {
-			t.Fatalf("the body does not carry %s", tc.attr)
-		}
-		if m[1] != tc.want {
-			t.Errorf("%s is %q, want %q", tc.attr, m[1], tc.want)
-		}
-	}
-}
-
-// The overview draws the words of say and holds no sentence of its own.
-func TestOverviewUsesSay(t *testing.T) {
+// The overview offers the drop zone and the last transcripts.
+func TestOverviewHoldsItsSections(t *testing.T) {
 	w := newWorld(t, "alice")
 	body := w.get(t, "/").Body.String()
 	for _, want := range []string{"drop a file to transcribe", "or press u to choose one", "last transcripts"} {

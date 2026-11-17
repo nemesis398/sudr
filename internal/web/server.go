@@ -10,16 +10,21 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 
 	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/config"
 	"github.com/nemesis398/sudr/internal/queue"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	webassets "github.com/nemesis398/sudr/web"
+)
+
+const (
+	noSuchText       = "there is no recording with that number"
+	actionFailedText = "the recording could not be changed"
+	pageFailedText   = "the page could not be drawn"
+	sessionEndedText = "your session ended · sign in again"
 )
 
 // Deps holds what the server needs from the rest of the program. Store and
@@ -171,7 +176,7 @@ func (s *Server) session(next http.Handler) http.Handler {
 	if len(s.deps.Sessions.Key) == 0 {
 		return http.NotFoundHandler()
 	}
-	return s.deps.Sessions.Require(next, s.current, say.ErrSession)
+	return s.deps.Sessions.Require(next, s.current, sessionEndedText)
 }
 
 // current tells whether a signed session is still good: its account is
@@ -205,12 +210,6 @@ type pageData struct {
 	// Query is what the reader searched for. The search field of the bar
 	// keeps it.
 	Query string
-	// Uploading, Lost, Unsure and Copy are the sentences the browser writes
-	// itself. They come from say, so that they are written in one place.
-	Uploading string
-	Lost      string
-	Unsure    string
-	Copy      string
 	// View is what the pieces of the page draw.
 	View view
 	// Transcript is what the transcript page draws. It is nil on the other
@@ -266,10 +265,6 @@ func (s *Server) barData(key string, r *http.Request, person string) pageData {
 		Token:       s.deps.Token,
 		Page:        key,
 		DisplayName: s.displayName(r.Context(), person),
-		Uploading:   uploadingPattern,
-		Lost:        say.FootLost,
-		Unsure:      say.Unsure,
-		Copy:        say.ErrCopy,
 		Query:       r.URL.Query().Get("q"),
 	}
 }
@@ -309,7 +304,7 @@ func (s *Server) drawTemplate(w http.ResponseWriter, status int, name string, da
 		// cannot be drawn is a bug in the binary, and the reader only
 		// sees that something went wrong.
 		slog.Error("the page could not be drawn", "template", name, "error", err)
-		http.Error(w, say.ErrPageFailed, http.StatusInternalServerError)
+		http.Error(w, pageFailedText, http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -340,12 +335,6 @@ func answerHTML(w http.ResponseWriter, status int, html []byte) {
 	w.WriteHeader(status)
 	w.Write(html)
 }
-
-// uploadingPattern is the pattern of the footer while a file is on its way.
-//
-// The browser fills the placeholders itself, so the escaped percent of the
-// Go format string is one percent here. It never changes, so it is made once.
-var uploadingPattern = strings.ReplaceAll(say.FootUploading, "%%", "%")
 
 // jobID reads a recording number: digits only, with no sign and no space,
 // above 0 and within int64. It is the one reading of a number, for the

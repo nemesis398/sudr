@@ -21,7 +21,6 @@ import (
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/auth/fakeidp"
 	"github.com/nemesis398/sudr/internal/config"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 )
 
@@ -210,8 +209,8 @@ func TestTheWrongPasswordSaysTheSame(t *testing.T) {
 	if wrong.Body.String() != unknown.Body.String() {
 		t.Errorf("the answers differ:\n%s\n%s", wrong.Body.String(), unknown.Body.String())
 	}
-	if !strings.Contains(wrong.Body.String(), say.ErrSignInWrong) {
-		t.Errorf("the answer lacks %q", say.ErrSignInWrong)
+	if !strings.Contains(wrong.Body.String(), signInWrongText) {
+		t.Errorf("the answer lacks %q", signInWrongText)
 	}
 	if cookieOf(wrong, "sudr") != nil {
 		t.Error("the wrong password leaves a session behind")
@@ -484,7 +483,7 @@ func TestTheLinkRefusesAnotherAccount(t *testing.T) {
 		t.Fatalf("status %d, want 409: %s", answer.Code, answer.Body.String())
 	}
 	if !strings.Contains(answer.Body.String(), "is already on another account") {
-		t.Errorf("the answer lacks %q", say.ErrProviderTaken)
+		t.Errorf("the answer lacks %q", providerTakenText)
 	}
 }
 
@@ -501,8 +500,8 @@ func TestTheSignOutEndsTheSession(t *testing.T) {
 	if answer.Code != http.StatusOK {
 		t.Fatalf("status %d, want 200", answer.Code)
 	}
-	if got := answer.Body.String(); !strings.Contains(got, say.SignedOut) {
-		t.Errorf("the answer lacks %q", say.SignedOut)
+	if got := answer.Body.String(); !strings.Contains(got, signedOutText) {
+		t.Errorf("the answer lacks %q", signedOutText)
 	}
 	cleared := cookieOf(answer, "sudr")
 	if cleared == nil {
@@ -900,8 +899,8 @@ func TestALockedNameIsRefusedAtOnce(t *testing.T) {
 	if n := c.count(); n != 0 {
 		t.Errorf("the locked name checked %d passwords, want none", n)
 	}
-	if !strings.Contains(rec.Body.String(), say.ErrSignInLocked) {
-		t.Errorf("the answer lacks %q", say.ErrSignInLocked)
+	if !strings.Contains(rec.Body.String(), signInLockedText) {
+		t.Errorf("the answer lacks %q", signInLockedText)
 	}
 	seconds, err := strconv.Atoi(rec.Header().Get("Retry-After"))
 	if err != nil || seconds < 1 || seconds > int(auth.LockoutWait/time.Second) {
@@ -955,8 +954,8 @@ func TestANameThatCannotBeAnAccountTakesAsLong(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("the impossible name answered %d, want 401", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), say.ErrSignInWrong) {
-		t.Errorf("the answer lacks %q", say.ErrSignInWrong)
+	if !strings.Contains(rec.Body.String(), signInWrongText) {
+		t.Errorf("the answer lacks %q", signInWrongText)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -1038,8 +1037,8 @@ func TestALargeSignInFormIsRefused(t *testing.T) {
 			if rec.Code != http.StatusRequestEntityTooLarge {
 				t.Fatalf("a form of a mebibyte answered %d, want 413", rec.Code)
 			}
-			if !strings.Contains(rec.Body.String(), say.ErrSignInTooLarge) {
-				t.Errorf("the answer lacks %q", say.ErrSignInTooLarge)
+			if !strings.Contains(rec.Body.String(), signInTooLargeText) {
+				t.Errorf("the answer lacks %q", signInTooLargeText)
 			}
 			if n := c.count(); n != 0 {
 				t.Errorf("the large form checked %d passwords, want none", n)

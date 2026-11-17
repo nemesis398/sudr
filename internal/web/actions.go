@@ -9,9 +9,15 @@ import (
 	"strings"
 
 	"github.com/nemesis398/sudr/internal/auth"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	"github.com/nemesis398/sudr/internal/transcript"
+)
+
+const (
+	cancelFirstText     = "that recording is being transcribed · cancel it first"
+	queueChangedText    = "the queue changed · here it is again"
+	orderUnreadableText = "the new order could not be read"
+	reorderFailedText   = "the queue could not be reordered"
 )
 
 // action does one of the things a row of the queue offers.
@@ -23,7 +29,7 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(ctx)
 	id, ok := jobID(r.PathValue("id"))
 	if !ok {
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 		return
 	}
 
@@ -45,26 +51,26 @@ func (s *Server) action(w http.ResponseWriter, r *http.Request) {
 	case "delete":
 		deleted, err = s.deps.Store.Delete(ctx, person, id)
 	default:
-		refuse(w, http.StatusNotFound, say.ErrNoSuch)
+		refuse(w, http.StatusNotFound, noSuchText)
 		return
 	}
 
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrNotFound):
-			refuse(w, http.StatusNotFound, say.ErrNoSuch)
+			refuse(w, http.StatusNotFound, noSuchText)
 		case errors.Is(err, store.ErrRunning):
-			refuse(w, http.StatusConflict, say.ErrCancelFirst)
+			refuse(w, http.StatusConflict, cancelFirstText)
 		case errors.Is(err, store.ErrState) && act == "cancel":
 			// The recording is already finished: its state is the answer,
 			// and nothing went wrong (spec §5.2).
 			s.answerAction(w, r, id)
 		case errors.Is(err, store.ErrState):
 			// A recording that is at the engine keeps its place.
-			refuse(w, http.StatusConflict, say.ErrCancelFirst)
+			refuse(w, http.StatusConflict, cancelFirstText)
 		default:
 			slog.Error("the recording could not be changed", "action", act, "error", err)
-			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+			refuse(w, http.StatusInternalServerError, actionFailedText)
 		}
 		return
 	}
@@ -112,7 +118,7 @@ func (s *Server) reorder(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, say.ErrOrderUnreadable)
+		refuse(w, http.StatusBadRequest, orderUnreadableText)
 		return
 	}
 	var ids []int64
@@ -136,7 +142,7 @@ func (s *Server) reorder(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		slog.Error("the queue could not be reordered", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrReorderFailed)
+		refuse(w, http.StatusInternalServerError, reorderFailedText)
 		return
 	}
 
@@ -150,6 +156,6 @@ func (s *Server) answerStale(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	person := auth.FromContext(ctx)
 	v := s.viewOf(ctx, person)
-	v.Message = say.ErrQueueChanged
+	v.Message = queueChangedText
 	answerHTML(w, http.StatusConflict, s.piece("queue", v))
 }

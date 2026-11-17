@@ -10,8 +10,21 @@ import (
 	"strings"
 
 	"github.com/nemesis398/sudr/internal/auth"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
+)
+
+const (
+	numbersText        = "%d recordings · %d words · %d minutes"
+	savedText          = "saved"
+	deletedText        = "your recordings are gone"
+	nameEmptyText      = "the name may not be empty"
+	noAccountText      = "There is no account with that name."
+	passwordEmptyText  = "the password may not be empty"
+	passwordDifferText = "the two passwords are not the same"
+
+	// deletedStayedText says how many recordings the deletion left: they
+	// are at the engine, and the engine's worker holds their files.
+	deletedStayedText = "Your other recordings are gone, but %d at the engine stayed. Delete again when they are done."
 )
 
 // profileView is what the profile page shows: the person, their numbers,
@@ -60,7 +73,7 @@ func (s *Server) profileOf(ctx context.Context, person string) profileView {
 	if err != nil {
 		slog.Error("the totals could not be read", "error", err)
 	} else {
-		v.Numbers = fmt.Sprintf(say.ProfileCount, totals.Recordings, totals.Words, totals.Minutes)
+		v.Numbers = fmt.Sprintf(numbersText, totals.Recordings, totals.Words, totals.Minutes)
 	}
 
 	v.Archive = s.archiveOf(ctx, person)
@@ -76,20 +89,20 @@ func (s *Server) profileOf(ctx context.Context, person string) profileView {
 func (s *Server) profileName(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, say.ErrNameEmpty)
+		refuse(w, http.StatusBadRequest, nameEmptyText)
 		return
 	}
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	if name == "" {
-		refuse(w, http.StatusBadRequest, say.ErrNameEmpty)
+		refuse(w, http.StatusBadRequest, nameEmptyText)
 		return
 	}
 	if err := s.deps.Store.RenameAccount(r.Context(), person, name); err != nil {
 		slog.Error("the name could not be changed", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
-	answer(w, say.ProfileSaved)
+	answer(w, savedText)
 }
 
 // profilePassword sets the password of the reader, which opens the second
@@ -101,16 +114,16 @@ func (s *Server) profileName(w http.ResponseWriter, r *http.Request) {
 func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	if err := r.ParseForm(); err != nil {
-		refuse(w, http.StatusBadRequest, say.ErrPasswordEmpty)
+		refuse(w, http.StatusBadRequest, passwordEmptyText)
 		return
 	}
 	password := r.PostFormValue("password")
 	if password == "" {
-		refuse(w, http.StatusBadRequest, say.ErrPasswordEmpty)
+		refuse(w, http.StatusBadRequest, passwordEmptyText)
 		return
 	}
 	if password != r.PostFormValue("password2") {
-		refuse(w, http.StatusBadRequest, say.ErrPasswordDiffer)
+		refuse(w, http.StatusBadRequest, passwordDifferText)
 		return
 	}
 	hash, ok := hashOf(r.Context(), w, password)
@@ -119,17 +132,17 @@ func (s *Server) profilePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.deps.Store.SetPassword(r.Context(), person, hash); err != nil {
 		slog.Error("the password could not be saved", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
 	// The other sessions end with the old password: one of them may be the
 	// reason the password changes.
 	if err := s.renewSession(r.Context(), w, person); err != nil {
 		slog.Error("the sessions could not be ended", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
-	answer(w, say.ProfileSaved)
+	answer(w, savedText)
 }
 
 // hashOf hashes a password and refuses when the hash cannot be made.
@@ -137,7 +150,7 @@ func hashOf(ctx context.Context, w http.ResponseWriter, password string) (string
 	hash, err := hashGated(ctx, password)
 	if err != nil {
 		slog.Error("the hash of the password could not be made", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return "", false
 	}
 	return hash, true
@@ -148,10 +161,10 @@ func (s *Server) profileLinkRemove(w http.ResponseWriter, r *http.Request) {
 	person := auth.FromContext(r.Context())
 	if err := s.deps.Store.SetProvider(r.Context(), person, ""); err != nil {
 		slog.Error("the link could not be taken away", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
-	answer(w, say.ProfileSaved)
+	answer(w, savedText)
 }
 
 // profileDelete takes every recording of the reader away.
@@ -168,7 +181,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 	jobs, err := s.deps.Store.JobsOf(ctx, person)
 	if err != nil {
 		slog.Error("the recordings could not be read", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
 	for _, j := range jobs {
@@ -177,7 +190,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := s.deps.Queue.Cancel(ctx, person, j.ID); err != nil {
 			slog.Error("the recording could not be canceled", "id", j.ID, "error", err)
-			refuse(w, http.StatusConflict, say.ErrCancelFirst)
+			refuse(w, http.StatusConflict, cancelFirstText)
 			return
 		}
 	}
@@ -185,7 +198,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 	deleted, stayed, err := s.deps.Store.DeleteAll(ctx, person)
 	if err != nil {
 		slog.Error("the recordings could not be deleted", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
 	for _, j := range deleted {
@@ -198,8 +211,8 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 		// store keeps it. The answer is a refusal, so that the page stays
 		// and the footer keeps the sentence: a page that moves on would
 		// lose it.
-		refuse(w, http.StatusConflict, fmt.Sprintf(say.ProfileDeletedStayed, stayed))
+		refuse(w, http.StatusConflict, fmt.Sprintf(deletedStayedText, stayed))
 		return
 	}
-	answer(w, say.ProfileDeleted)
+	answer(w, deletedText)
 }

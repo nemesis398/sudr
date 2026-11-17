@@ -21,7 +21,6 @@ import (
 
 	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/archive/davtest"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 )
 
@@ -80,7 +79,7 @@ func TestArchiveSave(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the save answered %d, want 200: %s", rec.Code, rec.Body.String())
 	}
-	if want := say.ArchiveSaved; !strings.Contains(rec.Body.String(), want) {
+	if want := archiveSavedText; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("the answer is %q, want it to hold %q", rec.Body.String(), want)
 	}
 
@@ -133,8 +132,8 @@ func TestArchiveRefused(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("the save answered %d, want 400: %s", rec.Code, rec.Body.String())
 	}
-	if got := strings.TrimSpace(rec.Body.String()); got != say.ErrArchiveNoAnswer {
-		t.Errorf("the answer is %q, want %q", got, say.ErrArchiveNoAnswer)
+	if got := strings.TrimSpace(rec.Body.String()); got != archiveNoAnswerText {
+		t.Errorf("the answer is %q, want %q", got, archiveNoAnswerText)
 	}
 	path := filepath.Join(w.state, "archive", "alice.conf")
 	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
@@ -247,7 +246,7 @@ func TestArchiveRemove(t *testing.T) {
 	body := w.get(t, "/profile").Body.String()
 	// The words are in the confirmation of the button that takes the
 	// archive away, not somewhere else on the page.
-	want := fmt.Sprintf(say.ConfirmRemoveWhy, 2)
+	want := fmt.Sprintf(removeArchiveText, 2)
 	button := regexp.MustCompile(`(?s)data-post="/profile/archive/remove".*?data-confirm="` + regexp.QuoteMeta(want) + `"`)
 	if !button.MatchString(body) {
 		t.Errorf("the remove button does not carry %q in its data-confirm", want)
@@ -287,8 +286,8 @@ func TestArchivePageSaysWhy(t *testing.T) {
 	}
 
 	body := w.get(t, "/profile").Body.String()
-	if !strings.Contains(body, say.ErrArchive) {
-		t.Errorf("the page does not say %q", say.ErrArchive)
+	if !strings.Contains(body, archiveUnreadableText) {
+		t.Errorf("the page does not say %q", archiveUnreadableText)
 	}
 	// The error holds the path of the file, which stays in the log.
 	if strings.Contains(body, "alice.conf") || strings.Contains(body, w.state) {
@@ -324,8 +323,8 @@ func TestArchiveSaveRefusesWhenTheStoredOneCannotBeRead(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("the save answered %d, want 400: %s", rec.Code, rec.Body.String())
 	}
-	if got := strings.TrimSpace(rec.Body.String()); got != say.ErrArchive {
-		t.Errorf("the answer is %q, want %q", got, say.ErrArchive)
+	if got := strings.TrimSpace(rec.Body.String()); got != archiveUnreadableText {
+		t.Errorf("the answer is %q, want %q", got, archiveUnreadableText)
 	}
 }
 
@@ -394,8 +393,8 @@ func TestTheArchiveErrorIsPlainForThePerson(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("the save answered %d, want 400: %s", rec.Code, rec.Body.String())
 	}
-	if got := strings.TrimSpace(rec.Body.String()); got != say.ErrArchiveNoAnswer {
-		t.Errorf("the answer is %q, want %q", got, say.ErrArchiveNoAnswer)
+	if got := strings.TrimSpace(rec.Body.String()); got != archiveNoAnswerText {
+		t.Errorf("the answer is %q, want %q", got, archiveNoAnswerText)
 	}
 	if strings.Contains(rec.Body.String(), "%") {
 		t.Errorf("the answer holds a format verb: %q", rec.Body.String())
@@ -427,8 +426,8 @@ func TestTheSaveRefusesTheEnginesAndTheService(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: the save answered %d, want 400: %s", address, rec.Code, rec.Body.String())
 		}
-		if got := strings.TrimSpace(rec.Body.String()); got != say.ErrArchiveForbidden {
-			t.Errorf("%s: the answer is %q, want %q", address, got, say.ErrArchiveForbidden)
+		if got := strings.TrimSpace(rec.Body.String()); got != archiveForbiddenText {
+			t.Errorf("%s: the answer is %q, want %q", address, got, archiveForbiddenText)
 		}
 	}
 	path := filepath.Join(w.state, "archive", "alice.conf")

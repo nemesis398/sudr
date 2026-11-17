@@ -12,10 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	"github.com/nemesis398/sudr/internal/transcript"
 )
+
+const transcriptsCountText = "transcripts · %d"
 
 // transcripts is what the transcripts page draws: the transcripts the reader
 // may see, or the hits of a search (spec §4.8).
@@ -59,7 +60,7 @@ type hitLine struct {
 // escaped (spec §4.8).
 func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcripts {
 	t := transcripts{
-		Count: fmt.Sprintf(say.SecTranscripts, 0),
+		Count: fmt.Sprintf(transcriptsCountText, 0),
 	}
 	now := time.Now()
 
@@ -85,7 +86,7 @@ func (s *Server) transcriptsOf(ctx context.Context, viewer, q string) transcript
 			t.Rows = append(t.Rows, transcriptRowOf(h.Listed, viewer, h.Lines, now))
 		}
 	}
-	t.Count = fmt.Sprintf(say.SecTranscripts, len(t.Rows))
+	t.Count = fmt.Sprintf(transcriptsCountText, len(t.Rows))
 	return t
 }
 

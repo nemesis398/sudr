@@ -16,8 +16,42 @@ import (
 	"time"
 
 	"github.com/nemesis398/sudr/internal/auth"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
+)
+
+const (
+	signInFailedText = "the sign-in could not be finished · try again"
+	signedOutText    = "you are signed out · sign in again"
+
+	// The wrong name, the wrong password and the account that is switched
+	// off answer the same sentence, so that the answer tells nothing about
+	// which names are real.
+	signInWrongText = "the name or the password is wrong"
+
+	// signInLockedText is the answer of a name that had too many wrong tries
+	// in a row. Any name is locked this way, so it tells nothing about
+	// which names are real.
+	signInLockedText = "That name had too many wrong tries. Wait a minute and try again."
+
+	// signInTooLargeText is the answer of a sign-in form far larger than any
+	// name and password.
+	signInTooLargeText = "The form was too large to be a name and a password. Shorten them and try again."
+
+	// badNameText is the answer of a name that cannot be the name of an
+	// account.
+	badNameText = "the name needs a letter or a digit"
+
+	// nameTakenText is the answer of a provider that names itself like an
+	// account of the house. The account is not taken over.
+	nameTakenText = "there is already an account with the name %s · sign in with your password and link the house's sign-in on your profile"
+
+	// providerTakenText is the answer of a link whose provider's name is
+	// already on another account.
+	providerTakenText = "the house's sign-in is already on another account"
+
+	// accountExistsText is the answer of a first account that is not the
+	// first one any more.
+	accountExistsText = "there is already an account"
 )
 
 // signInView is what the sign-in page shows.
@@ -90,7 +124,7 @@ func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
 		// The refusal comes before the check, so that a locked name costs
 		// no hash. Any name is locked this way, real or not.
 		w.Header().Set("Retry-After", strconv.Itoa(int((wait+time.Second-1)/time.Second)))
-		s.signInRefused(w, r, http.StatusTooManyRequests, say.ErrSignInLocked)
+		s.signInRefused(w, r, http.StatusTooManyRequests, signInLockedText)
 		return
 	}
 
@@ -102,7 +136,7 @@ func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			release(false)
 			slog.Error("the account could not be read", "error", err)
-			s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+			s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 			return
 		}
 	}
@@ -112,12 +146,12 @@ func (s *Server) signInWithPassword(w http.ResponseWriter, r *http.Request) {
 		// the answer of a wrong password.
 		checkGated(r.Context(), dummyHash(), password)
 		release(false)
-		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
+		s.signInRefused(w, r, http.StatusUnauthorized, signInWrongText)
 		return
 	}
 	if !checkGated(r.Context(), account.PasswordHash, password) {
 		release(false)
-		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
+		s.signInRefused(w, r, http.StatusUnauthorized, signInWrongText)
 		return
 	}
 
@@ -140,10 +174,10 @@ func (s *Server) parseSignInForm(w http.ResponseWriter, r *http.Request) bool {
 	}
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		s.signInRefused(w, r, http.StatusRequestEntityTooLarge, say.ErrSignInTooLarge)
+		s.signInRefused(w, r, http.StatusRequestEntityTooLarge, signInTooLargeText)
 		return false
 	}
-	s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignIn)
+	s.signInRefused(w, r, http.StatusBadRequest, signInFailedText)
 	return false
 }
 
@@ -157,7 +191,7 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 	if s.deps.OIDC != nil {
 		// With a provider the page is not offered: the provider's policy is
 		// the door, and the page would be a way around it.
-		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusNotFound, signInFailedText)
 		return
 	}
 	if !s.parseSignInForm(w, r) {
@@ -169,13 +203,13 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 
 	username, ok := slug(name)
 	if !ok {
-		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignInName)
+		s.signInRefused(w, r, http.StatusBadRequest, badNameText)
 		return
 	}
 	hash, err := hashGated(r.Context(), password)
 	if err != nil {
 		slog.Error("the hash of the password could not be made", "error", err)
-		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
 	account, err := s.deps.Store.MakeFirstAccount(r.Context(), store.Account{
@@ -186,11 +220,11 @@ func (s *Server) signInFirst(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrAccountExists) {
-			s.signInRefused(w, r, http.StatusConflict, say.ErrAccountExists)
+			s.signInRefused(w, r, http.StatusConflict, accountExistsText)
 			return
 		}
 		slog.Error("the first account could not be made", "error", err)
-		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
 
@@ -215,12 +249,12 @@ func (s *Server) startLink(w http.ResponseWriter, r *http.Request) {
 // the house's sign-in; both are the same dance otherwise.
 func (s *Server) startProvider(w http.ResponseWriter, r *http.Request, link bool) {
 	if s.deps.OIDC == nil {
-		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusNotFound, signInFailedText)
 		return
 	}
 	if err := s.deps.OIDC.Start(w, r, link); err != nil {
 		slog.Error("the dance could not begin", "error", err)
-		s.signInRefused(w, r, http.StatusBadGateway, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusBadGateway, signInFailedText)
 		return
 	}
 }
@@ -233,13 +267,13 @@ func (s *Server) startProvider(w http.ResponseWriter, r *http.Request, link bool
 // account is not taken over (spec §3.1).
 func (s *Server) providerCallback(w http.ResponseWriter, r *http.Request) {
 	if s.deps.OIDC == nil {
-		s.signInRefused(w, r, http.StatusNotFound, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusNotFound, signInFailedText)
 		return
 	}
 	id, err := s.deps.OIDC.Finish(w, r)
 	if err != nil {
 		slog.Error("the sign-in could not be finished", "error", err)
-		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusBadRequest, signInFailedText)
 		return
 	}
 	if id.Link {
@@ -256,12 +290,12 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 	account, found, err := s.deps.Store.AccountByProvider(ctx, id.Provider)
 	if err != nil {
 		slog.Error("the account of the provider could not be read", "error", err)
-		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
 	if found {
 		if account.IsDisabled {
-			s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSignInWrong)
+			s.signInRefused(w, r, http.StatusUnauthorized, signInWrongText)
 			return
 		}
 		s.deps.Sessions.Issue(w, account.Username, account.SessionEpoch)
@@ -271,7 +305,7 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 
 	username, ok := slug(id.Provider)
 	if !ok {
-		s.signInRefused(w, r, http.StatusBadRequest, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusBadRequest, signInFailedText)
 		return
 	}
 	// The account of the username is not taken over: a provider that names
@@ -279,11 +313,11 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 	_, exists, err := s.deps.Store.Account(ctx, username)
 	if err != nil {
 		slog.Error("the account could not be read", "error", err)
-		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
 	if exists {
-		s.signInRefused(w, r, http.StatusConflict, fmt.Sprintf(say.ErrSignInTaken, username))
+		s.signInRefused(w, r, http.StatusConflict, fmt.Sprintf(nameTakenText, username))
 		return
 	}
 
@@ -300,11 +334,11 @@ func (s *Server) signInAsProvider(w http.ResponseWriter, r *http.Request, id aut
 	if err != nil {
 		if errors.Is(err, store.ErrAccountExists) {
 			// Somebody else made the account in the meantime.
-			s.signInRefused(w, r, http.StatusConflict, fmt.Sprintf(say.ErrSignInTaken, username))
+			s.signInRefused(w, r, http.StatusConflict, fmt.Sprintf(nameTakenText, username))
 			return
 		}
 		slog.Error("the account could not be made", "error", err)
-		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
 
@@ -337,17 +371,17 @@ func (s *Server) isFirstAdmin(username string) bool {
 func (s *Server) linkProvider(w http.ResponseWriter, r *http.Request, id auth.Identity) {
 	username, epoch, ok := s.deps.Sessions.Read(r)
 	if !ok || !s.current(r.Context(), username, epoch) {
-		s.signInRefused(w, r, http.StatusUnauthorized, say.ErrSession)
+		s.signInRefused(w, r, http.StatusUnauthorized, sessionEndedText)
 		return
 	}
 	err := s.deps.Store.SetProvider(r.Context(), username, id.Provider)
 	if err != nil {
 		if errors.Is(err, store.ErrAccountExists) {
-			s.signInRefused(w, r, http.StatusConflict, say.ErrProviderTaken)
+			s.signInRefused(w, r, http.StatusConflict, providerTakenText)
 			return
 		}
 		slog.Error("the provider's name could not be written", "error", err)
-		s.signInRefused(w, r, http.StatusInternalServerError, say.ErrSignIn)
+		s.signInRefused(w, r, http.StatusInternalServerError, signInFailedText)
 		return
 	}
 	http.Redirect(w, r, id.Next, http.StatusSeeOther)
@@ -361,10 +395,10 @@ func (s *Server) signOut(w http.ResponseWriter, r *http.Request) {
 	s.deps.Sessions.Clear(w)
 	if err := s.endSessions(r.Context(), auth.FromContext(r.Context())); err != nil {
 		slog.Error("the sessions could not be ended", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuse(w, http.StatusInternalServerError, actionFailedText)
 		return
 	}
-	answer(w, say.SignedOut)
+	answer(w, signedOutText)
 }
 
 // endSessions ends every session of an account, on every device: the cookies

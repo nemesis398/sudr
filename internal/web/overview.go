@@ -15,8 +15,15 @@ import (
 
 	"github.com/nemesis398/sudr/internal/media"
 	"github.com/nemesis398/sudr/internal/queue"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
+)
+
+const (
+	queueCountText = "queue · %d jobs"
+	counterText    = "%d queued · %d running"
+	waitingText    = "%s · %d waiting"
+	engineOKText   = "the engine answers · %d of %d workers busy"
+	engineDownText = "the engine at %s does not answer: %s · trying again at %s"
 )
 
 // recentLimit is how many of the last transcripts the overview shows.
@@ -135,8 +142,8 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 		Foot:      s.foot(),
 		// The counts of an empty queue, so that the page says something
 		// even when the store could not be read.
-		QueueCount: fmt.Sprintf(say.SecQueue, 0),
-		Counter:    fmt.Sprintf(say.Counter, 0, 0),
+		QueueCount: fmt.Sprintf(queueCountText, 0),
+		Counter:    fmt.Sprintf(counterText, 0, 0),
 	}
 
 	// The queue of the reader.
@@ -163,8 +170,8 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 		}
 		waiting++
 	}
-	v.QueueCount = fmt.Sprintf(say.SecQueue, len(v.Queue))
-	v.Counter = fmt.Sprintf(say.Counter, waiting, running)
+	v.QueueCount = fmt.Sprintf(queueCountText, len(v.Queue))
+	v.Counter = fmt.Sprintf(counterText, waiting, running)
 
 	// The last transcripts: the ones of the reader, and the ones that
 	// others shared.
@@ -201,7 +208,7 @@ func (s *Server) viewOf(ctx context.Context, viewer string) view {
 		return v
 	}
 	for _, a := range accounts {
-		v.Others = append(v.Others, fmt.Sprintf(say.OthersWaiting, a.DisplayName, counts[a.Username]))
+		v.Others = append(v.Others, fmt.Sprintf(waitingText, a.DisplayName, counts[a.Username]))
 	}
 
 	// The recordings that want the reader.
@@ -332,10 +339,10 @@ func footText(status []queue.InstanceStatus, now time.Time) string {
 		if in.DownUntil.IsZero() {
 			continue
 		}
-		return fmt.Sprintf(say.FootEngineDown, instanceName(in.Base), in.LastError,
+		return fmt.Sprintf(engineDownText, instanceName(in.Base), in.LastError,
 			in.DownUntil.In(now.Location()).Format("15:04"))
 	}
-	return fmt.Sprintf(say.FootEngineOK, busy, len(status))
+	return fmt.Sprintf(engineOKText, busy, len(status))
 }
 
 // busyOf counts the engines that hold a recording.

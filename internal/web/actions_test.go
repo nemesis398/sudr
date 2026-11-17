@@ -13,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 )
 
@@ -62,8 +61,8 @@ func TestActionsAreOwners(t *testing.T) {
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s answered %d, want 404", act, rec.Code)
 		}
-		if got := strings.TrimSpace(rec.Body.String()); got != say.ErrNoSuch {
-			t.Errorf("%s answered %q, want %q", act, got, say.ErrNoSuch)
+		if got := strings.TrimSpace(rec.Body.String()); got != noSuchText {
+			t.Errorf("%s answered %q, want %q", act, got, noSuchText)
 		}
 	}
 	// A number that is not a number and an action that does not exist.
@@ -241,7 +240,7 @@ func TestReorderStale(t *testing.T) {
 		t.Fatalf("the reorder answered %d, want 409: %s", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, say.ErrQueueChanged) {
+	if !strings.Contains(body, queueChangedText) {
 		t.Errorf("the answer does not say that the queue changed: %s", body)
 	}
 	if !strings.Contains(body, "two.wav") {

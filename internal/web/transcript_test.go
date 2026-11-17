@@ -19,7 +19,6 @@ import (
 	"testing"
 
 	"github.com/nemesis398/sudr/internal/queue"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	"github.com/nemesis398/sudr/internal/transcript"
 )
@@ -126,8 +125,8 @@ func TestPageOwnerAndShared(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("the page answered %d for another person, want 404: %s", rec.Code, rec.Body.String())
 	}
-	if got := strings.TrimSpace(rec.Body.String()); got != say.ErrNoSuch {
-		t.Errorf("the body is %q, want %q", got, say.ErrNoSuch)
+	if got := strings.TrimSpace(rec.Body.String()); got != noSuchText {
+		t.Errorf("the body is %q, want %q", got, noSuchText)
 	}
 
 	// The owner shares it.
@@ -452,8 +451,8 @@ func TestShareOnlyOwner(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("the share answered %d, want 404: %s", rec.Code, rec.Body.String())
 	}
-	if got := strings.TrimSpace(rec.Body.String()); got != say.ErrNoSuch {
-		t.Errorf("the body is %q, want %q", got, say.ErrNoSuch)
+	if got := strings.TrimSpace(rec.Body.String()); got != noSuchText {
+		t.Errorf("the body is %q, want %q", got, noSuchText)
 	}
 	if !w.job(t, id).Shared {
 		t.Error("the transcript is not shared any more")
@@ -579,8 +578,8 @@ func TestFailText(t *testing.T) {
 		{queue.FailExtract + ": exit status 1", fmt.Sprintf(extractFailedText, "exit status 1")},
 		{queue.FailEngine + ": failed to process audio", fmt.Sprintf(engineFailedText, "failed to process audio")},
 		{queue.FailStopped, fmt.Sprintf(engineStoppedText, queue.MaxAttempts)},
-		{queue.FailWrite, say.ErrWriteFailed},
-		{queue.FailStore, say.ErrStoreFailed},
+		{queue.FailWrite, writeFailedText},
+		{queue.FailStore, storeFailedText},
 		{"the engine refused the file: boom", "the engine refused the file: boom"},
 	} {
 		if got := failText(tc.stored); got != tc.want {

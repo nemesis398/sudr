@@ -14,7 +14,6 @@ import (
 
 	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/auth"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 )
 
@@ -46,8 +45,8 @@ func TestOnlyAnAdminReachesThePanel(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("the panel answered %d, want 403", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), say.ErrNotAdmin) {
-		t.Errorf("the answer lacks %q", say.ErrNotAdmin)
+	if !strings.Contains(rec.Body.String(), notAdminText) {
+		t.Errorf("the answer lacks %q", notAdminText)
 	}
 
 	// An admin.
@@ -227,8 +226,8 @@ func TestTheLastAdminKeepsTheFlag(t *testing.T) {
 		if rec.Code != http.StatusConflict {
 			t.Errorf("%s %v answered %d, want 409: %s", tc.path, tc.form, rec.Code, rec.Body.String())
 		}
-		if !strings.Contains(rec.Body.String(), say.ErrOwnFlags) {
-			t.Errorf("%s answered %q, want %q", tc.path, rec.Body.String(), say.ErrOwnFlags)
+		if !strings.Contains(rec.Body.String(), ownFlagsText) {
+			t.Errorf("%s answered %q, want %q", tc.path, rec.Body.String(), ownFlagsText)
 		}
 	}
 	account, _, err := w.store.Account(context.Background(), "alice")
@@ -281,8 +280,8 @@ func TestAChangeOfANoSuchAccountIs404(t *testing.T) {
 			t.Errorf("%s answered %d, want 404: %s", tc.path, rec.Code, rec.Body.String())
 			continue
 		}
-		if !strings.Contains(rec.Body.String(), say.ErrNoAccount) {
-			t.Errorf("%s: the answer lacks %q: %s", tc.path, say.ErrNoAccount, rec.Body.String())
+		if !strings.Contains(rec.Body.String(), noAccountText) {
+			t.Errorf("%s: the answer lacks %q: %s", tc.path, noAccountText, rec.Body.String())
 		}
 	}
 	list, err := w.store.ListAccounts(context.Background())
@@ -317,7 +316,7 @@ func TestTheHousekeepingHoldsTheJobsThatNeedAPerson(t *testing.T) {
 	if !strings.Contains(body, "the archive refused it") {
 		t.Error("the housekeeping does not hold the recording that waits for its archive")
 	}
-	if !strings.Contains(body, say.AdminHung) {
+	if !strings.Contains(body, hungText) {
 		t.Error("the housekeeping does not hold the recording whose worker died")
 	}
 
@@ -363,10 +362,10 @@ func TestTheHousekeepingRefusesAStaleButton(t *testing.T) {
 		id     int64
 		want   string
 	}{
-		{"requeue", queued, say.ErrNotRunning},
-		{"requeue", finished, say.ErrNotRunning},
-		{"retry", queued, say.ErrNotWaiting},
-		{"retry", finished, say.ErrNotWaiting},
+		{"requeue", queued, notRunningText},
+		{"requeue", finished, notRunningText},
+		{"retry", queued, notWaitingText},
+		{"retry", finished, notWaitingText},
 	} {
 		before := w.job(t, tc.id)
 		rec := w.post(t, "/admin/housekeeping", url.Values{

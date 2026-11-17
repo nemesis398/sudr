@@ -27,14 +27,15 @@ if (clock) {
 // The browser's part of the overview: the upload, the queue and the stream
 // of changes (spec §4.4 and §5.3).
 //
-// Every write carries the token, and the sentences the browser writes itself
-// come from the body, so that they are written in one place.
+// Every write carries the token.
 const body = document.body;
 const token = document.querySelector('meta[name="sudr-token"]')?.content ?? '';
-const uploading = body.dataset.uploading ?? '';
-const lost = body.dataset.lost ?? '';
-const unsure = body.dataset.unsure ?? '';
-const copyFailed = body.dataset.copy ?? '';
+
+// The sentences the browser writes itself.
+const uploadingText = (name, percent) => `uploading ${name} · ${percent} %`;
+const lostText = 'lost the connection to súðr · reconnecting';
+const unsureText = 'the model was unsure';
+const copyFailedText = 'the transcript could not be put on the clipboard';
 
 // The page the reader is on.
 const page = () => body.dataset.page || 'overview';
@@ -110,7 +111,7 @@ const post = async (path, payload) => {
     own(text);
     return false;
   } catch {
-    own(lost);
+    own(lostText);
     return false;
   }
 };
@@ -126,9 +127,7 @@ const upload = (file, mode) => {
   xhr.upload.onprogress = (e) => {
     if (!e.lengthComputable) return;
     const percent = Math.floor((e.loaded / e.total) * 100);
-    // The placeholders are filled in one go: a name that holds "%d" must not
-    // eat the number.
-    own(uploading.replace(/%[sd]/g, (m) => (m === '%s' ? file.name : String(percent))));
+    own(uploadingText(file.name, percent));
   };
   xhr.onload = () => {
     if (xhr.status >= 200 && xhr.status < 300) {
@@ -138,7 +137,7 @@ const upload = (file, mode) => {
     own(xhr.responseText);
   };
   xhr.onerror = () => {
-    own(lost);
+    own(lostText);
   };
   xhr.send(form);
 };
@@ -270,7 +269,7 @@ if (tr?.dataset.src) {
       const tape = document.getElementById('tape');
       if (tape) tape.innerHTML = renderTape(a);
       const script = document.getElementById('script');
-      if (script) script.innerHTML = renderScript(a, { unsure: unsure });
+      if (script) script.innerHTML = renderScript(a, { unsure: unsureText });
       // There is something to copy now, so the copy button comes out of
       // its hiding.
       const copy = document.getElementById('tr-copy');
@@ -283,7 +282,7 @@ if (tr?.dataset.src) {
       }
     })
     .catch(() => {
-      own(lost);
+      own(lostText);
     });
 }
 
@@ -292,7 +291,7 @@ if (tr?.dataset.src) {
 document.getElementById('tr-copy')?.addEventListener('click', () => {
   if (!answer) return;
   navigator.clipboard.writeText(plainText(answer)).catch(() => {
-    own(copyFailed);
+    own(copyFailedText);
   });
 });
 
@@ -374,7 +373,7 @@ const openStream = () => {
   // The browser reconnects by itself after an error, so only a stream that
   // is closed is lost.
   stream.onerror = (e) => {
-    if (streamLost(e.target.readyState)) own(lost);
+    if (streamLost(e.target.readyState)) own(lostText);
   };
 };
 
@@ -427,7 +426,7 @@ const send = async (form) => {
     }
     await draw(form.dataset.page, form.closest('section')?.id);
   } catch {
-    own(lost);
+    own(lostText);
   }
 };
 
