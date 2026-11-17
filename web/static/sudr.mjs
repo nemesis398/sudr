@@ -10,6 +10,7 @@ import {
   opensChooser,
   streamLost,
   drawRefusal,
+  loadAnswer,
   closesDialog,
   dialogWords,
   uploadingText,
@@ -298,8 +299,12 @@ let answer = null;
 
 if (tr?.dataset.src) {
   fetch(tr.dataset.src)
-    .then((res) => (res.ok ? res.json() : null))
-    .then((a) => {
+    .then(loadAnswer)
+    .then(({ answer: a, refusal }) => {
+      if (refusal) {
+        own(refusal, true);
+        return;
+      }
       if (!a) return;
       answer = a;
       const tape = document.getElementById('tape');

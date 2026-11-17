@@ -22,6 +22,7 @@ import {
   opensChooser,
   streamLost,
   drawRefusal,
+  loadAnswer,
   closesDialog,
   dialogWords,
   REFUSED,
@@ -284,6 +285,16 @@ test('draw shows a refusal', () => {
   assert.match(sentence, /^[A-Z].*\.$/);
   assert.equal(drawRefusal({ ok: false, status: 403 }), sentence);
   assert.equal(drawRefusal({ ok: true, status: 200 }), '');
+});
+
+// The transcript page fetches the engine's answer. A refused fetch, such as
+// a session that ended, says so in the footer instead of leaving the script
+// empty without a word.
+test('the transcript page shows a refusal', async () => {
+  const refused = await loadAnswer({ ok: false, status: 401, json: () => assert.fail('read a refusal') });
+  assert.deepEqual(refused, { answer: null, refusal: REFUSED });
+  const a = { segments: [] };
+  assert.deepEqual(await loadAnswer({ ok: true, status: 200, json: async () => a }), { answer: a, refusal: '' });
 });
 
 test('escape closes the dialog', () => {

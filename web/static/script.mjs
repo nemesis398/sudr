@@ -198,6 +198,15 @@ export function drawRefusal(res) {
   return res.ok ? '' : REFUSED;
 }
 
+// loadAnswer reads the engine's answer from the response of the transcript
+// page's fetch. A response that is not ok gives no answer and the sentence
+// of drawRefusal, so that the page says why the script stays empty.
+export async function loadAnswer(res) {
+  const refusal = drawRefusal(res);
+  if (refusal) return { answer: null, refusal };
+  return { answer: await res.json(), refusal: '' };
+}
+
 // plainText gives the transcript as text, one line per segment: the time in
 // brackets and the text, in the shape of the Markdown export. It is what the
 // copy button puts on the clipboard. The text is the text of the segment and
