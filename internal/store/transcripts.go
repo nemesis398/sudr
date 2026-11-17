@@ -271,34 +271,46 @@ func (s *Store) Delete(ctx context.Context, owner string, id int64) (Job, error)
 // and their rows in the index, and gives the recordings back, so that the
 // caller can delete their files.
 //
+// A recording that is at the engine stays, as it does for Delete: the worker
+// holds its files and will write its transcript. The number of those that
+// stayed is the second answer, so that the caller can say it.
+//
 // The account, the vocabulary and the archive settings stay: they are the
 // person's settings and not a recording. What already went into the archive
 // stays there too, because the server does not hold it any more (spec §4).
-func (s *Store) DeleteAll(ctx context.Context, owner string) ([]Job, error) {
+func (s *Store) DeleteAll(ctx context.Context, owner string) ([]Job, int, error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("store: begin: %w", err)
+		return nil, 0, fmt.Errorf("store: begin: %w", err)
 	}
 	defer tx.Rollback()
 
-	jobs, err := jobsOf(ctx, tx, owner)
+	all, err := jobsOf(ctx, tx, owner)
 	if err != nil {
-		return nil, fmt.Errorf("store: read the recordings of %s: %w", owner, err)
+		return nil, 0, fmt.Errorf("store: read the recordings of %s: %w", owner, err)
+	}
+	// The read and the deletes are one transaction of the one writer, so the
+	// state that was read is the state that is deleted.
+	jobs := make([]Job, 0, len(all))
+	for _, j := range all {
+		if j.State != StateRunning {
+			jobs = append(jobs, j)
+		}
 	}
 	// The index rows go first: an FTS5 table cannot carry a foreign key, so
 	// they do not go with the job (spec §4.8).
-	if _, err := tx.ExecContext(ctx, `DELETE FROM segment_fts WHERE job_id IN (SELECT id FROM job WHERE owner = ?)`, owner); err != nil {
-		return nil, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM segment_fts WHERE job_id IN (SELECT id FROM job WHERE owner = ? AND state != ?)`, owner, StateRunning); err != nil {
+		return nil, 0, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
 	}
 	// The transcript rows go with the job, which the schema says with
 	// ON DELETE CASCADE.
-	if _, err := tx.ExecContext(ctx, `DELETE FROM job WHERE owner = ?`, owner); err != nil {
-		return nil, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM job WHERE owner = ? AND state != ?`, owner, StateRunning); err != nil {
+		return nil, 0, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
+		return nil, 0, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
 	}
-	return jobs, nil
+	return jobs, len(all) - len(jobs), nil
 }
 
 // SetShared shares a transcript with the household, or takes it back. Only

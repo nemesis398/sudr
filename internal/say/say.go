@@ -160,6 +160,10 @@ const (
 	ErrPasswordEmpty  = "the password may not be empty"
 	ErrPasswordDiffer = "the two passwords are not the same"
 
+	// ProfileDeletedStayed says how many recordings the deletion left: they
+	// are at the engine, and the engine's worker holds their files.
+	ProfileDeletedStayed = "Your other recordings are gone, but %d at the engine stayed. Delete again when they are done."
+
 	// The panel of the admin (spec §6).
 	SecAdminAccounts    = "the accounts"
 	SecAdminState       = "the state of the service"

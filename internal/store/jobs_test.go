@@ -582,10 +582,10 @@ func TestADeletedNumberIsNotGivenAgain(t *testing.T) {
 	}
 
 	// Every recording gone does not start the count again either.
-	if _, err := s.DeleteAll(ctx, "alice"); err != nil {
+	if _, _, err := s.DeleteAll(ctx, "alice"); err != nil {
 		t.Fatalf("delete all: %v", err)
 	}
-	if _, err := s.DeleteAll(ctx, "bob"); err != nil {
+	if _, _, err := s.DeleteAll(ctx, "bob"); err != nil {
 		t.Fatalf("delete all: %v", err)
 	}
 	after := create(t, s, "carol", "after.wav")

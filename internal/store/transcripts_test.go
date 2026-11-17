@@ -350,3 +350,73 @@ func TestDelete(t *testing.T) {
 		t.Errorf("delete a running recording: err = %v, want ErrRunning", err)
 	}
 }
+
+// DeleteAll holds the invariant of Delete on its own: a recording that is at
+// the engine stays, and the caller is told how many stayed.
+func TestDeleteAllKeepsARunningJob(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+
+	running := create(t, s, "alice", "running")
+	if _, err := s.Claim(ctx); err != nil {
+		t.Fatalf("claim a recording: %v", err)
+	}
+	transcribed(t, s, "alice", "done", Segment{Start: 0, Text: " Ein Wort."})
+	create(t, s, "alice", "waiting")
+	other := create(t, s, "bob", "other")
+
+	deleted, stayed, err := s.DeleteAll(ctx, "alice")
+	if err != nil {
+		t.Fatalf("delete all: %v", err)
+	}
+	if got := len(deleted); got != 2 {
+		t.Errorf("deleted %d recordings, want 2", got)
+	}
+	for _, j := range deleted {
+		if j.ID == running.ID {
+			t.Errorf("the running recording %d was given back for deletion", j.ID)
+		}
+	}
+	if stayed != 1 {
+		t.Errorf("stayed = %d, want 1", stayed)
+	}
+
+	// The running recording is still there and still running; the others of
+	// the person are gone, with their index rows.
+	got, err := s.Job(ctx, running.ID)
+	if err != nil {
+		t.Fatalf("the running recording is gone: %v", err)
+	}
+	if got.State != StateRunning {
+		t.Errorf("the running recording is %q, want %q", got.State, StateRunning)
+	}
+	jobs, err := s.JobsOf(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 {
+		t.Errorf("alice has %d recordings left, want 1", len(jobs))
+	}
+	hits, err := s.Search(ctx, "alice", "Wort")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 0 {
+		t.Errorf("the search finds %d hits of a deleted recording, want 0", len(hits))
+	}
+	if _, err := s.Job(ctx, other.ID); err != nil {
+		t.Errorf("the recording of somebody else is gone: %v", err)
+	}
+
+	// Once the recording is not running any more, the next call takes it.
+	if err := s.Fail(ctx, running.ID, "the engine refused the file"); err != nil {
+		t.Fatal(err)
+	}
+	deleted, stayed, err = s.DeleteAll(ctx, "alice")
+	if err != nil {
+		t.Fatalf("delete all again: %v", err)
+	}
+	if len(deleted) != 1 || stayed != 0 {
+		t.Errorf("the second call deleted %d and left %d, want 1 and 0", len(deleted), stayed)
+	}
+}

@@ -245,7 +245,7 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	deleted, err := s.deps.Store.DeleteAll(ctx, person)
+	deleted, stayed, err := s.deps.Store.DeleteAll(ctx, person)
 	if err != nil {
 		slog.Error("the recordings could not be deleted", "error", err)
 		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
@@ -254,7 +254,15 @@ func (s *Server) profileDelete(w http.ResponseWriter, r *http.Request) {
 	for _, j := range deleted {
 		s.removeFiles(j)
 	}
-	answer(w, say.ProfileDeleted)
 	// The other pages see the change too: two tabs look at the same queue.
-	s.notify()
+	defer s.notify()
+	if stayed > 0 {
+		// A recording went to the engine after the cancels above, and the
+		// store keeps it. The answer is a refusal, so that the page stays
+		// and the footer keeps the sentence: a page that moves on would
+		// lose it.
+		refuse(w, http.StatusConflict, fmt.Sprintf(say.ProfileDeletedStayed, stayed))
+		return
+	}
+	answer(w, say.ProfileDeleted)
 }
