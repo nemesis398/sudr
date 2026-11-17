@@ -15,9 +15,16 @@ import (
 
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/export"
+	"github.com/nemesis398/sudr/internal/queue"
 	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	"github.com/nemesis398/sudr/internal/transcript"
+)
+
+const (
+	extractFailedText = "the sound could not be extracted: %s"
+	engineFailedText  = "the engine refused the file: %s"
+	engineStoppedText = "the engine stopped %d times on this recording · it may be damaged"
 )
 
 // transcriptView is what the transcript page draws (spec §4.4).
@@ -140,12 +147,31 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 			v.Error = job.ArchiveError
 		}
 	} else {
-		v.Error = job.Error
+		v.Error = failText(job.Error)
 	}
 	// Only the owner may act on a recording, and a recording that is at the
 	// engine keeps its place (spec §5.4).
 	v.CanDelete = job.Owner == person && job.State != store.StateRunning
 	return v, nil
+}
+
+// failText words why a recording failed. An Error written before the queue
+// stored kinds is shown as it is.
+func failText(reason string) string {
+	kind, detail := queue.Failure(reason)
+	switch kind {
+	case queue.FailExtract:
+		return fmt.Sprintf(extractFailedText, detail)
+	case queue.FailEngine:
+		return fmt.Sprintf(engineFailedText, detail)
+	case queue.FailStopped:
+		return fmt.Sprintf(engineStoppedText, queue.MaxAttempts)
+	case queue.FailWrite:
+		return say.ErrWriteFailed
+	case queue.FailStore:
+		return say.ErrStoreFailed
+	}
+	return reason
 }
 
 // transcriptData answers the answer of the engine.

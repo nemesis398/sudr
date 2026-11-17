@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nemesis398/sudr/internal/queue"
 	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	"github.com/nemesis398/sudr/internal/transcript"
@@ -160,10 +161,10 @@ func TestPageStates(t *testing.T) {
 
 	// A failed recording shows its error and the delete.
 	failed := createJob(t, w, "alice", "broken.wav", 10)
-	reason := "the sound could not be extracted: no such file"
-	if err := w.store.Fail(context.Background(), failed, reason); err != nil {
+	if err := w.store.Fail(context.Background(), failed, queue.FailExtract+": no such file"); err != nil {
 		t.Fatal(err)
 	}
+	reason := fmt.Sprintf(extractFailedText, "no such file")
 	rec := w.get(t, "/transcript/"+strconv.FormatInt(failed, 10))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the page answered %d, want 200: %s", rec.Code, rec.Body.String())
@@ -568,5 +569,22 @@ func TestAReaderDoesNotSeeTheOwnersArchiveError(t *testing.T) {
 	rec = w.get(t, path)
 	if !strings.Contains(mainOf(rec.Body.String()), "nas.example.com") {
 		t.Errorf("the owner does not see the archive error: %s", mainOf(rec.Body.String()))
+	}
+}
+
+// The queue stores the kind of a failure, and the page words it. An error
+// stored before the kinds existed is shown as it is.
+func TestFailText(t *testing.T) {
+	for _, tc := range []struct{ stored, want string }{
+		{queue.FailExtract + ": exit status 1", fmt.Sprintf(extractFailedText, "exit status 1")},
+		{queue.FailEngine + ": failed to process audio", fmt.Sprintf(engineFailedText, "failed to process audio")},
+		{queue.FailStopped, fmt.Sprintf(engineStoppedText, queue.MaxAttempts)},
+		{queue.FailWrite, say.ErrWriteFailed},
+		{queue.FailStore, say.ErrStoreFailed},
+		{"the engine refused the file: boom", "the engine refused the file: boom"},
+	} {
+		if got := failText(tc.stored); got != tc.want {
+			t.Errorf("failText(%q) = %q, want %q", tc.stored, got, tc.want)
+		}
 	}
 }

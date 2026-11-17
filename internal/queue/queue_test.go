@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/nemesis398/sudr/internal/media/mediatest"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	"github.com/nemesis398/sudr/internal/transcript"
 	"github.com/nemesis398/sudr/internal/vocab"
@@ -424,11 +423,9 @@ func TestExtractFails(t *testing.T) {
 		return h.stateOf(t, job.ID) == store.StateFailed
 	})
 
-	// The reason is ffmpeg's own words, so only the beginning of the sentence
-	// is known here.
-	prefix := fmt.Sprintf(say.ErrExtract, "")
-	if got := h.job(t, job.ID).Error; !strings.HasPrefix(got, prefix) {
-		t.Errorf("the error is %q, want it to start with %q", got, prefix)
+	// The detail is ffmpeg's own words, so only the kind is known here.
+	if got := h.job(t, job.ID).Error; !strings.HasPrefix(got, FailExtract+": ") {
+		t.Errorf("the error is %q, want the kind %q and ffmpeg's words", got, FailExtract)
 	}
 	// The recording stays, and the engine never saw it.
 	if gone(t, files.Fake) {
@@ -454,7 +451,7 @@ func TestEngineError(t *testing.T) {
 	})
 
 	j := h.job(t, job.ID)
-	want := fmt.Sprintf(say.ErrEngine, "failed to process audio")
+	want := FailEngine + ": failed to process audio"
 	if j.Error != want {
 		t.Errorf("the error is %q, want %q", j.Error, want)
 	}
@@ -582,9 +579,8 @@ func TestEngineStoppedThreeTimes(t *testing.T) {
 		return h.stateOf(t, job.ID) == store.StateFailed
 	})
 
-	want := fmt.Sprintf(say.ErrEngineStopped, MaxAttempts)
-	if got := h.job(t, job.ID).Error; got != want {
-		t.Errorf("the error is %q, want %q", got, want)
+	if got := h.job(t, job.ID).Error; got != FailStopped {
+		t.Errorf("the error is %q, want %q", got, FailStopped)
 	}
 	if n := fake.engine.Requests(); n != MaxAttempts {
 		t.Errorf("the engine got %d requests, want %d", n, MaxAttempts)
@@ -1039,9 +1035,9 @@ func TestACancelCatchesARequeuedJob(t *testing.T) {
 	}
 }
 
-// The answer cannot be written: the failure is a sentence of the house and
-// not the raw words of the program, which name the server's paths (spec §4.9).
-func TestStoreFailureIsASentence(t *testing.T) {
+// The answer cannot be written: the failure is its kind and not the raw words
+// of the program, which name the server's paths (spec §4.9).
+func TestStoreFailureIsAKind(t *testing.T) {
 	files := mediatest.Files(t)
 	fake := newFake(t, fakeengine.Options{Answer: answer(t)})
 	h := newHarness(t)
@@ -1058,8 +1054,8 @@ func TestStoreFailureIsASentence(t *testing.T) {
 		return h.stateOf(t, job.ID) == store.StateFailed
 	})
 
-	if got := h.job(t, job.ID).Error; got != say.ErrWriteFailed {
-		t.Errorf("the error is %q, want %q", got, say.ErrWriteFailed)
+	if got := h.job(t, job.ID).Error; got != FailWrite {
+		t.Errorf("the error is %q, want %q", got, FailWrite)
 	}
 }
 

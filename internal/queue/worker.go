@@ -5,14 +5,13 @@ package queue
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/nemesis398/sudr/internal/media"
-	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
 	"github.com/nemesis398/sudr/internal/transcript"
 	"github.com/nemesis398/sudr/internal/vocab"
@@ -25,6 +24,31 @@ const convertTimeout = 30 * time.Minute
 // saveTimeout is how long a write that has to happen even when the service is
 // stopping may take.
 const saveTimeout = 10 * time.Second
+
+// The kinds of failure of a recording. The Error of a failed job holds the
+// kind, and for some kinds a detail after ": ". The web words them.
+const (
+	// FailExtract is a sound that ffmpeg could not extract. The detail is
+	// ffmpeg's error.
+	FailExtract = "extract"
+	// FailEngine is an engine that refused the file or answered something
+	// that cannot be read. The detail is what it said.
+	FailEngine = "engine"
+	// FailStopped is an engine that stopped MaxAttempts times on the
+	// recording.
+	FailStopped = "stopped"
+	// FailWrite is an answer that could not be written.
+	FailWrite = "write"
+	// FailStore is a transcript that could not be saved.
+	FailStore = "store"
+)
+
+// Failure splits the Error of a failed job into its kind and its detail. An
+// Error written before the kinds existed has no kind the web knows.
+func Failure(reason string) (kind, detail string) {
+	kind, detail, _ = strings.Cut(reason, ": ")
+	return kind, detail
+}
 
 // running is a recording that is at the engine. It is the one thing the
 // worker and the cancel share: the cancel reaches the request through it,
@@ -151,7 +175,7 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 		if q.stopped(ctx, job, run) {
 			return
 		}
-		q.fail(ctx, job, fmt.Sprintf(say.ErrExtract, err))
+		q.fail(ctx, job, FailExtract, err.Error())
 		return
 	}
 
@@ -186,15 +210,15 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 	parsed, err := transcript.Parse(answer)
 	if err != nil {
 		q.answered(index)
-		q.fail(ctx, job, fmt.Sprintf(say.ErrEngine, err))
+		q.fail(ctx, job, FailEngine, err.Error())
 		return
 	}
 	if err := transcript.WriteGz(transcript.Path(q.stateDir, job.Owner, job.ID), answer); err != nil {
 		// The reason is the server's own business and goes into the log;
-		// the reader gets a sentence of the house (spec §4.9).
+		// the job keeps only the kind of the failure (spec §4.9).
 		slog.Error("the answer could not be written", "recording", job.ID, "error", err)
 		q.answered(index)
-		q.fail(ctx, job, say.ErrWriteFailed)
+		q.fail(ctx, job, FailWrite, "")
 		return
 	}
 	indexed := make([]store.Segment, len(parsed.Segments))
@@ -209,11 +233,11 @@ func (q *Queue) transcribe(ctx context.Context, index int, engine Engine, job st
 		Words:    parsed.Words(),
 	}, indexed, time.Since(start).Seconds()); err != nil {
 		// The recording is not left in a state that nothing owns: the
-		// engine answered, so the recording fails with a sentence of the
-		// house and stays on the server (spec §5.5, §4.9).
+		// engine answered, so the recording fails with the kind of the
+		// failure and stays on the server (spec §5.5, §4.9).
 		slog.Error("the transcript could not be saved", "recording", job.ID, "error", err)
 		q.answered(index)
-		q.fail(ctx, job, say.ErrStoreFailed)
+		q.fail(ctx, job, FailStore, "")
 		return
 	}
 	q.answered(index)
@@ -277,7 +301,7 @@ func (q *Queue) engineFailed(ctx context.Context, index int, job store.Job, run 
 		// recording fails, so that one damaged file cannot hold an instance
 		// forever (spec §5.2).
 		if job.Attempts >= MaxAttempts {
-			q.fail(ctx, job, fmt.Sprintf(say.ErrEngineStopped, MaxAttempts))
+			q.fail(ctx, job, FailStopped, "")
 			return
 		}
 		q.requeue(ctx, job, true)
@@ -289,7 +313,7 @@ func (q *Queue) engineFailed(ctx context.Context, index int, job store.Job, run 
 			msg = engineErr.Message
 		}
 		q.answered(index)
-		q.fail(ctx, job, fmt.Sprintf(say.ErrEngine, msg))
+		q.fail(ctx, job, FailEngine, msg)
 	}
 }
 
@@ -340,7 +364,12 @@ func (q *Queue) requeue(ctx context.Context, job store.Job, countAttempt bool) {
 
 // fail marks a recording as failed. Its recording stays on the server,
 // because a failed job has no transcript to stand in for it (spec §5.5).
-func (q *Queue) fail(ctx context.Context, job store.Job, reason string) {
+// The reason is the kind of the failure and its detail, if it has one.
+func (q *Queue) fail(ctx context.Context, job store.Job, kind, detail string) {
+	reason := kind
+	if detail != "" {
+		reason += ": " + detail
+	}
 	save, stop := saving(ctx)
 	defer stop()
 	if err := q.store.Fail(save, job.ID, reason); err != nil {
