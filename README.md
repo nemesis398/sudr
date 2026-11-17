@@ -51,28 +51,40 @@ only when its owner shares it, and then read-only.
 
 súðr knows a person by an account: a username, a display name, and two flags,
 one that says whether the person is an admin and one that says whether the
-person may come in at all. The session cookie holds the username and is
-signed with a key of the state directory. A session lasts fourteen days at
-most. A sign-out, a new password and switching the account off end every
-session of the account at once, on every device. An admin cannot switch off
+person may come in at all. The session cookie holds the username, the epoch of
+the account's sessions and the time the session runs out, and it is signed
+with a key of the state directory. A session lasts fourteen days at most.
+Every request reads the account again, so an account that is gone, switched
+off or past the epoch of the cookie is refused at once.
+
+A sign-out ends every session of the account, on every device. So does a new
+password, except on the device the person set it on, and so does an admin who
+switches the account off or sets its password. An admin cannot switch off
 their own account or take their own admin flag, so the house never loses its
 last admin by accident.
 
 There are two doors. An OpenID Connect provider, Authelia or the like, names
-the person, and the account is made on the first sign-in. The password of an
+the person, and the account is made on the first sign-in, unless another
+account already holds that username: it is not taken over. The password of an
 account is the second door, and it is the only one of an installation without
-a provider. The two may be linked: the profile links the house's sign-in to
-the account.
+a provider, whose first account is made on a first-run page. The two may be
+linked: the profile links the house's sign-in to the account.
 
-Every write carries a token in the header `X-Sudr-Token`, and the answer of
-every request carries a `Content-Security-Policy` that lets the page load
-nothing but its own script and its own style. A request that the browser marks
+The password door counts the wrong tries of every name that is typed, an
+account or not, so that the waiting tells nothing about which names are real.
+After five wrong passwords a name gets one try a minute. The count is
+forgotten ten minutes after the last wrong try, and at a restart.
+
+Every write carries a token in the header `X-Sudr-Token`, except the sign-in
+and the first-run page, which come before a session. The answer of every
+request carries a `Content-Security-Policy` that lets the page load nothing
+but its own script and its own style. A request that the browser marks
 as coming from another site is refused, unless it is a link that opens one of
 the pages.
 
 ## 🛠️ Running it
 
-You need Go, Node and ffmpeg.
+You need Go 1.26.10 or newer, Node and ffmpeg.
 
 ```sh
 git clone https://github.com/nemesis398/sudr.git
@@ -125,7 +137,10 @@ account is made on a first-run page.
 The state directory holds the database, the uploads waiting for the engine, the
 answers of the engine and three secrets: the client secret is not in there,
 but the session key and the token of the writes are. They are made on the first
-start and refused afterward if they are not the ones that were made.
+start and refused afterward if they are not the ones that were made. A file in
+`uploads/` that no recording points to, which an upload cut off by a stop
+leaves behind, is moved to `uploads/.orphaned/` at the next start and never
+deleted.
 
 ## 📦 Deployment
 
@@ -133,7 +148,8 @@ súðr runs in the container of the whisper-servers, beside them, as the user
 `sudr`. The unit, the example configuration and the binary are in `dist/`:
 copy `dist/sudr.service` to `/etc/systemd/system/`, copy `dist/sudr.json` to
 `/etc/sudr/sudr.json`, put the client secret in `/etc/sudr/oidc-secret` and
-build the binary on a machine with Go, because the container has no toolchain.
+build the binary on a machine with Go 1.26.10 or newer, because the container
+has no toolchain.
 The service listens on the address of the container and reaches the two
 engines on its loopback.
 
@@ -174,11 +190,26 @@ busiest.
   or longer is refused before it is stored, and nothing of it is left behind.
 - **Ten recordings wait at a time.** The eleventh is refused, and the page
   says so.
-- **A broken upload may leave a partial file.** When the archive refuses a
-  recording or the connection breaks while it is sent, sudr deletes nothing,
-  because the name may belong to an older recording. A half written file can
-  stay on the archive, and the retry saves the recording under the next free
-  name.
+- **A broken WebDAV write may leave a partial file.** When a WebDAV archive
+  refuses a recording or the connection breaks while it is sent, súðr deletes
+  nothing there, because the name may belong to an older recording. A half
+  written file can stay on the server, and the retry saves the recording under
+  the next free name. An SMB share keeps no such file: súðr made it, so it
+  takes it away again.
+- **A sign-out ends every session.** Signing out, and an admin who switches an
+  account off or sets its password, ends every session of that account on
+  every device, not only the one in front of the person.
+- **Only some containers are read.** ffprobe and ffmpeg may open mov,
+  matroska, wav, flac, mp3, ogg, aac, aiff, caf, asf, amr, avi and w64, which
+  covers what phones, messengers and browsers send. A `.ts`, `.mpg`, `.flv`,
+  `.ac3`, `.wv` or `.ape` file is refused.
+- **Building needs Go 1.26.10 or newer.** It is the `go` line of `go.mod`, and
+  under `GOTOOLCHAIN=local` an older Go refuses to build instead of fetching a
+  newer one.
+- **One wrong password a minute keeps a name locked.** Whoever types a known
+  name with a wrong password once a minute keeps the password sign-in of that
+  name locked, for its owner as well. The sign-in through the provider is not
+  affected.
 
 ## 📄 License
 
