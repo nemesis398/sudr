@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package whisper talks to a whisper-server instance (spec §6).
+// Package whisper talks to a whisper-server instance.
 //
 // súðr is a client of the engine and not a fork of it: the engine takes a
 // file and gives a transcript, and everything around it, the queue, the
@@ -58,7 +58,7 @@ type Request struct {
 	Prompt string
 }
 
-// EngineError is an answer of the engine that is not a transcript.
+// EngineError is an answer from the engine that is not a transcript.
 type EngineError struct {
 	// Status is the status the engine answered with.
 	Status int
@@ -87,7 +87,7 @@ func New(base string) *Client {
 
 // Transcribe sends the file of r to the engine and gives the answer as it
 // came. The answer is the transcript, the bytes of it, and the caller reads
-// them (spec §6).
+// them.
 //
 // An answer that is not a transcript is an *EngineError. A connection that
 // was refused is an ErrRefused, a connection that broke is an ErrDropped,

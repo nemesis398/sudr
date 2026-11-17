@@ -30,7 +30,7 @@ func theFile(t *testing.T, name string, n int) string {
 	return path
 }
 
-// The request carries the fields of spec §6 and nothing else.
+// Without a vocabulary the request carries only the fixed fields.
 func TestFieldsWithoutPrompt(t *testing.T) {
 	engine := fakeengine.New(fakeengine.Options{Answer: []byte("{}")})
 	server := httptest.NewServer(engine)
@@ -62,7 +62,8 @@ func TestFieldsWithoutPrompt(t *testing.T) {
 	}
 }
 
-// A vocabulary adds the three fields of spec §6 and takes nothing away.
+// A vocabulary adds the prompt, carry_initial_prompt and max_context fields
+// and takes nothing away.
 func TestFieldsWithPrompt(t *testing.T) {
 	engine := fakeengine.New(fakeengine.Options{Answer: []byte("{}")})
 	server := httptest.NewServer(engine)
@@ -111,7 +112,7 @@ func TestContentLength(t *testing.T) {
 	}
 }
 
-// The answer of the engine comes back as it came.
+// The engine's answer comes back as it came.
 func TestAnswer(t *testing.T) {
 	fixture := []byte(`{"task":"transcribe","language":"german","duration":3730,"text":"Hallo Welt"}`)
 	engine := fakeengine.New(fakeengine.Options{Answer: fixture})
