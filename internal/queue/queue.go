@@ -186,9 +186,19 @@ func (q *Queue) Run(ctx context.Context) {
 	wg.Wait()
 }
 
-// SweepUploads deletes the files in uploads/<person>/ that no recording points
-// to. An upload that was in flight when the service stopped leaves such a
-// file, and nothing else would remove it.
+// orphaned is the directory under uploads/ that the sweep moves leftover
+// files into, one subdirectory per person. A person's name never starts
+// with a dot, so it cannot be a person's directory.
+const orphaned = ".orphaned"
+
+// SweepUploads moves the files in uploads/<person>/ that no recording points
+// to into uploads/.orphaned/<person>/. An upload that was in flight when the
+// service stopped leaves such a file, and nothing else would remove it.
+//
+// It moves and does not delete: a file is matched on the text of its path,
+// and a state directory that was once reached by another path would make
+// every recording look like a leftover. A file of the same name that is
+// already in .orphaned is not overwritten: the leftover stays where it is.
 //
 // It has to run before the server takes requests: a file that is being
 // uploaded has no recording until the upload is done, and the sweep would take
@@ -209,7 +219,7 @@ func (q *Queue) SweepUploads(ctx context.Context) {
 		return
 	}
 	for _, person := range people {
-		if !person.IsDir() {
+		if !person.IsDir() || person.Name() == orphaned {
 			continue
 		}
 		dir := filepath.Join(root, person.Name())
@@ -218,16 +228,26 @@ func (q *Queue) SweepUploads(ctx context.Context) {
 			slog.Error("read upload directory", "path", dir, "error", err)
 			continue
 		}
+		aside := filepath.Join(root, orphaned, person.Name())
 		for _, f := range files {
 			path := filepath.Join(dir, f.Name())
 			if !f.Type().IsRegular() || known[path] {
 				continue
 			}
-			if err := os.Remove(path); err != nil {
-				slog.Error("delete file", "path", path, "error", err)
+			if err := os.MkdirAll(aside, 0o700); err != nil {
+				slog.Error("make orphaned directory", "path", aside, "error", err)
+				break
+			}
+			to := filepath.Join(aside, f.Name())
+			if _, err := os.Lstat(to); !errors.Is(err, os.ErrNotExist) {
+				slog.Error("move orphaned upload", "path", path, "to", to, "error", "the target is taken")
 				continue
 			}
-			slog.Info("remove orphaned upload", "path", path)
+			if err := os.Rename(path, to); err != nil {
+				slog.Error("move orphaned upload", "path", path, "to", to, "error", err)
+				continue
+			}
+			slog.Info("move orphaned upload", "path", path, "to", to)
 		}
 	}
 }

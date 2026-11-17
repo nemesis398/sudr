@@ -1056,8 +1056,10 @@ func TestStoreFailureIsAKind(t *testing.T) {
 
 // A file in uploads/ that no recording points to is what an upload leaves
 // when the service stops in the middle of it, and nothing else would ever
-// remove it. The sweep at the start deletes it and keeps the files of the
-// recordings.
+// remove it. The sweep at the start moves it to uploads/.orphaned/<person>/
+// and keeps the files of the recordings. It moves rather than deletes: the
+// match is on the path text, and a state directory that was once reached by
+// another path would make every recording look like a leftover.
 func TestTheUploadsWithoutAJobGo(t *testing.T) {
 	h := newHarness(t)
 	dir := filepath.Join(h.state, "uploads", "alice")
@@ -1089,14 +1091,65 @@ func TestTheUploadsWithoutAJobGo(t *testing.T) {
 	}
 	h.create(t, store.NewJob{Owner: "alice", Name: "kept.wav", UploadPath: kept})
 
+	// A file that an earlier sweep moved aside stays where it is: the
+	// .orphaned directory is not a person's and is never swept.
+	aside := filepath.Join(h.state, "uploads", ".orphaned", "alice")
+	if err := os.MkdirAll(aside, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	earlier := filepath.Join(aside, "earlier.wav")
+	loose := filepath.Join(h.state, "uploads", ".orphaned", "loose.wav")
+	for _, path := range []string{earlier, loose} {
+		if err := os.WriteFile(path, []byte("sound"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	h.queue().SweepUploads(context.Background())
 
 	if _, err := os.Stat(stray); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the file without a recording is still there: %v", err)
 	}
-	for _, path := range []string{kept, inner, link} {
+	moved := filepath.Join(aside, "stray.wav")
+	if got, err := os.ReadFile(moved); err != nil || string(got) != "sound" {
+		t.Errorf("the file without a recording is not in %s: %q, %v", aside, got, err)
+	}
+	for _, path := range []string{kept, inner, link, earlier, loose} {
 		if _, err := os.Lstat(path); err != nil {
 			t.Errorf("%s was removed: %v", path, err)
 		}
+	}
+	if _, err := os.Stat(filepath.Join(h.state, "uploads", ".orphaned", ".orphaned")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the sweep went into its own directory: %v", err)
+	}
+}
+
+// A file of the same name that an earlier sweep moved aside is not
+// overwritten: the second file stays where it is.
+func TestTheSweepOverwritesNothing(t *testing.T) {
+	h := newHarness(t)
+	dir := filepath.Join(h.state, "uploads", "alice")
+	aside := filepath.Join(h.state, "uploads", ".orphaned", "alice")
+	for _, d := range []string{dir, aside} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stray := filepath.Join(dir, "stray.wav")
+	earlier := filepath.Join(aside, "stray.wav")
+	if err := os.WriteFile(stray, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(earlier, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	h.queue().SweepUploads(context.Background())
+
+	if got, err := os.ReadFile(earlier); err != nil || string(got) != "old" {
+		t.Errorf("the earlier file is %q, %v; want %q", got, err, "old")
+	}
+	if got, err := os.ReadFile(stray); err != nil || string(got) != "new" {
+		t.Errorf("the second file is %q, %v; want it left in place", got, err)
 	}
 }
