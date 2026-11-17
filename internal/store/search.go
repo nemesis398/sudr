@@ -13,13 +13,13 @@ import (
 // MarkOpen and MarkClose are the two characters that mark the word that
 // matched in a search line. They are private-use characters, so that a
 // transcript cannot bring them in, and the server turns them into <mark>
-// and </mark> only after it has escaped the line (spec §4.8).
+// and </mark> only after it has escaped the line.
 const (
 	MarkOpen  = "\uE000"
 	MarkClose = "\uE001"
 )
 
-// maxLines is how many lines a hit shows under a transcript (spec §4.8).
+// maxLines is how many lines a hit shows under a transcript.
 const maxLines = 3
 
 // Line is one line of a hit: the seconds it begins at, and its text with the
@@ -38,7 +38,7 @@ type Hit struct {
 
 // FTSQuery turns what a person typed into a query for the index. Every term
 // is quoted, so that what a person types is never FTS5 syntax and never
-// answers with an error (spec §4.8).
+// answers with an error.
 func FTSQuery(q string) string {
 	terms := strings.Fields(q)
 	if len(terms) == 0 {
@@ -55,7 +55,7 @@ func FTSQuery(q string) string {
 
 // Search finds the transcripts the viewer may see that hold the query, in the
 // text of the recording and in its name. Every transcript comes once, the
-// newest first, with up to three lines under it (spec §4.8).
+// newest first, with up to three lines under it.
 func (s *Store) Search(ctx context.Context, viewer string, q string) ([]Hit, error) {
 	query := strings.TrimSpace(q)
 	if query == "" {
@@ -143,7 +143,7 @@ type segment struct {
 
 // searchSegments are the segments that hold the query. The index marks the
 // word that matched with the two private-use characters, and the server turns
-// them into <mark> and </mark> later (spec §4.8).
+// them into <mark> and </mark> later.
 func (s *Store) searchSegments(ctx context.Context, viewer string, query string) ([]segment, error) {
 	args := append([]any{query}, searchScope(viewer)...)
 	rows, err := s.segments.QueryContext(ctx, args...)
@@ -166,8 +166,7 @@ func (s *Store) searchSegments(ctx context.Context, viewer string, query string)
 }
 
 // searchNames are the recordings whose name holds the query. The name is
-// searched as text, so the characters that LIKE reads as syntax are escaped
-// (spec §4.8).
+// searched as text, so the characters that LIKE reads as syntax are escaped.
 func (s *Store) searchNames(ctx context.Context, viewer string, query string) ([]int64, error) {
 	rows, err := s.names.QueryContext(ctx, append(searchScope(viewer), likeReplacer.Replace(query))...)
 	if err != nil {
@@ -237,7 +236,7 @@ var markReplacer = strings.NewReplacer(MarkOpen, "", MarkClose, "")
 
 // stripMarks removes the two characters that mark a hit. They belong to the
 // search, and a transcript that holds one of them would show a <mark> in the
-// results (spec §4.8).
+// results.
 func stripMarks(s string) string {
 	return markReplacer.Replace(s)
 }

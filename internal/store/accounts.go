@@ -54,7 +54,7 @@ var ErrNoAccount = errors.New("store: no such account")
 // columns of the jobs, and it never changes. The display name is what the
 // interface shows. The password hash is empty when the account has no
 // password of its own, and the provider's name is empty when the account is
-// only local (spec §2).
+// only local.
 type Account struct {
 	Username     string
 	DisplayName  string
@@ -123,7 +123,7 @@ func (s *Store) Account(ctx context.Context, username string) (Account, bool, er
 // there is one.
 //
 // The provider's name is compared as it is: it is the provider's name and not
-// ours to fold (spec §3.1).
+// ours to fold.
 func (s *Store) AccountByProvider(ctx context.Context, provider string) (Account, bool, error) {
 	a, err := s.scanAccount(s.r.QueryRowContext(ctx, accountByProviderSQL, provider))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -140,7 +140,7 @@ func (s *Store) AccountByProvider(ctx context.Context, provider string) (Account
 //
 // The column is unique, and SQLite holds every NULL in a unique column apart
 // from the others: an empty string would collide with every other local
-// account (spec §2).
+// account.
 func nullIfEmpty(name string) any {
 	if name == "" {
 		return nil
@@ -205,7 +205,7 @@ func (s *Store) MakeAccount(ctx context.Context, a Account) (Account, error) {
 // The insert and the check are one statement, so that two people who find
 // the first-run page at the same time cannot both become the first admin:
 // the second one inserts nothing and is told that the account is already
-// there (spec §3.2).
+// there.
 func (s *Store) MakeFirstAccount(ctx context.Context, a Account) (Account, error) {
 	provider := nullIfEmpty(a.ProviderName)
 	created := a.CreatedAt
@@ -235,7 +235,7 @@ func (s *Store) MakeFirstAccount(ctx context.Context, a Account) (Account, error
 // RenameAccount gives the account a new display name.
 //
 // The username never changes: it is a path and a column, and changing it
-// would take the recordings with it (spec §4).
+// would take the recordings with it.
 func (s *Store) RenameAccount(ctx context.Context, username, displayName string) error {
 	return s.exec(ctx, "rename the account "+username, renameAccountSQL, displayName, username)
 }
@@ -251,7 +251,7 @@ func (s *Store) SetPassword(ctx context.Context, username, hash string) error {
 //
 // A name that another account already carries is refused: two accounts are
 // never merged, because a merge takes one person's recordings into another's
-// account (spec §3.3).
+// account.
 func (s *Store) SetProvider(ctx context.Context, username, provider string) error {
 	value := nullIfEmpty(provider)
 	err := s.exec(ctx, "set the provider of "+username, setProviderSQL, value, username)
@@ -269,7 +269,7 @@ func (s *Store) SetAdmin(ctx context.Context, username string, admin bool) error
 // SetDisabled switches the account off, or lets it in again.
 //
 // A switched-off account cannot sign in with either door, and its rows stay
-// where they are (spec §2).
+// where they are.
 func (s *Store) SetDisabled(ctx context.Context, username string, disabled bool) error {
 	return s.exec(ctx, "set the disabled flag of "+username, setDisabledSQL, disabled, username)
 }
@@ -285,7 +285,7 @@ func (s *Store) RaiseEpoch(ctx context.Context, username string) error {
 // ListAccounts gives every account of the household, by username.
 //
 // The household is the list of accounts and not the list of recordings, so a
-// person who has not recorded anything is in it too (spec §5).
+// person who has not recorded anything is in it too.
 func (s *Store) ListAccounts(ctx context.Context) ([]Account, error) {
 	rows, err := s.r.QueryContext(ctx, listAccountsSQL)
 	if err != nil {

@@ -363,7 +363,7 @@ func TestClaimAtomic(t *testing.T) {
 }
 
 // A cancel of a recording that waits is one write, and it does not touch a
-// recording that a worker took in the meantime (spec §5.2).
+// recording that a worker took in the meantime.
 func TestCancelWaiting(t *testing.T) {
 	s := newStore(t)
 	ctx := context.Background()

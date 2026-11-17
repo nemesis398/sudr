@@ -5,7 +5,7 @@
 // The file holds what a list needs: the recordings, their order, the person
 // they belong to, and the transcript's language, length and word count. The
 // words themselves live in the engine's answer on disk, and the search index
-// holds one row per segment (spec §9).
+// holds one row per segment.
 //
 // The writes go through one connection, so that two workers cannot take the
 // same recording, and the reads go through their own pool, which WAL lets
@@ -24,7 +24,7 @@ import (
 	_ "modernc.org/sqlite" // registers the "sqlite" driver, pure Go
 )
 
-// The states a recording can be in (spec §5.1).
+// The states a recording can be in.
 const (
 	StateQueued   = "queued"
 	StatePaused   = "paused"
@@ -34,7 +34,7 @@ const (
 	StateCanceled = "canceled"
 )
 
-// The states the recording of a job can be in (spec §5.5).
+// The states the recording of a job can be in.
 const (
 	AudioKept     = "kept"
 	AudioPending  = "archive-pending"
@@ -42,7 +42,7 @@ const (
 	AudioDeleted  = "deleted"
 )
 
-// MaxWaiting is how many recordings a person may have waiting (spec §5.2).
+// MaxWaiting is how many recordings a person may have waiting.
 const MaxWaiting = 10
 
 // The errors the store answers with. The caller turns them into a sentence,
@@ -90,7 +90,7 @@ type NewJob struct {
 	Bytes        int64
 	AudioSeconds float64
 	// Front puts the recording at the front of the owner's queue, as
-	// "transcribe now" does, instead of at the end (spec §5.2).
+	// "transcribe now" does, instead of at the end.
 	Front bool
 }
 
@@ -104,7 +104,7 @@ type Store struct {
 	// The statements of the reads that the pages do. They are prepared once,
 	// at the start, because the driver parses the SQL of every query it is
 	// given: before them, a fifth of the time of a page went into the
-	// parser of SQLite (spec §7).
+	// parser of SQLite.
 	queue     *sql.Stmt
 	attention *sql.Stmt
 	listings  *sql.Stmt
@@ -120,11 +120,11 @@ type Store struct {
 // given states, and the ones that others shared and that are done.
 //
 // It is written once, so that the lists and the searches cannot drift apart
-// and show one person's recording to another (spec §5.4). The states are
+// and show one person's recording to another. The states are
 // bound, so that one statement serves the last transcripts of the overview,
 // the transcripts of the transcripts page and the searches.
 //
-// There is one view now: the reader's own and the shared ones (spec §5).
+// There is one view now: the reader's own and the shared ones.
 const (
 	scopeOwn    = `(j.owner = ? AND j.state IN (?,?,?))`
 	scopeShared = `(j.shared = 1 AND j.state = ?)`

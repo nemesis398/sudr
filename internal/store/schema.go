@@ -2,7 +2,7 @@
 
 package store
 
-// schema is the first version of the database (spec §9): the recordings and
+// schema is the first version of the database: the recordings and
 // their order, the moment each person's last recording started, the
 // transcript of a recording and the search index over its segments.
 //
@@ -54,7 +54,7 @@ CREATE VIRTUAL TABLE segment_fts USING fts5(
 `
 
 // accountSchema is the second version of the database: the accounts of the
-// people, made when they come in for the first time (spec §2).
+// people, made when they come in for the first time.
 //
 // The provider's name is UNIQUE and nullable, and not an empty string:
 // SQLite holds every NULL in a unique column apart from the others, so the

@@ -13,7 +13,7 @@ import (
 )
 
 // inWaiting is the list of the states in which a recording still waits for
-// the engine: queued, paused or running (spec §5.2). The query puts it in
+// the engine: queued, paused or running. The query puts it in
 // parentheses.
 const inWaiting = "'" + StateQueued + "','" + StatePaused + "','" + StateRunning + "'"
 
@@ -73,7 +73,7 @@ func (s *Store) Job(ctx context.Context, id int64) (Job, error) {
 }
 
 // Own reads one recording of one person. A recording of somebody else is not
-// there, so that a number tells nobody anything (spec §5.4).
+// there, so that guessing numbers shows nothing.
 func (s *Store) Own(ctx context.Context, owner string, id int64) (Job, error) {
 	j, err := s.Job(ctx, id)
 	if err != nil {
@@ -88,7 +88,7 @@ func (s *Store) Own(ctx context.Context, owner string, id int64) (Job, error) {
 // CreateJob puts a recording into the queue of its person. A recording that
 // goes to the front takes the place before the first waiting one, one that
 // goes to the end takes the place after the last. The eleventh recording of
-// a person is refused, because ten may wait (spec §5.2).
+// a person is refused, because ten may wait.
 func (s *Store) CreateJob(ctx context.Context, n NewJob) (Job, error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -116,8 +116,7 @@ func (s *Store) CreateJob(ctx context.Context, n NewJob) (Job, error) {
 	}
 	// The columns the caller does not set keep the defaults of the schema.
 	// The name carries no marks of the search: they are private-use
-	// characters, and a name that holds one would show a <mark> in the page
-	// (spec §4.8).
+	// characters, and a name that holds one would show a <mark> in the page.
 	// The number comes from job_seq and not from the rowid, so that the
 	// number of a deleted recording is never given again.
 	var id int64
@@ -200,7 +199,7 @@ func (s *Store) CountsByState(ctx context.Context) (map[string]int, error) {
 // first.
 //
 // A recording that is running and that no worker holds is a job that hung:
-// the worker died and the recording waits for a person (spec §5.2).
+// the worker died and the recording waits for a person.
 func (s *Store) Running(ctx context.Context) ([]Job, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT `+jobColumns+` FROM job j WHERE j.state = ? ORDER BY j.id`, StateRunning)
 	if err != nil {
@@ -215,7 +214,7 @@ func (s *Store) Running(ctx context.Context) ([]Job, error) {
 }
 
 // Queue is the waiting list of one person: the recording at the engine
-// first, then the ones in line, in their order (spec §5.2).
+// first, then the ones in line, in their order.
 func (s *Store) Queue(ctx context.Context, owner string) ([]Job, error) {
 	rows, err := s.queue.QueryContext(ctx, owner)
 	if err != nil {
@@ -230,7 +229,7 @@ func (s *Store) Queue(ctx context.Context, owner string) ([]Job, error) {
 }
 
 // WaitingByOwner counts the waiting recordings of every person, for the
-// household view of the queue (spec §5.2).
+// household view of the queue.
 func (s *Store) WaitingByOwner(ctx context.Context) (map[string]int, error) {
 	rows, err := s.r.QueryContext(ctx,
 		`SELECT owner, COUNT(*) FROM job WHERE state IN (`+inWaiting+`) GROUP BY owner`)
@@ -256,7 +255,7 @@ func (s *Store) WaitingByOwner(ctx context.Context) (map[string]int, error) {
 }
 
 // SetPaused pauses a recording or lets it run again. A paused recording
-// keeps its place in the queue and the worker skips it (spec §5.2).
+// keeps its place in the queue and the worker skips it.
 func (s *Store) SetPaused(ctx context.Context, owner string, id int64, paused bool) error {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -387,7 +386,7 @@ func (s *Store) Move(ctx context.Context, owner string, id int64, delta int) err
 // the one at the engine, because that is what the queue shows. A list that
 // leaves one out, brings one along that is not there, or names another
 // person's recording is refused, because the queue in the browser is not the
-// queue in the database any more (spec §5.2).
+// queue in the database any more.
 func (s *Store) Reorder(ctx context.Context, owner string, ids []int64) error {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -448,7 +447,7 @@ func (s *Store) Reorder(ctx context.Context, owner string, ids []int64) error {
 // Claim takes the next recording for a worker. Every person's first queued
 // recording is a candidate, and the one whose person's last recording
 // started longest ago wins; a person who never had one goes first. A tie
-// goes to the recording that was uploaded first (spec §5.2).
+// goes to the recording that was uploaded first.
 func (s *Store) Claim(ctx context.Context) (Job, error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -491,7 +490,7 @@ func (s *Store) Claim(ctx context.Context) (Job, error) {
 }
 
 // SetPrompt keeps the prompt that was sent with a recording, so that the
-// queue can say which words it carried (spec §9).
+// queue can say which words it carried.
 func (s *Store) SetPrompt(ctx context.Context, id int64, prompt string) error {
 	res, err := s.w.ExecContext(ctx, `UPDATE job SET vocabulary = ? WHERE id = ?`, prompt, id)
 	if err != nil {
@@ -509,7 +508,7 @@ func (s *Store) SetPrompt(ctx context.Context, id int64, prompt string) error {
 
 // Requeue puts a recording back into the queue where it was. The attempt
 // that Claim counted is taken back when countAttempt is false: an attempt
-// that never reached the engine is not a try (spec §5.2).
+// that never reached the engine is not a try.
 //
 // Only a running recording goes back. ErrState says that it was in another
 // state, so that a stale panel cannot put a recording back that a worker
@@ -534,21 +533,20 @@ func (s *Store) Requeue(ctx context.Context, id int64, countAttempt bool) error 
 }
 
 // Fail marks a recording as failed with the reason. The recording stays on
-// the server, because a failed job has no transcript to stand in for it
-// (spec §5.5).
+// the server, because a failed job has no transcript to stand in for it.
 func (s *Store) Fail(ctx context.Context, id int64, msg string) error {
 	return s.finish(ctx, id, StateFailed, msg)
 }
 
 // MarkCanceled marks a recording as canceled. Its recording is deleted with
-// it (spec §5.2).
+// it.
 func (s *Store) MarkCanceled(ctx context.Context, id int64) error {
 	return s.finish(ctx, id, StateCanceled, "")
 }
 
 // CancelWaiting marks a recording that waits as canceled and says whether it
 // did it. A recording that a worker took in the meantime is at the engine and
-// does not wait any more, so the cancel has to stop it there (spec §5.2).
+// does not wait any more, so the cancel has to stop it there.
 //
 // The write is one statement with the state in it, so that a worker cannot
 // take the recording between the reading of the state and this write.
@@ -609,7 +607,7 @@ func (s *Store) UploadPaths(ctx context.Context) (map[string]bool, error) {
 
 // Recover puts the recordings that were running when the service stopped
 // back into the queue of their person, at the front, and takes back the
-// attempt that was interrupted (spec §5.2).
+// attempt that was interrupted.
 func (s *Store) Recover(ctx context.Context) ([]Job, error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -699,7 +697,7 @@ func frontPosition(ctx context.Context, tx *sql.Tx, owner string) (int64, error)
 
 // Attention counts the recordings of a person that want something: the ones
 // that failed and the ones whose archive write failed. It gives the oldest
-// of them, which is the one the bar links to (spec §4.4).
+// of them, which is the one the bar links to.
 func (s *Store) Attention(ctx context.Context, owner string) (int, int64, error) {
 	var (
 		count int

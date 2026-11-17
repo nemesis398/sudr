@@ -11,7 +11,7 @@ import (
 
 // Segment is one piece of the text of a transcript, with the seconds it
 // begins at. The index holds one row per segment, so that a hit can say
-// where it is (spec §4.8).
+// where it is.
 type Segment struct {
 	Start float64
 	Text  string
@@ -19,7 +19,7 @@ type Segment struct {
 
 // TranscriptRow is what a list needs of a transcript: the language of the
 // recording, how long it is and how many words it has. The words themselves
-// live in the engine's answer on disk (spec §9).
+// live in the engine's answer on disk.
 type TranscriptRow struct {
 	Language string
 	Duration float64
@@ -64,7 +64,7 @@ func (s *Store) Totals(ctx context.Context, owner string) (Totals, error) {
 // SaveTranscript saves the transcript of a recording: the recording is done,
 // it has a transcript, and every segment of its text has a row in the index.
 // All of it happens in one transaction, so that a search never finds a
-// transcript that is not there (spec §9).
+// transcript that is not there.
 func (s *Store) SaveTranscript(ctx context.Context, id int64, t TranscriptRow, segs []Segment, elapsed float64) error {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -135,8 +135,8 @@ func (s *Store) Transcript(ctx context.Context, id int64) (TranscriptRow, error)
 
 // Visible reads one recording as the viewer may see it: the viewer's own
 // recording in any state, or another person's recording that is done and
-// shared. Everything else is not there, so that a number tells nobody
-// anything (spec §5.4).
+// shared. Everything else is not there, so that guessing
+// numbers shows nothing.
 func (s *Store) Visible(ctx context.Context, viewer string, id int64) (Job, error) {
 	j, err := s.Job(ctx, id)
 	if err != nil {
@@ -231,8 +231,7 @@ func limitOf(n int) int {
 
 // Delete removes a recording with its transcript and its index rows, and
 // gives the recording back, so that the caller can delete its files. Only
-// the owner may do it, and a recording that is at the engine stays
-// (spec §5.4).
+// the owner may do it, and a recording that is at the engine stays.
 func (s *Store) Delete(ctx context.Context, owner string, id int64) (Job, error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -256,7 +255,7 @@ func (s *Store) Delete(ctx context.Context, owner string, id int64) (Job, error)
 	}
 
 	// The index rows go first: an FTS5 table cannot carry a foreign key, so
-	// they do not go with the job (spec §4.8).
+	// they do not go with the job.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM segment_fts WHERE job_id = ?`, id); err != nil {
 		return Job{}, fmt.Errorf("store: delete the recording %d: %w", id, err)
 	}
@@ -281,7 +280,7 @@ func (s *Store) Delete(ctx context.Context, owner string, id int64) (Job, error)
 //
 // The account, the vocabulary and the archive settings stay: they are the
 // person's settings and not a recording. What already went into the archive
-// stays there too, because the server does not hold it any more (spec §4).
+// stays there too, because the server does not hold it any more.
 func (s *Store) DeleteAll(ctx context.Context, owner string) ([]Job, int, error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -302,7 +301,7 @@ func (s *Store) DeleteAll(ctx context.Context, owner string) ([]Job, int, error)
 		}
 	}
 	// The index rows go first: an FTS5 table cannot carry a foreign key, so
-	// they do not go with the job (spec §4.8).
+	// they do not go with the job.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM segment_fts WHERE job_id IN (SELECT id FROM job WHERE owner = ? AND state != ?)`, owner, StateRunning); err != nil {
 		return nil, 0, fmt.Errorf("store: delete the recordings of %s: %w", owner, err)
 	}
@@ -318,7 +317,7 @@ func (s *Store) DeleteAll(ctx context.Context, owner string) ([]Job, int, error)
 }
 
 // SetShared shares a transcript with the household, or takes it back. Only
-// the owner may do it, and only a transcript that is done (spec §5.4).
+// the owner may do it, and only a transcript that is done.
 func (s *Store) SetShared(ctx context.Context, owner string, id int64, shared bool) error {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -358,7 +357,7 @@ func (s *Store) SetShared(ctx context.Context, owner string, id int64, shared bo
 }
 
 // SetAudio says where the recording of a job is: kept on the server, waiting
-// for the archive, archived or deleted (spec §5.5).
+// for the archive, archived or deleted.
 func (s *Store) SetAudio(ctx context.Context, id int64, state, archivedTo, archiveError string) error {
 	res, err := s.w.ExecContext(ctx,
 		`UPDATE job SET audio_state = ?, archived_to = ?, archive_error = ? WHERE id = ?`,
@@ -377,7 +376,7 @@ func (s *Store) SetAudio(ctx context.Context, id int64, state, archivedTo, archi
 }
 
 // PendingArchive is the list of the recordings that wait to be written into
-// somebody's archive (spec §5.7).
+// somebody's archive.
 func (s *Store) PendingArchive(ctx context.Context) ([]Job, error) {
 	return s.pendingArchive(ctx, "")
 }
@@ -392,7 +391,7 @@ func (s *Store) PendingFor(ctx context.Context, owner string) ([]Job, error) {
 // owner means everybody's.
 //
 // Only a finished recording waits for the archive: a recording whose
-// transcript is not saved yet stays on the server (spec §5.5).
+// transcript is not saved yet stays on the server.
 func (s *Store) pendingArchive(ctx context.Context, owner string) ([]Job, error) {
 	query := `SELECT ` + jobColumns + ` FROM job j WHERE j.audio_state = '` + AudioPending +
 		`' AND state = '` + StateDone + `'`

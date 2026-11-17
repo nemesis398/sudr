@@ -45,7 +45,7 @@ func newStore(t *testing.T) *Store {
 
 // TestOpenModes checks that the state directory and the database file get
 // the modes the state directory asks for, and that the database carries the
-// search index: spec §4.8 rests on FTS5 being there.
+// search index: search needs FTS5, so it has to be there.
 func TestOpenModes(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "state", "sudr")
 	s, err := Open(dir, nil)
