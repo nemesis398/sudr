@@ -20,6 +20,11 @@ import (
 // archive are tried again (spec §5.7).
 const retryEvery = 15 * time.Minute
 
+// ErrNotWaiting is what a retry gives back for a recording that does not wait
+// for an archive: it is not done yet, it is in the archive already, or
+// another move of it is under way.
+var ErrNotWaiting = errors.New("archive: the recording does not wait for an archive")
+
 // Mover moves the recording of a finished job off the server: into the
 // archive of its person, or into nothing (spec §5.5).
 type Mover struct {
@@ -36,6 +41,12 @@ type Mover struct {
 
 	once sync.Once
 	wake chan struct{}
+
+	// mu guards moving.
+	mu sync.Mutex
+	// moving holds the jobs whose recording is being moved right now, so
+	// that two moves of one job never overlap and write it twice.
+	moving map[int64]struct{}
 }
 
 // AfterDone is called when a job is done. The recording of a done job goes
@@ -48,6 +59,10 @@ func (m *Mover) AfterDone(ctx context.Context, j store.Job) {
 	if j.State != store.StateDone {
 		return
 	}
+	if !m.begin(j.ID) {
+		return
+	}
+	defer m.end(j.ID)
 	if err := m.move(ctx, j); err != nil {
 		// The recording waits for its archive: the retry loop takes it up
 		// again.
@@ -64,7 +79,7 @@ func (m *Mover) RetryPending(ctx context.Context) {
 		return
 	}
 	for _, j := range list {
-		m.move(ctx, j)
+		m.retry(ctx, j.ID)
 	}
 }
 
@@ -73,12 +88,70 @@ func (m *Mover) RetryPending(ctx context.Context) {
 // It is what the panel of the admin does when a person asks for it. The
 // retry loop of the service tries them all again every 15 minutes, but a
 // person who waits does not wait for the clock.
+//
+// A job that does not wait for an archive is refused with ErrNotWaiting.
 func (m *Mover) RetryOne(ctx context.Context, id int64) error {
+	if !m.begin(id) {
+		return ErrNotWaiting
+	}
+	defer m.end(id)
 	j, err := m.Store.Job(ctx, id)
 	if err != nil {
 		return fmt.Errorf("archive: the recording %d could not be read: %w", id, err)
 	}
+	// The panel may be stale. Only a done job whose recording waits for its
+	// archive is moved: for a queued job without an archive the move would
+	// delete the only copy of the recording.
+	if !waits(j) {
+		return ErrNotWaiting
+	}
 	return m.move(ctx, j)
+}
+
+// retry moves the recording of a job that was listed as waiting for its
+// archive. The job is read again once it is held, because a retry from the
+// panel may have moved it since the list was made.
+func (m *Mover) retry(ctx context.Context, id int64) {
+	if !m.begin(id) {
+		return
+	}
+	defer m.end(id)
+	j, err := m.Store.Job(ctx, id)
+	if err != nil {
+		slog.Error("the recording could not be read", "job", id, "error", err)
+		return
+	}
+	if !waits(j) {
+		return
+	}
+	m.move(ctx, j)
+}
+
+// waits says whether the recording of a job waits for its archive.
+func waits(j store.Job) bool {
+	return j.State == store.StateDone && j.AudioState == store.AudioPending
+}
+
+// begin takes the right to move the recording of a job. It says false when
+// another move of the same job is under way.
+func (m *Mover) begin(id int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, busy := m.moving[id]; busy {
+		return false
+	}
+	if m.moving == nil {
+		m.moving = map[int64]struct{}{}
+	}
+	m.moving[id] = struct{}{}
+	return true
+}
+
+// end gives the right to move the recording of a job back.
+func (m *Mover) end(id int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.moving, id)
 }
 
 // DropPending takes the recordings of a person that wait for an archive off
@@ -143,7 +216,7 @@ func (m *Mover) Run(ctx context.Context) {
 
 // move puts the recording of a job into the archive of its person, or takes
 // it off the server when the person has no archive. The error is what kept
-// the recording on the server.
+// the recording on the server. The caller holds the job with begin.
 func (m *Mover) move(ctx context.Context, j store.Job) error {
 	c, ok, err := Load(m.StateDir, j.Owner)
 	if err != nil {

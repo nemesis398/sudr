@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/queue"
 	"github.com/nemesis398/sudr/internal/say"
@@ -396,7 +397,17 @@ func (s *Server) housekeeping(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.PostFormValue("action") {
 	case "requeue":
+		// A recording that a worker holds is not hung. The panel may show
+		// an old state, and a second worker would transcribe it again.
+		if s.deps.Queue != nil && s.deps.Queue.AtEngine()[id] {
+			refuse(w, http.StatusConflict, say.ErrNotRunning)
+			return
+		}
 		if err := s.deps.Store.Requeue(r.Context(), id, true); err != nil {
+			if errors.Is(err, store.ErrState) {
+				refuse(w, http.StatusConflict, say.ErrNotRunning)
+				return
+			}
 			slog.Error("the recording could not be requeued", "id", id, "error", err)
 			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 			return
@@ -411,6 +422,10 @@ func (s *Server) housekeeping(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.deps.Mover.RetryOne(r.Context(), id); err != nil {
+			if errors.Is(err, archive.ErrNotWaiting) {
+				refuse(w, http.StatusConflict, say.ErrNotWaiting)
+				return
+			}
 			slog.Error("the archive could not be tried again", "id", id, "error", err)
 			refuse(w, http.StatusBadGateway, say.ErrArchiveNoAnswer)
 			return

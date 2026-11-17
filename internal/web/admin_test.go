@@ -6,10 +6,13 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/nemesis398/sudr/internal/archive"
 	"github.com/nemesis398/sudr/internal/auth"
 	"github.com/nemesis398/sudr/internal/say"
 	"github.com/nemesis398/sudr/internal/store"
@@ -239,5 +242,57 @@ func TestTheHousekeepingHoldsTheJobsThatNeedAPerson(t *testing.T) {
 	}
 	if job.State != store.StateQueued {
 		t.Errorf("the state is %q, want %q", job.State, store.StateQueued)
+	}
+}
+
+// A stale panel can offer a button for a job that has moved on. A requeue of
+// a job that is not running, and a retry of a job that does not wait for its
+// archive, are refused with a sentence, and the job stays as it was.
+func TestTheHousekeepingRefusesAStaleButton(t *testing.T) {
+	w := adminWorld(t)
+	w.server.deps.Mover = &archive.Mover{Store: w.store, StateDir: w.state}
+
+	// A recording that still waits in the queue, with its upload.
+	queued := createJob(t, w, "alice", "queued.wav", 10)
+	upload := w.job(t, queued).UploadPath
+	if err := os.MkdirAll(filepath.Dir(upload), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(upload, []byte("audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A recording that is done.
+	finished := createJob(t, w, "alice", "done.wav", 10)
+	saveTranscript(t, w, finished, 10, 100)
+
+	for _, tc := range []struct {
+		action string
+		id     int64
+		want   string
+	}{
+		{"requeue", queued, say.ErrNotRunning},
+		{"requeue", finished, say.ErrNotRunning},
+		{"retry", queued, say.ErrNotWaiting},
+		{"retry", finished, say.ErrNotWaiting},
+	} {
+		before := w.job(t, tc.id)
+		rec := w.post(t, "/admin/housekeeping", url.Values{
+			"job":    {strconv.FormatInt(tc.id, 10)},
+			"action": {tc.action},
+		}.Encode())
+		if rec.Code != http.StatusConflict {
+			t.Errorf("%s of %d answered %d, want 409: %s", tc.action, tc.id, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), tc.want) {
+			t.Errorf("%s of %d answered %q, want %q", tc.action, tc.id, rec.Body.String(), tc.want)
+		}
+		after := w.job(t, tc.id)
+		if after.State != before.State || after.AudioState != before.AudioState {
+			t.Errorf("%s changed job %d from %q/%q to %q/%q", tc.action, tc.id,
+				before.State, before.AudioState, after.State, after.AudioState)
+		}
+	}
+	if _, err := os.Stat(upload); err != nil {
+		t.Errorf("the upload of the queued recording is gone: %v", err)
 	}
 }

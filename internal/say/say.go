@@ -180,4 +180,10 @@ const (
 	// switched themselves off or took their own flag could leave the house
 	// without a panel.
 	ErrOwnFlags = "You cannot switch off your own account or take your own admin flag."
+	// ErrNotRunning refuses to put a recording back into the queue when no
+	// worker has lost it: the panel showed an old state.
+	ErrNotRunning = "That recording is not hung, so it was not put back into the queue. Reload the page."
+	// ErrNotWaiting refuses a retry of a recording that does not wait for an
+	// archive: the panel showed an old state.
+	ErrNotWaiting = "That recording does not wait for an archive, so nothing was tried again. Reload the page."
 )

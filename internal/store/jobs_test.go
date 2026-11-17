@@ -437,7 +437,11 @@ func TestRequeue(t *testing.T) {
 		t.Errorf("the recording still has the start time %v", j.StartedAt)
 	}
 
-	// The attempt is taken back.
+	// The attempt is taken back: the second claim counted one more, and the
+	// requeue gives that one back.
+	if _, err := s.Claim(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Requeue(ctx, a.ID, false); err != nil {
 		t.Fatal(err)
 	}
@@ -448,8 +452,8 @@ func TestRequeue(t *testing.T) {
 	if j.State != StateQueued {
 		t.Errorf("state = %q, want %q", j.State, StateQueued)
 	}
-	if j.Attempts != 0 {
-		t.Errorf("attempts = %d, want 0", j.Attempts)
+	if j.Attempts != 1 {
+		t.Errorf("attempts = %d, want 1", j.Attempts)
 	}
 	if j.Position != a.Position {
 		t.Errorf("position = %d, want %d", j.Position, a.Position)
@@ -524,5 +528,38 @@ func TestAttention(t *testing.T) {
 	}
 	if first != failed.ID {
 		t.Errorf("first = %d, want %d", first, failed.ID)
+	}
+}
+
+// TestRequeueRefusesAJobThatIsNotRunning checks that a stale panel cannot put
+// a job back into the queue that a worker does not hold: a second worker
+// would transcribe it again.
+func TestRequeueRefusesAJobThatIsNotRunning(t *testing.T) {
+	s := newStore(t)
+	ctx := context.Background()
+	queued := create(t, s, "alice", "queued")
+	finished := create(t, s, "alice", "finished")
+	if err := s.SaveTranscript(ctx, finished.ID, TranscriptRow{Language: "german", Duration: 2, Words: 1}, nil, 1); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, j := range []Job{queued, finished} {
+		before, err := s.Job(ctx, j.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, count := range []bool{true, false} {
+			if err := s.Requeue(ctx, j.ID, count); !errors.Is(err, ErrState) {
+				t.Errorf("requeue of %q (count %v): err = %v, want ErrState", j.Name, count, err)
+			}
+		}
+		after, err := s.Job(ctx, j.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after.State != before.State || after.Attempts != before.Attempts {
+			t.Errorf("the job %q changed: %q/%d to %q/%d", j.Name,
+				before.State, before.Attempts, after.State, after.Attempts)
+		}
 	}
 }

@@ -508,10 +508,14 @@ func (s *Store) SetPrompt(ctx context.Context, id int64, prompt string) error {
 // Requeue puts a recording back into the queue where it was. The attempt
 // that Claim counted is taken back when countAttempt is false: an attempt
 // that never reached the engine is not a try (spec §5.2).
+//
+// Only a running recording goes back. ErrState says that it was in another
+// state, so that a stale panel cannot put a recording back that a worker
+// holds or that is done.
 func (s *Store) Requeue(ctx context.Context, id int64, countAttempt bool) error {
-	query := `UPDATE job SET state = 'queued', started_at = NULL WHERE id = ?`
+	query := `UPDATE job SET state = 'queued', started_at = NULL WHERE id = ? AND state = 'running'`
 	if !countAttempt {
-		query = `UPDATE job SET state = 'queued', started_at = NULL, attempts = MAX(0, attempts - 1) WHERE id = ?`
+		query = `UPDATE job SET state = 'queued', started_at = NULL, attempts = MAX(0, attempts - 1) WHERE id = ? AND state = 'running'`
 	}
 	res, err := s.w.ExecContext(ctx, query, id)
 	if err != nil {
@@ -522,7 +526,7 @@ func (s *Store) Requeue(ctx context.Context, id int64, countAttempt bool) error 
 		return fmt.Errorf("store: requeue the recording %d: %w", id, err)
 	}
 	if n == 0 {
-		return ErrNotFound
+		return ErrState
 	}
 	return nil
 }

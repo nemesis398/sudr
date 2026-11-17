@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -454,5 +455,134 @@ func TestRetryPendingSkipsUnfinishedJobs(t *testing.T) {
 	}
 	if held := m.dav.Files(); len(held) != 0 {
 		t.Errorf("the archive holds %v, want nothing", held)
+	}
+}
+
+// TestRetryRefusesAQueuedJob checks that a stale panel cannot lose a
+// recording: a job that is still in the queue is not done, so the retry
+// leaves its upload alone, even when its owner has no archive.
+func TestRetryRefusesAQueuedJob(t *testing.T) {
+	m := newMover(t)
+	files := mediatest.Files(t)
+	path := upload(t, files, "interview.m4a")
+	j, err := m.store.CreateJob(context.Background(), store.NewJob{
+		Owner:      "carol",
+		Name:       "interview.m4a",
+		UploadPath: path,
+		Bytes:      size(path),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = m.mover.RetryOne(context.Background(), j.ID)
+	if !errors.Is(err, ErrNotWaiting) {
+		t.Errorf("the retry of a queued job gave %v, want ErrNotWaiting", err)
+	}
+
+	if gone(path) {
+		t.Error("the upload of a queued job is gone")
+	}
+	got, err := m.store.Job(context.Background(), j.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AudioState != j.AudioState {
+		t.Errorf("audio state = %q, want it unchanged at %q", got.AudioState, j.AudioState)
+	}
+	if got.State != store.StateQueued {
+		t.Errorf("state = %q, want %q", got.State, store.StateQueued)
+	}
+}
+
+// TestRetryRefusesAnArchivedJob checks that a retry from a stale panel does
+// not write a recording into the archive a second time.
+func TestRetryRefusesAnArchivedJob(t *testing.T) {
+	m := newMover(t)
+	files := mediatest.Files(t)
+	path := upload(t, files, "interview.m4a")
+	j := finished(t, m.store, "carol", "interview.m4a", path)
+	m.archive(t, "carol")
+	opened := 0
+	open := m.mover.Open
+	m.mover.Open = func(c Config) (Store, error) {
+		opened++
+		return open(c)
+	}
+	m.mover.AfterDone(context.Background(), j)
+	if opened != 1 {
+		t.Fatalf("the archive was opened %d times by the first move, want 1", opened)
+	}
+
+	err := m.mover.RetryOne(context.Background(), j.ID)
+	if !errors.Is(err, ErrNotWaiting) {
+		t.Errorf("the retry of an archived job gave %v, want ErrNotWaiting", err)
+	}
+
+	if opened != 1 {
+		t.Errorf("the archive was opened %d times, want 1", opened)
+	}
+	got, err := m.store.Job(context.Background(), j.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AudioState != store.AudioArchived {
+		t.Errorf("audio state = %q, want %q", got.AudioState, store.AudioArchived)
+	}
+}
+
+// TestTwoMovesOfOneJobWriteOnce checks that a retry from the panel and the
+// retry loop never move one recording at the same time.
+func TestTwoMovesOfOneJobWriteOnce(t *testing.T) {
+	m := newMover(t)
+	files := mediatest.Files(t)
+	path := upload(t, files, "interview.m4a")
+	j := finished(t, m.store, "carol", "interview.m4a", path)
+	if err := m.store.SetAudio(context.Background(), j.ID, store.AudioPending, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	m.archive(t, "carol")
+
+	// The first move stops inside the archive until the second one has been
+	// tried.
+	var (
+		mu      sync.Mutex
+		opened  int
+		entered = make(chan struct{})
+		release = make(chan struct{})
+	)
+	open := m.mover.Open
+	m.mover.Open = func(c Config) (Store, error) {
+		mu.Lock()
+		opened++
+		first := opened == 1
+		mu.Unlock()
+		if first {
+			close(entered)
+			select {
+			case <-release:
+			case <-time.After(5 * time.Second):
+			}
+		}
+		return open(c)
+	}
+
+	done := make(chan error)
+	go func() { done <- m.mover.RetryOne(context.Background(), j.ID) }()
+	<-entered
+
+	m.mover.RetryPending(context.Background())
+	close(release)
+	if err := <-done; err != nil {
+		t.Errorf("the first move gave %v, want nothing", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if opened != 1 {
+		t.Errorf("the archive was opened %d times, want 1", opened)
+	}
+	if held := m.dav.Files(); len(held) != 1 {
+		t.Errorf("the archive holds %d files, want 1", len(held))
 	}
 }
