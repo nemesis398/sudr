@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	enginesAskedText   = "Asked %d engines."
+	enginesAskedText   = "Asked %s."
 	engineAnsweredText = "answered %d"
 	engineNoAnswerText = "no answer: %v"
 	hungText           = "the worker died"
@@ -431,7 +431,7 @@ func (s *Server) checkEngines(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.engines = rows
 	s.mu.Unlock()
-	answer(w, fmt.Sprintf(enginesAskedText, len(rows)))
+	answer(w, fmt.Sprintf(enginesAskedText, count(len(rows), "engine", "engines")))
 }
 
 // enginesOf gives the engines' answers to the last check.

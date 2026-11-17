@@ -21,7 +21,7 @@ import (
 const (
 	counterText    = "%d queued · %d running"
 	householdText  = "%s · %d in the queue"
-	engineOKText   = "the engine answers · %d of %d workers busy"
+	engineOKText   = "the engine answers · %d of %s busy"
 	engineDownText = "the engine at %s does not answer: %s · trying again at %s"
 )
 
@@ -359,7 +359,7 @@ func footText(status []queue.InstanceStatus, now time.Time) (string, bool) {
 		return fmt.Sprintf(engineDownText, instanceName(in.Base), in.LastError,
 			in.DownUntil.In(now.Location()).Format("15:04")), true
 	}
-	return fmt.Sprintf(engineOKText, busy, len(status)), false
+	return fmt.Sprintf(engineOKText, busy, count(len(status), "worker", "workers")), false
 }
 
 // busyOf counts the engines that hold a recording.

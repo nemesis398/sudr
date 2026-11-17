@@ -22,7 +22,6 @@ import (
 
 const (
 	realtimeText = "%.1fx"
-	wordsText    = "%d words"
 
 	extractFailedText = "The sound could not be extracted: %s."
 	engineFailedText  = "The engine refused the file: %s."
@@ -116,7 +115,7 @@ func (s *Server) transcriptView(ctx context.Context, job store.Job, person strin
 		v.Done = true
 		v.Language = row.Language
 		v.Length = length(durationOf(row, job))
-		v.Words = fmt.Sprintf(wordsText, row.Words)
+		v.Words = count(row.Words, "word", "words")
 		v.When = job.FinishedAt.Local().Format("2 Jan 2006, 15:04")
 		v.Shared = job.Shared
 		v.CanShare = job.Owner == person

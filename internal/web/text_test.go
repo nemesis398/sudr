@@ -3,8 +3,10 @@
 package web
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nemesis398/sudr/internal/queue"
 )
@@ -36,6 +38,15 @@ func TestCountsTakeTheSingularForOne(t *testing.T) {
 	}
 	if got := vocabCountOf(1); got != "1 word" {
 		t.Errorf("the vocabulary of one: %q", got)
+	}
+	if got := count(1, "word", "words"); got != "1 word" {
+		t.Errorf("the words of a transcript, one: %q", got)
+	}
+	if got := fmt.Sprintf(enginesAskedText, count(1, "engine", "engines")); got != "Asked 1 engine." {
+		t.Errorf("the engines asked, one: %q", got)
+	}
+	if got, _ := footText([]queue.InstanceStatus{{Base: "http://127.0.0.1:8081"}}, time.Now()); got != "the engine answers · 0 of 1 worker busy" {
+		t.Errorf("the footer with one engine: %q", got)
 	}
 	if got := vocabSavedOf(1); got != "Saved the vocabulary with 1 word." {
 		t.Errorf("the saved vocabulary of one: %q", got)

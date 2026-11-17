@@ -260,3 +260,18 @@ func joinedText(lines []placed) string {
 	}
 	return b.String()
 }
+
+// The line under the title counts the words, and one word is not "1 words".
+func TestMetadataCountsTheWords(t *testing.T) {
+	for _, tc := range []struct {
+		words int
+		want  string
+	}{
+		{1, " · 1 word · "},
+		{2, " · 2 words · "},
+	} {
+		if got := metadata(Model{Language: "german", Words: tc.words}); !strings.Contains(got, tc.want) {
+			t.Errorf("metadata of %d words = %q, want it to hold %q", tc.words, got, tc.want)
+		}
+	}
+}

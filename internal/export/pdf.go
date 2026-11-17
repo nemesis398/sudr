@@ -109,8 +109,12 @@ func PDF(w io.Writer, m Model, compress bool) error {
 // transcript.Time.
 func metadata(m Model) string {
 	s := int(m.Duration)
-	return fmt.Sprintf("%s · %d:%02d:%02d · %d words · %s",
-		m.Language, s/3600, s%3600/60, s%60, m.Words, m.Transcribed.Format("2 Jan 2006, 15:04"))
+	words := "words"
+	if m.Words == 1 {
+		words = "word"
+	}
+	return fmt.Sprintf("%s · %d:%02d:%02d · %d %s · %s",
+		m.Language, s/3600, s%3600/60, s%60, m.Words, words, m.Transcribed.Format("2 Jan 2006, 15:04"))
 }
 
 // cp1252 turns a text into the bytes the core fonts of the PDF read.
