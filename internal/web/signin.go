@@ -422,12 +422,15 @@ func (s *Server) renewSession(ctx context.Context, w http.ResponseWriter, person
 //
 // The page is the answer and not a sentence, so that the reader can try
 // again without losing the place they came from. A refusal of the first-run
-// door keeps the first-run form: the next try goes to the same door, and a
-// form that posts to the ordinary sign-in would find no account there.
+// door keeps the first-run form while there is still no account: the next try
+// goes to the same door, and a form that posts to the ordinary sign-in would
+// find no account there. Once an account exists (a lost race, a stale tab)
+// the first-run form could only be refused again, so the ordinary form comes
+// back.
 func (s *Server) signInRefused(w http.ResponseWriter, r *http.Request, status int, message string) {
 	v := s.signInView(r)
 	v.Message = message
-	if r.URL.Path == "/signin/first" && !v.Provider {
+	if r.URL.Path == "/signin/first" && !v.Provider && s.noAccount(r.Context()) {
 		firstRun(&v)
 	}
 	s.drawSignIn(w, status, v)

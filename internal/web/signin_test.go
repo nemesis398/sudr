@@ -394,6 +394,28 @@ func TestTheFirstRunRefusalKeepsItsForm(t *testing.T) {
 	}
 }
 
+// A refusal of the first-run door because an account exists already (a lost
+// race, a stale tab) carries the ordinary sign-in form: the first-run form
+// could only be refused again.
+func TestTheFirstRunRefusalOfASecondAccountOffersTheSignIn(t *testing.T) {
+	h := localServer(t, storeWith(t, store.Account{Username: "alice", DisplayName: "Alice"})).Handler()
+
+	rec := post(h, "/signin/first", testHost, url.Values{
+		"username": {"carol"},
+		"password": {thePassword},
+	})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("status %d, want 409", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `action="/signin"`) {
+		t.Errorf("the refusal does not offer the ordinary sign-in: %s", body)
+	}
+	if strings.Contains(body, `action="/signin/first"`) {
+		t.Errorf("the refusal offers the first-run form again: %s", body)
+	}
+}
+
 // The first-run page is not offered when there is a provider: the provider's
 // policy is the door, and the page would be a way around it.
 func TestTheFirstRunPageNeedsNoProvider(t *testing.T) {
