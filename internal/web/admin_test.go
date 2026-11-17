@@ -201,6 +201,38 @@ func TestTheAdminRenamesTheAccount(t *testing.T) {
 	}
 }
 
+// A change of an account that is not there is a 404 and not a "saved": the
+// write matches no row, and the panel must not say it did something.
+func TestAChangeOfANoSuchAccountIs404(t *testing.T) {
+	w := adminWorld(t)
+
+	for _, tc := range []struct {
+		path string
+		form url.Values
+	}{
+		{"/admin/account/nosuch/name", url.Values{"name": {"Nobody"}}},
+		{"/admin/account/nosuch/admin", url.Values{"admin": {"on"}}},
+		{"/admin/account/nosuch/disable", url.Values{"disabled": {"on"}}},
+		{"/admin/account/password", url.Values{"username": {"nosuch"}, "password": {"a new password"}}},
+	} {
+		rec := w.post(t, tc.path, tc.form.Encode())
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s answered %d, want 404: %s", tc.path, rec.Code, rec.Body.String())
+			continue
+		}
+		if !strings.Contains(rec.Body.String(), say.ErrNoAccount) {
+			t.Errorf("%s: the answer lacks %q: %s", tc.path, say.ErrNoAccount, rec.Body.String())
+		}
+	}
+	list, err := w.store.ListAccounts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 {
+		t.Errorf("the household holds %d accounts, want 1", len(list))
+	}
+}
+
 // The housekeeping holds the jobs that need a person: a recording that waits
 // for its archive, and a recording whose worker died.
 func TestTheHousekeepingHoldsTheJobsThatNeedAPerson(t *testing.T) {

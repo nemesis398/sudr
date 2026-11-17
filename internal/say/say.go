@@ -156,6 +156,7 @@ const (
 	ProfileSaved      = "saved"
 	ProfileDeleted    = "your recordings are gone"
 	ErrNameEmpty      = "the name may not be empty"
+	ErrNoAccount      = "There is no account with that name."
 	ErrPasswordEmpty  = "the password may not be empty"
 	ErrPasswordDiffer = "the two passwords are not the same"
 

@@ -43,6 +43,11 @@ func isUniqueViolation(err error) bool {
 // stays inside the package.
 var ErrAccountExists = errors.New("store: the account is already there")
 
+// ErrNoAccount is the error of a write to an account that is not there. An
+// UPDATE that matches no row reports no error of its own, so the store turns
+// it into this one.
+var ErrNoAccount = errors.New("store: no such account")
+
 // Account is a person of the household.
 //
 // The username is the slug the person is known by in the paths and in the
@@ -341,13 +346,22 @@ func (s *Store) CountAccounts(ctx context.Context) (int, error) {
 	return n, nil
 }
 
-// exec runs a write that changes one account.
+// exec runs a write that changes one account, and says ErrNoAccount when the
+// account is not there.
 //
 // The name of the write is in the text of the error, so that the log says
 // which write failed.
 func (s *Store) exec(ctx context.Context, what, query string, args ...any) error {
-	if _, err := s.w.ExecContext(ctx, query, args...); err != nil {
+	res, err := s.w.ExecContext(ctx, query, args...)
+	if err != nil {
 		return fmt.Errorf("store: %s: %w", what, err)
+	}
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: %s: %w", what, err)
+	}
+	if rows == 0 {
+		return ErrNoAccount
 	}
 	return nil
 }

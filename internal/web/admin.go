@@ -277,8 +277,7 @@ func (s *Server) adminPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	if err := s.deps.Store.SetPassword(ctx, username, hash); err != nil {
-		slog.Error("the password could not be saved", "error", err)
-		refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+		refuseAccountWrite(w, "the password could not be saved", err)
 		return
 	}
 	// A new password ends the sessions of the account. The admin who sets
@@ -350,21 +349,18 @@ func (s *Server) adminChange(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.deps.Store.RenameAccount(r.Context(), username, name); err != nil {
-			slog.Error("the name could not be changed", "error", err)
-			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+			refuseAccountWrite(w, "the name could not be changed", err)
 			return
 		}
 	case "admin":
 		if err := s.deps.Store.SetAdmin(r.Context(), username, r.PostFormValue("admin") == "on"); err != nil {
-			slog.Error("the admin flag could not be changed", "error", err)
-			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+			refuseAccountWrite(w, "the admin flag could not be changed", err)
 			return
 		}
 	case "disable":
 		off := r.PostFormValue("disabled") == "on"
 		if err := s.deps.Store.SetDisabled(r.Context(), username, off); err != nil {
-			slog.Error("the account could not be switched", "error", err)
-			refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
+			refuseAccountWrite(w, "the account could not be switched", err)
 			return
 		}
 		// The sessions of a switched-off account end, so that letting it in
@@ -381,6 +377,17 @@ func (s *Server) adminChange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer(w, say.ProfileSaved)
+}
+
+// refuseAccountWrite answers the failure of a write to an account: a 404 for
+// an account that is not there, and a logged 500 for anything else.
+func refuseAccountWrite(w http.ResponseWriter, what string, err error) {
+	if errors.Is(err, store.ErrNoAccount) {
+		refuse(w, http.StatusNotFound, say.ErrNoAccount)
+		return
+	}
+	slog.Error(what, "error", err)
+	refuse(w, http.StatusInternalServerError, say.ErrActionFailed)
 }
 
 // housekeeping does what the admin asks of a job that needs a person: a hung
