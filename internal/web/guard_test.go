@@ -113,8 +113,8 @@ func TestGuard(t *testing.T) {
 	}{
 		{"a page from the site", "GET", "/", testHost, nil, 200},
 		{"a page from another name", "GET", "/", "evil.example", nil, 403},
-		{"the health check from the container", "GET", "/healthz", "192.0.2.10:8090", nil, 200},
-		{"the health check with a HEAD from the container", "HEAD", "/healthz", "192.0.2.10:8090", nil, 200},
+		{"the health check from the host's own address", "GET", "/healthz", "192.0.2.10:8090", nil, 200},
+		{"the health check with a HEAD from the host's own address", "HEAD", "/healthz", "192.0.2.10:8090", nil, 200},
 		{"a write without the token", "POST", "/x", testHost, nil, 403},
 		{"a write with a wrong token", "POST", "/x", testHost, map[string]string{"X-Sudr-Token": "nope"}, 403},
 		{"a write from another origin", "POST", "/x", testHost, map[string]string{"X-Sudr-Token": testToken, "Origin": "https://evil.example"}, 403},

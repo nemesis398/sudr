@@ -494,9 +494,6 @@ func memoryOf() string {
 
 // workersOf says how many of the workers are busy.
 func workersOf(q *queue.Queue) string {
-	if q == nil {
-		return fmt.Sprintf(workersText, 0, 0)
-	}
 	status := q.Status()
 	return fmt.Sprintf(workersText, busyOf(status), len(status))
 }
