@@ -204,6 +204,7 @@ main.gate .frow { grid-template-columns:1fr; padding-left:0; padding-right:0; }
    word, which is 24 characters */
 #admin-accounts form.name { display:flex; gap:2px; }
 #admin-accounts form.name .f { flex:1; min-width:0; }
+#admin-accounts td.ja .you { color:var(--overlay1); padding-right:0.615rem; }
 #admin-accounts td.ja .btn { min-width:calc(24ch + 1.231rem); justify-content:center; }
 
 /* one breakpoint: the queue becomes one column, the timestamp of a

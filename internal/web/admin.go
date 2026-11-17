@@ -81,6 +81,10 @@ type adminAccount struct {
 	Recordings  int
 	Admin       bool
 	Disabled    bool
+	// Own says the row is the account of the admin who reads the panel. The
+	// service refuses an admin who switches off or un-admins their own
+	// account, so the row does not offer it.
+	Own bool
 }
 
 // adminJob is one job that needs a person.
@@ -100,8 +104,9 @@ type engineRow struct {
 	Answer string
 }
 
-// adminOf reads what the panel of the admin shows.
-func (s *Server) adminOf(ctx context.Context) adminView {
+// adminOf reads what the panel of the admin shows. The person is the admin
+// who reads it: their own row carries no toggles.
+func (s *Server) adminOf(ctx context.Context, person string) adminView {
 	var v adminView
 
 	accounts, err := s.deps.Store.ListAccounts(ctx)
@@ -121,6 +126,7 @@ func (s *Server) adminOf(ctx context.Context) adminView {
 			Recordings:  counts[a.Username],
 			Admin:       a.IsAdmin,
 			Disabled:    a.IsDisabled,
+			Own:         a.Username == person,
 		})
 	}
 

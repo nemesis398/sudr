@@ -389,3 +389,37 @@ func TestTheHousekeepingRefusesAStaleButton(t *testing.T) {
 		t.Errorf("the upload of the queued recording is gone: %v", err)
 	}
 }
+
+// The service refuses an admin who switches off or un-admins their own
+// account, so the panel does not offer it on the admin's own row. The other
+// rows keep their toggles.
+func TestTheOwnRowOffersNoToggles(t *testing.T) {
+	w := adminWorld(t)
+	if _, err := w.store.MakeAccount(context.Background(), store.Account{
+		Username: "bob", DisplayName: "Bob",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	body := w.get(t, "/admin").Body.String()
+	for _, path := range []string{"/admin/account/alice/admin", "/admin/account/alice/disable"} {
+		if strings.Contains(body, `data-post="`+path+`"`) {
+			t.Errorf("the own row offers %s", path)
+		}
+	}
+	for _, path := range []string{"/admin/account/bob/admin", "/admin/account/bob/disable"} {
+		if !strings.Contains(body, `data-post="`+path+`"`) {
+			t.Errorf("the row of another account lacks %s", path)
+		}
+	}
+	// The own row can still be renamed, and it says whose it is.
+	if !strings.Contains(body, `data-post="/admin/account/alice/name"`) {
+		t.Error("the own row cannot be renamed")
+	}
+	if !strings.Contains(body, `<span class="you">you</span>`) {
+		t.Error("the own row does not say it is yours")
+	}
+	if strings.Count(body, `<span class="you">`) != 1 {
+		t.Error("more than one row says it is yours")
+	}
+}

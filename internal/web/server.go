@@ -261,7 +261,7 @@ func (s *Server) page(key string) http.HandlerFunc {
 		case "profile":
 			data.Profile = s.profileOf(ctx, person)
 		case "admin":
-			data.Admin = s.adminOf(ctx)
+			data.Admin = s.adminOf(ctx, person)
 		case "transcripts":
 			data.Transcripts = s.transcriptsOf(ctx, person, data.Query)
 		}

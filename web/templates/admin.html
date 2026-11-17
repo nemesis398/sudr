@@ -21,13 +21,13 @@
 <td>{{.Recordings}}</td>
 {{/* The forms touch, so that the 2px gap of the cell is the only space
      between their buttons. */}}
-<td class="ja"><form method="post" data-post="/admin/account/{{.Username}}/admin" data-page="/admin">
+{{if .Own}}<td class="ja"><span class="you">you</span></td>{{else}}<td class="ja"><form method="post" data-post="/admin/account/{{.Username}}/admin" data-page="/admin">
 <input type="hidden" name="admin" value="{{if .Admin}}off{{else}}on{{end}}">
 <button type="submit" class="btn sm">{{if .Admin}}take the admin flag away{{else}}make an admin{{end}}</button>
 </form><form method="post" data-post="/admin/account/{{.Username}}/disable" data-page="/admin">
 <input type="hidden" name="disabled" value="{{if .Disabled}}on{{else}}off{{end}}">
 <button type="submit" class="btn sm">{{if .Disabled}}let the account in again{{else}}switch the account off{{end}}</button>
-</form></td>
+</form></td>{{end}}
 </tr>
 {{end}}
 </tbody>
