@@ -498,3 +498,21 @@ func TestThePasswordFormLeavesTheAdminOut(t *testing.T) {
 		t.Error("the password form offers the admin's own account")
 	}
 }
+
+// A new account joins the account table and the password form's list, so
+// the form that makes it names both sections, and the browser draws them
+// again with its own. Without that, the list kept its old names until the
+// page was reloaded.
+func TestANewAccountRedrawsTheLists(t *testing.T) {
+	w := adminWorld(t)
+	body := w.get(t, "/admin").Body.String()
+	form := `data-post="/admin/account" data-page="/admin" data-also="admin-accounts admin-password"`
+	if !strings.Contains(body, form) {
+		t.Errorf("the form of a new account does not name the lists it changes: %s", body)
+	}
+	for _, id := range []string{"admin-accounts", "admin-password"} {
+		if !strings.Contains(body, `<section id="`+id+`">`) {
+			t.Errorf("the panel has no section %q", id)
+		}
+	}
+}

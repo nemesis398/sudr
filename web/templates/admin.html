@@ -36,7 +36,8 @@
 
 <section id="admin-new">
 <div class="sec"><b>make a local account</b><span class="rule"></span></div>
-<form class="panel" method="post" data-post="/admin/account" data-page="/admin">
+{{/* A new account joins the account table and the password list. */}}
+<form class="panel" method="post" data-post="/admin/account" data-page="/admin" data-also="admin-accounts admin-password">
 <div class="frow"><label class="k" for="admin-user">username</label>
 <span><input class="f" id="admin-user" name="username" autocapitalize="none" spellcheck="false"></span></div>
 <div class="frow"><label class="k" for="admin-name">name</label>

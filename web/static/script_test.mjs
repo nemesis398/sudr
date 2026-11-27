@@ -25,6 +25,7 @@ import {
   loadAnswer,
   closesDialog,
   dialogWords,
+  sectionsToDraw,
   REFUSED,
   uploadingText,
   lostText,
@@ -334,4 +335,14 @@ test('the browser says its own sentences', () => {
     assert.match(sentence, /^[A-Z].*\.$/);
   }
   assert.equal(uploadingText('memo.m4a', 42), 'uploading memo.m4a · 42 %');
+});
+
+// A form draws its own section again, and the sections it names in
+// data-also, because a new account changes the lists beside its form.
+test('a form draws the sections it changes', () => {
+  assert.deepEqual(sectionsToDraw('admin-new', 'admin-accounts admin-password'), ['admin-new', 'admin-accounts', 'admin-password']);
+  assert.deepEqual(sectionsToDraw('vocabulary', undefined), ['vocabulary']);
+  assert.deepEqual(sectionsToDraw('profile-name', '  '), ['profile-name']);
+  // A form outside a section still draws the ones it names.
+  assert.deepEqual(sectionsToDraw(undefined, 'admin-accounts'), ['admin-accounts']);
 });

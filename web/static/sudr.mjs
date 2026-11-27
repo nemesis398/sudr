@@ -13,6 +13,7 @@ import {
   loadAnswer,
   closesDialog,
   dialogWords,
+  sectionsToDraw,
   uploadingText,
   lostText,
   unsureText,
@@ -465,16 +466,16 @@ const send = async (form) => {
       location.href = form.dataset.go;
       return;
     }
-    await draw(form.dataset.page, form.closest('section')?.id);
+    await draw(form.dataset.page, sectionsToDraw(form.closest('section')?.id, form.dataset.also));
   } catch {
     own(lostText, true);
   }
 };
 
-// draw fetches a page again and puts its section in place of the old one, so
-// that the page shows what the service has now.
-const draw = async (page, id) => {
-  if (!page || !id) return;
+// draw fetches a page again and puts the named sections in place of the old
+// ones, so that the page shows what the service has now.
+const draw = async (page, ids) => {
+  if (!page || ids.length === 0) return;
   const res = await fetch(page);
   const refusal = drawRefusal(res);
   if (refusal) {
@@ -483,9 +484,11 @@ const draw = async (page, id) => {
   }
   const html = await res.text();
   const doc = parse(html);
-  const fresh = doc.querySelector('#' + id);
-  const old = document.getElementById(id);
-  if (fresh && old) old.replaceWith(fresh);
+  for (const id of ids) {
+    const fresh = doc.querySelector('#' + id);
+    const old = document.getElementById(id);
+    if (fresh && old) old.replaceWith(fresh);
+  }
   // The bar shows the name of the person, and a rename has to reach it.
   const drawn = doc.querySelector('.bar .space');
   const bar = document.querySelector('.bar .space');

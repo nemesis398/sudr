@@ -171,6 +171,14 @@ export function dialogWords(data, buttonText) {
   };
 }
 
+// sectionsToDraw names the sections a form's answer draws again: the form's
+// own, and the ones it lists in data-also, separated by spaces. A new account
+// changes the lists beside its form, so that form names them.
+export function sectionsToDraw(own, also) {
+  const named = (also ?? '').split(/\s+/).filter(Boolean);
+  return own ? [own, ...named] : named;
+}
+
 // CLOSED is the readyState of an EventSource that has given up.
 const CLOSED = 2;
 
